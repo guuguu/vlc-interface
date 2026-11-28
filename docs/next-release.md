@@ -1830,3 +1830,9 @@
 - **Now:** a location that isn't a Samba share (SFTP, FTP, WebDAV, NFS) is reached at its own address and port wherever the phone is — home Wi-Fi, VPN or routed — and is judged by its own check on its own port (the same 3-strikes check as before); "VPN-NAS" and "Not this session" apply to Samba shares only.
 - **NAS button:** counts those locations (and an SFTP / FTP … location under Internet that has the same address as a Samba share): one answering → "NAS active" (at home) / "VPN - NAS active" (over the VPN), whatever port 445 does; "NAS unreachable" only when none of the NAS's ways in answers.
 - **No search while it works:** a NAS already in use through such a location gets no "start the VPN" / "use the NAS away from home?" question and no "which network to search?" offer; a search started by hand (Settings → VPN) still runs.
+
+# After 1.118.0
+
+## "NAS not found — which network to search?" while the NAS was reachable over the VPN (screenshot 2026-11-29 00:28)
+- **Why:** the VPN search knocks only on the Samba port (445) and identifies servers by their Samba name. A NAS that answers over SFTP, or whose Samba is slow to answer over ZeroTier, wasn't identified — and was then called "not found", even with the Library page behind showing it "reachable over the VPN".
+- **Now:** before asking, the NAS's known addresses (LAN, VPN, extra ones) are tried on Samba and SFTP, and so are the other entries of the same server (its SFTP entry). If any answers, the question isn't asked (written to the VPN log: "not identified by the search, but it answers at a known address").

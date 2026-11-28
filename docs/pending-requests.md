@@ -127,3 +127,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 75. **2026-11-28 19:07 — Android 12 woken after Exit: log of the first part of the app that runs after a start (Android 10–14).** Not built yet.
 76. **2026-11-28 19:31 — Android 12: playback service started again after Exit (a start asked during Exit) — fixed.** Not built yet.
 77. **2026-11-29 00:12 — Connected to the NAS over SFTP, yet "NAS unreachable", NAS folders won't play, and the app keeps searching for the NAS offering the VPN subnet (00:13).** Fixed after 1.117.0, not built yet.
+78. **2026-11-29 00:28 — "NAS not found" question asked while the NAS answered over the VPN (Samba-only search) — fixed.** Not built yet.

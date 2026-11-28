@@ -719,7 +719,15 @@ object VpnLink {
                         ?: found.singleOrNull()?.takeIf { srcs.size == 1 && s.id in (useNas.value + autoFor) }   // the only server there, and you chose this NAS
                     if (pick == null) { ServerLog.log("vpn", "match", "smb", "", false, "${s.name.ifBlank { s.host }}: not found on the VPN" +
                         (if (s.nbName.isNotBlank()) " (looked for host name ${s.nbName})" else " (its host name isn't known yet — learned at home)"))
-                        if (!atHome(s) && !reachedDirectly(s)) notFound = true
+                        // Asked only if it really can't be reached (2026-11-29 00:28: asked while the page showed it
+                        // "reachable over the VPN"): one of its known addresses answering on Samba (445) or SFTP (22) —
+                        // or the SFTP / other entry of the same server — means it's there, the search just didn't
+                        // identify it by name.
+                        val answers = hostsOf(s).filter { it.isNotBlank() }.any { h -> reachable(h, 445, 3_000) || reachable(h, 22, 3_000) } ||
+                            App.instance.store.current.sources.any { o -> o.id != s.id && hostsOf(o).any { it in hostsOf(s) } &&
+                                hostsOf(o).any { h -> reachable(h, if (o.proto == "sftp") (o.port.takeIf { it > 0 } ?: 22) else 445, 3_000) } }
+                        if (answers) ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }}: not identified by the search, but it answers at a known address — not asked")
+                        if (!atHome(s) && !reachedDirectly(s) && !answers) notFound = true
                         continue }
                     ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }} = ${pick.ip}" +
                         (if (byName != null) " (same host name ${byName.nbName})" else " (same server ID)"))
