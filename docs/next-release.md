@@ -1819,3 +1819,7 @@
   - **Exit ends the alarm side too:** a wake check running is ended, the 90 s guard timer cancelled, the alarm service stopped.
 - **Still starts the app, by design:** an alarm (or a snoozed one, a short alarm) at its time; the phone restarting (to set the alarms again — such a background start closes itself after 90 s with nothing to do).
 - If the process still comes back, "Collect error logs" has "App started again … after Exit — started by …" with Android's reason.
+
+## Woken after Exit on Android 12 (reported 2026-11-28 19:07; Android 17 exits fine)
+- Android 10–14 don't tell an app why it was started, so the log said nothing there. Now the app notes the first part of itself that runs after a start — an alarm timer (which one: ring, guard, short alarm, snooze …, with the alarm), the playback / alarm / ReplayGain service (and whether Android started it again by itself), the clock screen saver, or the screen opened — and, on the first start within a day of an Exit, writes "App started again N s after Exit — first: …" to the Player log (in "Collect error logs"). The screen opened by hand isn't logged. Nothing of the app in 3 s: "Android started the process by itself".
+- Android 15+ keep Android's own reason as before; the window is now a day after Exit (was 30 min) on all versions.

@@ -30,6 +30,7 @@ class RgScanService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        app.vlcinterface.App.entered("the ReplayGain scan service (" + (intent?.action ?: "started again by Android") + ")")
         channels(this)
         startForeground(ID_PROGRESS, progress("Starting…", 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (job == null) job = scope.launch {

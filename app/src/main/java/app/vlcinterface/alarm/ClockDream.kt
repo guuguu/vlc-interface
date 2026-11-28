@@ -50,6 +50,7 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        app.vlcinterface.App.entered("the clock screen saver")
         on = true
         isInteractive = false
         isFullscreen = true

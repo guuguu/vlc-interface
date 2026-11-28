@@ -124,3 +124,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 72. **2026-11-28 16:17 — Empty-queue button for videos only.** Done after 1.113.0, not built yet.
 73. **2026-11-28 16:18 — Audio sync profile per Bluetooth device, videos only.** Done after 1.113.0, not built yet.
 74. **2026-11-28 18:20 — Exit: alarm service not sticky, old wake check ends, Exit ends wake check / guard timer / alarm service.** Fixed after 1.114.0, not built yet.
+75. **2026-11-28 19:07 — Android 12 woken after Exit: log of the first part of the app that runs after a start (Android 10–14).** Not built yet.

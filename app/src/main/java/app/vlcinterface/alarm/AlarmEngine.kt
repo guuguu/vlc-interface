@@ -724,6 +724,7 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        app.vlcinterface.App.entered("the alarm service (" + (intent?.action ?: "started again by Android") + ")")
         running = true
         try { startForeground(AlarmEngine.NOTIF_ID, AlarmEngine.notification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
         catch (_: Exception) {}

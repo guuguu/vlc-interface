@@ -35,7 +35,7 @@ class App : Application() {
         // says why: an alarm, a broadcast, a service, a screen saver …; older phones: just that it started).
         try {
             val exitAt = getSharedPreferences("volkeep", MODE_PRIVATE).getLong("exitAt", 0L)
-            if (exitAt > 0 && System.currentTimeMillis() - exitAt < 30 * 60_000L) {
+            if (exitAt > 0 && System.currentTimeMillis() - exitAt < 24 * 3600_000L) {      // the first start within a day of Exit (19:07)
                 var why = "reason not given by Android before version 15"
                 var byHand = false
                 if (android.os.Build.VERSION.SDK_INT >= 35) try {
@@ -52,6 +52,17 @@ class App : Application() {
                 // An error entry, so it is in "Collect error logs" (2026-11-28 10:10: the process still seen after Exit).
                 // Only an unexpected start is written (13:28: no entry for each start — opened by hand isn't logged).
                 if (android.os.Build.VERSION.SDK_INT >= 35 && !byHand) ServerLog.log("player", "start", "", "", false, "App started again ${(System.currentTimeMillis() - exitAt) / 1000} s after Exit — $why")
+                // Android 10–14 don't say why (2026-11-28 19:07, Android 12: woken after Exit): the first part of the app
+                // that runs after the start tells — an alarm timer (which), a service started again, the screen saver,
+                // the screen. Looked at 3 s after the start; the screen opened by hand isn't logged.
+                if (android.os.Build.VERSION.SDK_INT < 35) {
+                    val secs = (System.currentTimeMillis() - exitAt) / 1000
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val f = firstEntry
+                        if (f != "the screen (opened)") ServerLog.log("player", "start", "", "", false,
+                            "App started again $secs s after Exit — first: ${f ?: "nothing of the app in 3 s (Android started the process by itself)"}")
+                    }, 3_000)
+                }
             }
             getSharedPreferences("volkeep", MODE_PRIVATE).edit().remove("exitAt").apply()
         } catch (_: Exception) {}
@@ -246,6 +257,9 @@ class App : Application() {
          * The app's screen was opened in this process / something was played (2026-11-28 13:20: the process seen at 149 %
          * CPU with the screen saver off — started in the background by an alarm or broadcast, it began indexing).
          */
+        /** The first part of the app that ran after the process started (19:07: why it was woken, on Android 10–14). */
+        @Volatile var firstEntry: String? = null
+        fun entered(what: String) { if (firstEntry == null) firstEntry = what }
         @Volatile var uiStarted = false
         @Volatile var everPlayed = false
         /** The screen opened: the background work held back for it starts now (once). */

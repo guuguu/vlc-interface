@@ -192,6 +192,7 @@ object AlarmScheduler {
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        app.vlcinterface.App.entered("an alarm timer (" + (intent.action?.substringAfterLast('.') ?: "?") + (intent.getStringExtra("id")?.let { " · $it" } ?: "") + ")")
         // The app's start (App.onCreate) has loaded the alarms already.
         when (intent.action) {
             AlarmScheduler.ACTION_RING -> {
