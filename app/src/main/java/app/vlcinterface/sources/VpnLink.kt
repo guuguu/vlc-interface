@@ -312,6 +312,30 @@ object VpnLink {
     /** The LAN servers and shares stored on Libraries → LAN. */
     fun lanServers(): List<Source> = App.instance.store.current.sources.filter { it.zone == app.vlcinterface.data.Zone.LAN && it.proto == "smb" }
 
+    /**
+     * Request 77 (2026-11-29): a location that isn't a Samba share (SFTP, FTP, WebDAV, NFS …) is reached at its own
+     * address and port, wherever the phone is (home Wi-Fi, VPN, routed) — it never waits for "VPN-NAS", which picks
+     * Samba shares only. Its state is its own check on its own port ([NetIndex]); the ids answering now are here.
+     */
+    fun direct(s: Source) = s.proto != "smb"
+    val directUp = MutableStateFlow<Set<String>>(emptySet())
+    fun noteDirect(id: String, up: Boolean) { val v = directUp.value; directUp.value = if (up) v + id else v - id }
+
+    /** Every address stored for [s], host part only, lower case. */
+    private fun hostsOf(s: Source): Set<String> = (listOf(s.host, s.vpnHost) + s.altHosts)
+        .map { Urls.hostOnly(it).substringAfter('@').substringBefore(':').lowercase() }.filter { it.isNotBlank() }.toSet()
+
+    /** [s] (any zone) has an address of one of the Samba shares on Libraries → LAN: another way into the same NAS. */
+    fun sameNasAsShare(s: Source): Boolean { val mine = hostsOf(s); return lanServers().any { it.id != s.id && hostsOf(it).any { h -> h in mine } } }
+
+    /** The same NAS is in use right now through one of its other (non-Samba) locations that answers — e.g. SFTP. */
+    fun reachedDirectly(s: Source): Boolean {
+        val up = directUp.value
+        if (up.isEmpty()) return false
+        val mine = hostsOf(s)
+        return App.instance.store.current.sources.any { it.id in up && it.id != s.id && hostsOf(it).any { h -> h in mine } }
+    }
+
     /** On [s]'s home subnet (its LAN address or a stored non-VPN one), i.e. reached directly. */
     fun atHome(s: Source): Boolean = onLan(s.host) || s.altHosts.any { it != s.vpnHost && isIpLiteral(it) && onLan(it) }
 
@@ -391,10 +415,10 @@ object VpnLink {
         try { App.instance.player.pruneNas() } catch (_: Exception) {}      // NAS not usable: its songs leave the queue
         val st = App.instance.store.current
         val servers = st.sources.filter { it.zone == app.vlcinterface.data.Zone.LAN && it.proto == "smb" && isIpLiteral(it.host) }
-        val away = servers.filter { !nearby(it) }
+        val away = servers.filter { !nearby(it) && !reachedDirectly(it) }
         // Away from the home subnet with the VPN on: ask once whether the NAS should be used (the player's
         // "Use NAS" button does it any time later).
-        val notHome = servers.filter { !atHome(it) }
+        val notHome = servers.filter { !atHome(it) && !reachedDirectly(it) }
         if (notHome.isEmpty()) { askedUseFor = ""; if (useNas.value.isNotEmpty()) useNas.value = emptySet() }
         else if (vpnUp.value && useNas.value.isEmpty() && !ignoreSession) {
             val k = (homeNets + vpnNets).joinToString { "${it.addr}/${it.prefix}" }
@@ -695,7 +719,7 @@ object VpnLink {
                         ?: found.singleOrNull()?.takeIf { srcs.size == 1 && s.id in (useNas.value + autoFor) }   // the only server there, and you chose this NAS
                     if (pick == null) { ServerLog.log("vpn", "match", "smb", "", false, "${s.name.ifBlank { s.host }}: not found on the VPN" +
                         (if (s.nbName.isNotBlank()) " (looked for host name ${s.nbName})" else " (its host name isn't known yet — learned at home)"))
-                        if (!atHome(s)) notFound = true
+                        if (!atHome(s) && !reachedDirectly(s)) notFound = true
                         continue }
                     ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }} = ${pick.ip}" +
                         (if (byName != null) " (same host name ${byName.nbName})" else " (same server ID)"))

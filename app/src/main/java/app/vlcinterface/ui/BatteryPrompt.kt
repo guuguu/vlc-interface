@@ -371,16 +371,24 @@ fun UseNasButton() {
     // Status shown on the button (the tap works as before): at home → NAS active; away with the VPN → VPN - NAS active;
     // VPN without NAS use → VPN active; NAS in use but not answering → NAS unreachable; nothing → VPN-NAS off.
     val servers = remember(stS.sources, vpn, link) { v.lanServers() }
-    val home = remember(servers, vpn, link) { servers.any { v.atHome(it) } }
-    val nasInUse = home || on.isNotEmpty()
+    // Request 77 (2026-11-29): the NAS's other locations (SFTP, FTP, WebDAV, NFS on Libraries → LAN) count too — each
+    // checked on its own port; one answering means the NAS is in use, whatever Samba (port 445) does.
+    val directs = remember(stS.sources) { stS.sources.filter { v.direct(it) && (it.zone == app.vlcinterface.data.Zone.LAN || v.sameNasAsShare(it)) } }
+    val directUp by v.directUp.collectAsState()
+    val directOk = directs.any { it.id in directUp }
+    val home = remember(servers, directs, vpn, link) { servers.any { v.atHome(it) } || directs.any { v.atHome(it) } }
+    val nasInUse = home || on.isNotEmpty() || directs.isNotEmpty()
     var reach by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(nasInUse, on, vpn, link, home) {
+    LaunchedEffect(nasInUse, on, vpn, link, home, directs) {
         reach = null
         while (nasInUse) {
             val list = if (home) servers.filter { v.atHome(it) } else servers.filter { it.id in on }
+            val viaDirect = directs.isNotEmpty() && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try { app.vlcinterface.sources.NetIndex.usableSources(directs.map { it.id }.toSet()).isNotEmpty() } catch (_: Exception) { false } }
             reach = when {
+                viaDirect -> true                      // reached over SFTP / FTP / WebDAV …: in use, whatever Samba does
                 !home && !vpn -> false                 // away from home without the VPN: the NAS can't be reached
-                list.isEmpty() -> true
+                list.isEmpty() -> directs.isEmpty()    // only other locations, none answering: unreachable
                 else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     list.any { try { v.reachableNow(it) } catch (_: Exception) { false } } }
             }
@@ -388,6 +396,7 @@ fun UseNasButton() {
         }
     }
     val label = when {
+        directOk -> if (!home && vpn) "VPN - NAS active" else "NAS active"
         nasInUse && reach == false -> "NAS unreachable"
         home -> "NAS active"
         on.isNotEmpty() && vpn -> "VPN - NAS active"

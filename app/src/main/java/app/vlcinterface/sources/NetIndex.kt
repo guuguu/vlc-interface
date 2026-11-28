@@ -134,8 +134,10 @@ object NetIndex {
     fun blockedNow(item: PlayItem): Boolean {
         if (item.isRadio || !item.uri.contains("://") || item.uri.startsWith("content://") || item.uri.startsWith("file://")) return false
         val s = MusicLibrary.sourceOf(item) ?: return false
-        if (s.zone == app.vlcinterface.data.Zone.LAN && !(VpnLink.atHome(s) || (s.id in VpnLink.useNas.value && VpnLink.vpnUp.value))) return true
-        if (VpnLink.ignoreSession && s.zone == app.vlcinterface.data.Zone.LAN) return true
+        // Request 77: only Samba shares wait for "VPN-NAS" away from home; SFTP / FTP / WebDAV … go by their own check.
+        val gated = s.zone == app.vlcinterface.data.Zone.LAN && !VpnLink.direct(s)
+        if (gated && !(VpnLink.atHome(s) || (s.id in VpnLink.useNas.value && VpnLink.vpnUp.value))) return true
+        if (VpnLink.ignoreSession && gated) return true
         val c = synchronized(upAt) { upAt[s.id] }
         val now = System.currentTimeMillis()
         // One background check at a time per location (2026-11-28 08:54, error log: thousands of checks a minute — every
@@ -216,8 +218,8 @@ object NetIndex {
     suspend fun usableSources(ids: Set<String>): Set<String> = kotlinx.coroutines.coroutineScope {
         val now = System.currentTimeMillis()
         App.instance.store.current.sources.filter { it.id in ids }
-            .filter { s -> s.zone != app.vlcinterface.data.Zone.LAN || VpnLink.atHome(s) || (s.id in VpnLink.useNas.value && VpnLink.vpnUp.value) }
-            .filter { s -> !(VpnLink.ignoreSession && s.zone == app.vlcinterface.data.Zone.LAN) }
+            .filter { s -> s.zone != app.vlcinterface.data.Zone.LAN || VpnLink.direct(s) || VpnLink.atHome(s) || (s.id in VpnLink.useNas.value && VpnLink.vpnUp.value) }
+            .filter { s -> !(VpnLink.ignoreSession && s.zone == app.vlcinterface.data.Zone.LAN && !VpnLink.direct(s)) }
             .map { s ->
                 async(Dispatchers.IO) {
                     val c = synchronized(upAt) { upAt[s.id] }
@@ -240,6 +242,7 @@ object NetIndex {
                         if (!ok && (fails <= 3 || fails % 30 == 0)) app.vlcinterface.data.ServerLog.log("index", "check", s.name, "", false, "${s.name} didn't answer (${fails} in a row" + (if (busy) ", network busy with a scan" else "") + ")" + if (state) " — still counted as on line" else " — off line")
                         if (ok && (was == false)) app.vlcinterface.data.ServerLog.log("index", "check", s.name, "", true, "${s.name} answers again — on line")
                         synchronized(upAt) { upAt[s.id] = System.currentTimeMillis() to state }
+                        if (VpnLink.direct(s)) VpnLink.noteDirect(s.id, state)
                         state
                     }
                     val mine = inFlight.putIfAbsent(s.id, job)
