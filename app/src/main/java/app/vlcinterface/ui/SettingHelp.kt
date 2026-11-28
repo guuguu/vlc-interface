@@ -134,7 +134,7 @@ object SettingHelp {
         "All errors" to "Every failure from every log in one list, newest first, with the page it came from. Start here when something didn't work.",
         "Deleted files" to "Every file deleted from the app, with its full path and when — to check what went away, or find a file to restore from a backup.",
         "Network" to "One log page per server (home network and internet): connections, listings, plays, and the reason of every failure (password, unreachable, protocol…).",
-        "Indexing" to "Folders indexed for search: how many songs and videos were found in each, every automatic start (and why it waits: server not answering, battery, VPN on, background work paused, a ReplayGain scan running), pauses for ReplayGain, interrupted runs resumed, and files that couldn't be read in the background.",
+        "Indexing" to "Folders indexed for search: how many songs and videos were found in each, every automatic start (and why it waits: server not answering, battery, location reached through the VPN, background work paused, a ReplayGain scan running), pauses for ReplayGain, interrupted runs resumed, and files that couldn't be read in the background.",
         "ReplayGain" to "Every ReplayGain scan (loudness measurement): files done, and each file that had a problem, with the reason.",
         "Crashes" to "App crashes with their technical details, and why the app ended last time as Android reports it (killed for memory, battery, crash…). Useful to report a problem.",
         "Sound engine" to "The app's own sound output (AAudio): output switches, sample rates and problems, such as a device that refused a format.",

@@ -1857,3 +1857,5 @@
   - **Folder pictures:** read from the NAS's folders for showing only while the phone is on Wi-Fi (refined 00:53); on mobile data not at all. Never saved into the NAS's folders over the VPN (pictures found on the internet are kept in the app).
 - The "Wi-Fi or mobile data?" question after "Use NAS" is gone: Wi-Fi no longer unlocks caching or ReplayGain over the VPN.
 - At home (the NAS on the phone's own network) everything works as before.
+- **On the LAN everything is usable (requested 00:55), VPN up or not:** a location counts as at home when any address of its NAS (any of its entries — e.g. the SFTP entry saved with the ZeroTier address, the Samba entry with the LAN one) is on the phone's own network. Then ReplayGain, caching ahead, indexing and pictures all work as usual.
+  - Indexing no longer stops just because the VPN is up: only locations reached through the VPN wait (the Indexing log says "reached through the VPN — indexing only at home"); LAN ones go on. Going home ↔ away with the VPN up, indexing stops / goes on by itself.
