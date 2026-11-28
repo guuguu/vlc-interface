@@ -197,8 +197,9 @@ object CoverArt {
     // ---------- reading a picture from the folder ----------
 
     private fun readFolder(ctx: Context, pl: Place): ByteArray? = try {
-        // Over the VPN nothing but playing (2026-11-29 00:42): no pictures read from the NAS's folders.
-        if (pl !is Phone && VpnLink.overVpn(pl.key)) null else
+        // Over the VPN (2026-11-29 00:42 / 00:53): the NAS folders' pictures are read for showing only while the phone is
+        // on Wi-Fi; on mobile data none (nothing but playing). Never saved into the NAS folders over the VPN.
+        if (pl !is Phone && VpnLink.overVpn(pl.key) && app.vlcinterface.player.NetGuard.link.value != "wifi") null else
         when (pl) {
             is Phone -> phoneDoc(ctx, pl)?.let { (tree, folderId) ->
                 names.firstNotNullOfOrNull { n ->

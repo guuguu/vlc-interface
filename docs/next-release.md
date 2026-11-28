@@ -1854,6 +1854,6 @@
   - **ReplayGain:** no automatic scan and no "scan?" question; such songs are left out of any scan started from a menu ("left for home — over the VPN only playback", one line in the VPN log); tagged copies waiting to be written stay waiting until home.
   - **Caching ahead:** none.
   - **Indexing:** none (as before).
-  - **Folder pictures:** not read from the NAS's folders and not saved into them (pictures found on the internet are kept in the app).
+  - **Folder pictures:** read from the NAS's folders for showing only while the phone is on Wi-Fi (refined 00:53); on mobile data not at all. Never saved into the NAS's folders over the VPN (pictures found on the internet are kept in the app).
 - The "Wi-Fi or mobile data?" question after "Use NAS" is gone: Wi-Fi no longer unlocks caching or ReplayGain over the VPN.
 - At home (the NAS on the phone's own network) everything works as before.
