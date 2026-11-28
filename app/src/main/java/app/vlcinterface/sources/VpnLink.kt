@@ -147,8 +147,6 @@ object VpnLink {
             }
             // Still on the VPN but another network under it (Wi-Fi ↔ mobile, another VPN network): searched again.
             if (vpnUp.value && wasUp && netChanged && on()) rescan()
-            // Home ↔ away under the VPN: indexing follows (stops for what's now over the VPN, goes on for what's on the LAN).
-            if (vpnUp.value && wasUp && netChanged) try { NetIndex.vpnOn(); NetIndex.vpnOff() } catch (_: Exception) {}
             if (!vpnUp.value && wasUp) { ServerLog.log("vpn", "down", "vpn", "", true, "VPN / tunnel down"); NetIndex.vpnOff() }
             checkNeedVpn()
         }
@@ -359,32 +357,25 @@ object VpnLink {
     val askLink = MutableStateFlow(false)
 
     /**
-     * [uri] (a song, a folder, a picture) is reached through the VPN right now: the VPN is up and the address used for
-     * it — its server's address in use (LAN / VPN / chosen) — isn't on the network the phone is on.
+     * [uri] (a song, a folder, a picture) is on the NAS while the VPN is up (2026-11-29 00:57): the rule is
+     *  - LAN without VPN: everything usable;
+     *  - VPN up on Wi-Fi (at home too): only playing, and covers read for showing;
+     *  - VPN up on mobile data: only playing.
+     * "On the NAS" = a private address (home network, ZeroTier, Tailscale) — the address in use for it or its LAN one.
      */
     fun overVpn(uri: String): Boolean {
         if (!vpnUp.value) return false
         if (!uri.contains("://") || uri.startsWith("content://") || uri.startsWith("file://")) return false
         val host = try { android.net.Uri.parse(uri).host } catch (_: Exception) { null } ?: return false
         if (host == "127.0.0.1" || host.equals("localhost", true)) return false
-        val now = routeHost(host)
-        val ip = ipInt(now) ?: return false              // a name (internet site): not the VPN
-        // A private address (home NAS, ZeroTier, Tailscale) that isn't on the phone's own network goes through the VPN.
-        if (!isPrivate(now) || homeNets.any { it.contains(ip) }) return false
-        // On the LAN everything is usable (2026-11-29 00:55): a NAS reached at its VPN address (e.g. its SFTP entry saved
-        // with the ZeroTier address) while one of its other addresses is on the phone's own network counts as at home.
-        val h = host.lowercase()
-        val same = try { App.instance.store.current.sources.filter { hostsOf(it).contains(h) || hostsOf(it).contains(now.lowercase()) } } catch (_: Exception) { emptyList() }
-        val sameNas = same.flatMap { s -> App.instance.store.current.sources.filter { o -> hostsOf(o).any { it in hostsOf(s) } } }
-        if ((same + sameNas).flatMap { hostsOf(it) }.any { a -> ipInt(a)?.let { v -> homeNets.any { it.contains(v) } } == true }) return false
-        return true
+        return isPrivate(host) || isPrivate(routeHost(host))
     }
     private fun isPrivate(h: String): Boolean = h.startsWith("10.") || h.startsWith("192.168.") ||
         Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(h) || Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.").containsMatchIn(h)
 
     /**
-     * Over the VPN nothing but playing (2026-11-29 00:42): no caching ahead, no ReplayGain (reading, measuring or
-     * writing tags), no indexing, no folder pictures read or saved — whatever the network under the VPN.
+     * VPN up: nothing but playing (2026-11-29 00:42 / 00:57): no caching ahead, no ReplayGain (reading, measuring or
+     * writing tags), no indexing; folder pictures only read, only on Wi-Fi.
      */
     fun heavyBlocked(uri: String): Boolean = overVpn(uri)
 

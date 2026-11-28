@@ -294,10 +294,7 @@ object NetIndex {
     /** Folders waiting because the VPN is on. */
     private val vpnHeld = java.util.concurrent.ConcurrentHashMap<String, Pair<Source, String>>()
 
-    /**
-     * [src] is reached through the VPN now (2026-11-29 00:42 / 00:55): no indexing there. On the LAN — also with the
-     * VPN up — everything is usable, indexing included.
-     */
+    /** VPN up: no indexing of the NAS (2026-11-29 00:57) — at home too; without the VPN, everything as usual. */
     fun overVpn(src: Source): Boolean = VpnLink.overVpn("${src.proto}://${Urls.hostOnly(src.host)}/")
 
     /** VPN up (or the network under it changed): indexing of locations now reached through the VPN stops and waits. */
@@ -310,7 +307,7 @@ object NetIndex {
         val again = work.filterValues { !overVpn(it.first) }.values.toList()
         running.forEach { it.cancel() }
         busy.value = ""
-        app.vlcinterface.data.ServerLog.log("vpn", "index", "", "", true, "Indexing stopped for locations reached through the VPN (goes on at home)")
+        app.vlcinterface.data.ServerLog.log("vpn", "index", "", "", true, "Indexing stopped: VPN on (goes on when it's off)")
         if (again.isNotEmpty()) scope.launch { kotlinx.coroutines.delay(1500); again.forEach { (s, p) -> build(s, p) } }   // LAN ones go on
     }
 
@@ -362,7 +359,7 @@ object NetIndex {
                 val todo = s.pins.filter { (!has(s, it) || hasStopped(s, it) || due(key(s, it))) && key(s, it) !in building }
                 if (todo.isEmpty()) return@forEach
                 if (overVpn(s)) {
-                    val why = "reached through the VPN — indexing only at home"
+                    val why = "the VPN is on — indexing only without it"
                     if (lastWait != why) { lastWait = why; app.vlcinterface.data.ServerLog.log(Urls.hostOnly(s.host), "index", s.proto, s.user, true,
                         "Automatic indexing waits: ${s.name.ifBlank { s.host }} $why (${todo.size} folders to do)") }
                     return@forEach
@@ -533,7 +530,7 @@ object NetIndex {
         if (app.vlcinterface.player.BatteryGuard.busyBlocked(silent = true)) return   // battery 15 % or less: no indexing
         val k = key(src, pin)
         if (app.vlcinterface.player.BackgroundWork.paused.value) { held[k] = src to pin; return }   // paused: later
-        // Reached through the VPN: no indexing — it waits until home (on the LAN it runs, VPN up or not; 2026-11-29 00:55).
+        // VPN on: no indexing of the NAS — it waits until the VPN is off (2026-11-29 00:57).
         if (overVpn(src)) { vpnHeld[k] = src to pin; return }
         // ReplayGain scanning: it goes first; this folder waits (and resumes) until it's done.
         if (rgBusy()) { rgHeld[k] = src to pin; return }

@@ -131,4 +131,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 79. **2026-11-29 00:37 — Error log: SFTP songs failed silently (bridge errors not logged, misfiled as background reads); SFTP songs not measurable for ReplayGain — fixed.** Not built yet.
 80. **2026-11-29 00:42 — Over the VPN no operation except playing media** (no ReplayGain, caching ahead, indexing, folder pictures; no Wi-Fi unlock). Done after 1.119.0, not built yet.
 81. **2026-11-29 00:53 — Refined: over the VPN on Wi-Fi, NAS folder pictures are read for showing; ReplayGain and indexing still never.** Done after 1.119.0, not built yet.
-82. **2026-11-29 00:55 — On the LAN everything usable, VPN up or not** (indexing / ReplayGain / caching / pictures; at home when any of the NAS's addresses is on the phone's network). Done after 1.119.0, not built yet.
+82. **2026-11-29 00:57 — Final rule: LAN without VPN everything; VPN + Wi-Fi play and covers; VPN + mobile play only** (the 00:55 "at home with VPN counts as LAN" dropped). Done after 1.119.0, not built yet.
