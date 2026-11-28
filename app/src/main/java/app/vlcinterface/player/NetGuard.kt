@@ -176,7 +176,7 @@ object NetGuard {
         val v = app.vlcinterface.sources.VpnLink
         if (ids.isEmpty()) { v.setUse(emptySet()); mobileOk = false; return }
         v.setUse(ids); useNas(ctx)
-        v.askLink.value = true                          // Wi-Fi or mobile data? (unlocks caching and ReplayGain)
+        // No "Wi-Fi or mobile data?" question any more (2026-11-29 00:42): over the VPN only playback, whatever the network.
     }
 
     /** Error shown on a song that waits for "Use NAS". */

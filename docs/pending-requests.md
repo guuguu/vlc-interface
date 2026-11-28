@@ -129,3 +129,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 77. **2026-11-29 00:12 — Connected to the NAS over SFTP, yet "NAS unreachable", NAS folders won't play, and the app keeps searching for the NAS offering the VPN subnet (00:13).** Fixed after 1.117.0, not built yet.
 78. **2026-11-29 00:28 — "NAS not found" question asked while the NAS answered over the VPN (Samba-only search) — fixed.** Not built yet.
 79. **2026-11-29 00:37 — Error log: SFTP songs failed silently (bridge errors not logged, misfiled as background reads); SFTP songs not measurable for ReplayGain — fixed.** Not built yet.
+80. **2026-11-29 00:42 — Over the VPN no operation except playing media** (no ReplayGain, caching ahead, indexing, folder pictures; no Wi-Fi unlock). Done after 1.119.0, not built yet.

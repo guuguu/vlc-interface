@@ -121,11 +121,11 @@ object RgScanner {
         }
     }
 
-    /** A NAS song away from home: waits until VPN-NAS is unlocked with "Wi-Fi" (or you're home). */
+    /** A song reached through the VPN: never worked on there (left out of scans before this; kept as a last guard). */
     private fun waitNasWifi(it: PlayItem) {
         var shown = false
         while (VpnLink.heavyBlocked(it.uri) && !cancelled()) {
-            if (!shown) { shown = true; update { s -> s.copy(current = it.title, phase = "Waiting: VPN-NAS on mobile data (answer Wi-Fi to go on)") } }
+            if (!shown) { shown = true; update { s -> s.copy(current = it.title, phase = "Waiting: over the VPN only playback (done at home)") } }
             Thread.sleep(2000)
         }
     }
@@ -336,6 +336,16 @@ object RgScanner {
     private suspend fun run(ctx: Context, items: List<PlayItem>, mode: RgMode, target: RgTarget, rescan: Boolean, results: ArrayList<RgResult>,
                             onlyWithoutRg: Boolean = false) {
         tagWeight = if (mode == RgMode.ALBUMS_BY_TAGS) 0.1f else 0f; fracs.clear()
+        // Over the VPN nothing but playing (2026-11-29 00:42): songs reached through the VPN are left out of every scan —
+        // not read, measured or written; they're done at home.
+        val away = items.filter { VpnLink.overVpn(it.uri) }
+        if (away.isNotEmpty()) {
+            synchronized(results) { away.forEach { results += RgResult(it.title, "left for home — over the VPN only playback", true) } }
+            update { s -> s.copy(done = s.done + away.size, skipped = s.skipped + away.size, results = synchronized(results) { results.toList() }) }
+            ServerLog.log("vpn", "replaygain", "", "", true, "ReplayGain: ${away.size} songs reached through the VPN left out — over the VPN only playback")
+        }
+        @Suppress("NAME_SHADOWING") val items = items - away.toSet()
+        if (items.isEmpty()) return
         // One thread per file, at most 4 at once — 2 when files come from a network share (small servers limit
         // how many files can be open at once).
         // Network songs now travel once (copy for measuring; only the tag bytes go back): 4 at a time.
@@ -998,6 +1008,7 @@ object RgScanner {
                     val item = MusicLibrary.fromPlEntry(PlEntry.fromJson(o.getJSONObject("e")))
                     if (!f.exists()) continue
                     if (sameSong(item.uri, playing)) { keep.put(o); continue }
+                    if (VpnLink.overVpn(item.uri)) { keep.put(o); continue }   // over the VPN: written at home
                     // Share read-only meanwhile: the values stay in the app, the waiting copy is dropped.
                     if (WriteGuard.isReadOnly(item)) { f.delete(); continue }
                     try {

@@ -236,8 +236,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** The song the level in [rgDb] belongs to. */
     @Volatile private var rgUri = ""
-    private fun overVpnNoRg(item: PlayItem) = item.uri.startsWith("smb://") &&
-        try { android.net.Uri.parse(item.uri).host?.let { h -> app.vlcinterface.sources.VpnLink.routeHost(h) != h } == true } catch (_: Exception) { false }
+    private fun overVpnNoRg(item: PlayItem) = app.vlcinterface.sources.VpnLink.overVpn(item.uri)
     /** A song without ReplayGain: one global setting (default −7 dB), at home and over the VPN alike (2026-11-28 10:56). */
     @Suppress("UNUSED_PARAMETER")
     private fun noRgDb(item: PlayItem): Float = store.current.settings.noRgDb
@@ -2028,8 +2027,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         // question), and a 5-second summary shows when it's done. Network songs reached through the VPN (away from
         // home) keep the old behaviour: the question, since scanning over the VPN is slow.
         val net = item.uri.contains("://") && !item.uri.startsWith("content://") && !item.uri.startsWith("file://")
-        val overVpn = net && try { android.net.Uri.parse(item.uri).host?.let { h -> app.vlcinterface.sources.VpnLink.routeHost(h) != h } == true } catch (_: Exception) { false }
-        if (store.current.settings.rgAutoFolder && !overVpn) {
+        // Over the VPN nothing but playing (2026-11-29 00:42): no scan and no question.
+        if (net && app.vlcinterface.sources.VpnLink.overVpn(item.uri)) return
+        if (store.current.settings.rgAutoFolder) {
             bg.launch {
                 // The whole album, disc folders included (11:40: an album split in CD1 / CD2 was only scanned for one disc).
                 val found = try { app.vlcinterface.sources.MusicLibrary.albumOf(context, item) } catch (_: Exception) { emptyList() }

@@ -197,6 +197,8 @@ object CoverArt {
     // ---------- reading a picture from the folder ----------
 
     private fun readFolder(ctx: Context, pl: Place): ByteArray? = try {
+        // Over the VPN nothing but playing (2026-11-29 00:42): no pictures read from the NAS's folders.
+        if (pl !is Phone && VpnLink.overVpn(pl.key)) null else
         when (pl) {
             is Phone -> phoneDoc(ctx, pl)?.let { (tree, folderId) ->
                 names.firstNotNullOfOrNull { n ->
@@ -219,6 +221,7 @@ object CoverArt {
 
     /** "" when saved, otherwise why not. */
     private fun saveFolder(ctx: Context, pl: Place, name: String, jpeg: ByteArray): String = try {
+        if (pl !is Phone && VpnLink.overVpn(pl.key)) "not saved into the folder — over the VPN only playback (kept in the app)" else
         when (pl) {
             is Phone -> {
                 val (tree, folderId) = phoneDoc(ctx, pl) ?: return "not saved — allow phone folders in Settings → Library scanning"

@@ -1847,3 +1847,13 @@
   - an SFTP session that can't be made is tried once more after 1 s (a VPN / Wi-Fi change just before often breaks the first try);
   - a libVLC message for the bridge's address counts as the song playing (SFTP and the SMB bridge alike).
 - **ReplayGain for SFTP songs:** the scan said "this kind of source can't be read for scanning" for all five. SFTP songs are now measured through the same bridge; their values are kept in the app (tags aren't written over SFTP).
+
+## Over the VPN, nothing but playing (requested 2026-11-29 00:42)
+- A song, folder or picture counts as "over the VPN" when the VPN is up and the address the app uses for it now (its server's LAN / VPN / chosen address — Samba, SFTP or a web location) is a private address that isn't on the network the phone is on.
+- There, the app only plays (and lists folders to choose what to play). Nothing else touches the NAS:
+  - **ReplayGain:** no automatic scan and no "scan?" question; such songs are left out of any scan started from a menu ("left for home — over the VPN only playback", one line in the VPN log); tagged copies waiting to be written stay waiting until home.
+  - **Caching ahead:** none.
+  - **Indexing:** none (as before).
+  - **Folder pictures:** not read from the NAS's folders and not saved into them (pictures found on the internet are kept in the app).
+- The "Wi-Fi or mobile data?" question after "Use NAS" is gone: Wi-Fi no longer unlocks caching or ReplayGain over the VPN.
+- At home (the NAS on the phone's own network) everything works as before.

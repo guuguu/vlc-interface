@@ -356,8 +356,28 @@ object VpnLink {
     @Volatile var nasOnWifi: Boolean? = null
     val askLink = MutableStateFlow(false)
 
-    /** Heavy transfer (caching ahead, ReplayGain) on a NAS away from home, not unlocked with "Wi-Fi". */
-    fun heavyBlocked(uri: String): Boolean { val s = serverOfUri(uri) ?: return false; return !atHome(s) && nasOnWifi != true }
+    /**
+     * [uri] (a song, a folder, a picture) is reached through the VPN right now: the VPN is up and the address used for
+     * it — its server's address in use (LAN / VPN / chosen) — isn't on the network the phone is on.
+     */
+    fun overVpn(uri: String): Boolean {
+        if (!vpnUp.value) return false
+        if (!uri.contains("://") || uri.startsWith("content://") || uri.startsWith("file://")) return false
+        val host = try { android.net.Uri.parse(uri).host } catch (_: Exception) { null } ?: return false
+        if (host == "127.0.0.1" || host.equals("localhost", true)) return false
+        val now = routeHost(host)
+        val ip = ipInt(now) ?: return false              // a name (internet site): not the VPN
+        // A private address (home NAS, ZeroTier, Tailscale) that isn't on the phone's own network goes through the VPN.
+        return isPrivate(now) && !homeNets.any { it.contains(ip) }
+    }
+    private fun isPrivate(h: String): Boolean = h.startsWith("10.") || h.startsWith("192.168.") ||
+        Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(h) || Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.").containsMatchIn(h)
+
+    /**
+     * Over the VPN nothing but playing (2026-11-29 00:42): no caching ahead, no ReplayGain (reading, measuring or
+     * writing tags), no indexing, no folder pictures read or saved — whatever the network under the VPN.
+     */
+    fun heavyBlocked(uri: String): Boolean = overVpn(uri)
 
     fun answerLink(wifi: Boolean) {
         askLink.value = false; nasOnWifi = wifi
