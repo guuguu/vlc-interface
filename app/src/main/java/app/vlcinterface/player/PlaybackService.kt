@@ -24,6 +24,14 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         app.vlcinterface.App.entered("the playback service (" + (intent?.action ?: "started again by Android") + ")")
         val app = App.instance
+        // A start left over from an Exit, carried out by Android in a new process (19:31): nothing was opened, nothing is
+        // playing — the promised foreground is kept, the service ends, and so does the process.
+        if (app.exiting || (App.startedAfterExit && !App.uiStarted && !App.everPlayed && intent?.action == null)) {
+            promised(); finish()
+            if (!app.exiting) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!App.uiStarted && !App.everPlayed) android.os.Process.killProcess(android.os.Process.myPid()) }, 1_000)
+            return START_NOT_STICKY
+        }
         val player = app.player
         val step = app.store.current.settings.doubleTapSeekSec * 1000L
         when (intent?.action) {

@@ -36,6 +36,7 @@ class App : Application() {
         try {
             val exitAt = getSharedPreferences("volkeep", MODE_PRIVATE).getLong("exitAt", 0L)
             if (exitAt > 0 && System.currentTimeMillis() - exitAt < 24 * 3600_000L) {      // the first start within a day of Exit (19:07)
+                startedAfterExit = true
                 var why = "reason not given by Android before version 15"
                 var byHand = false
                 if (android.os.Build.VERSION.SDK_INT >= 35) try {
@@ -261,6 +262,8 @@ class App : Application() {
         @Volatile var firstEntry: String? = null
         fun entered(what: String) { if (firstEntry == null) firstEntry = what }
         @Volatile var uiStarted = false
+        /** This process started within a day of an Exit (19:31). */
+        @Volatile var startedAfterExit = false
         @Volatile var everPlayed = false
         /** The screen opened: the background work held back for it starts now (once). */
         fun uiOpened() {
