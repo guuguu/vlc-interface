@@ -65,7 +65,9 @@ object Sftp {
         val (host, port, path) = parts(uri)
         var lastErr: Exception? = null
         repeat(2) { attempt ->
-            val s = try { session(host, port, user, pass) } catch (e: Exception) { throw e }
+            // A session that can't be made is tried once more (a VPN / Wi-Fi change just before often breaks the first try).
+            val s = try { session(host, port, user, pass) } catch (e: Exception) { if (attempt == 1) throw e; lastErr = e; null }
+            if (s == null) { Thread.sleep(1_000); return@repeat }
             val ch = try { (s.openChannel("sftp") as ChannelSftp).also { it.connect(10_000) } }
                 catch (e: Exception) { sessions.remove("$user@$host:$port"); try { s.disconnect() } catch (_: Exception) {}; lastErr = e; null }
             if (ch != null) {
@@ -144,6 +146,25 @@ object Sftp {
         return "http://127.0.0.1:$port/$token/" + Uri.encode(Uri.decode(uri.substringAfterLast('/')))
     }
 
+    /** The sftp:// address behind a bridge URL (http://127.0.0.1:port/token/…), or null. */
+    fun originOf(url: String): String? {
+        if (!url.startsWith("http://127.0.0.1:$port/") || port == 0) return null
+        return targets[url.removePrefix("http://127.0.0.1:$port/").substringBefore('/')]?.uri
+    }
+
+    /** Why a song couldn't be streamed, in the server's log — once per song every 30 s (libVLC asks several times). */
+    private val lastFail = ConcurrentHashMap<String, Long>()
+    private fun logFail(t: Target, e: Exception) {
+        val now = System.currentTimeMillis()
+        if (now - (lastFail[t.uri] ?: 0L) < 30_000) return
+        lastFail[t.uri] = now
+        try {
+            val host = Uri.parse(t.uri).host ?: "sftp"
+            app.vlcinterface.data.ServerLog.log(host, "play", "SFTP (app client)", t.user, false,
+                "Couldn't stream " + Uri.decode(t.uri.substringAfterLast('/')) + ": " + explain(e), Uri.decode(t.uri) + "\n" + e.javaClass.simpleName + ": " + (e.message ?: ""))
+        } catch (_: Exception) {}
+    }
+
     private fun handle(sock: Socket) {
         sock.use { s ->
             try {
@@ -162,7 +183,7 @@ object Sftp {
                 val t = targets[token]
                 val out = s.getOutputStream()
                 if (t == null) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return }
-                withChannel(t.uri, t.user, t.pass) { ch, path0 ->
+                try { withChannel(t.uri, t.user, t.pass) { ch, path0 ->
                     val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
                     val size = ch.stat(path).size
                     var start = 0L
@@ -196,6 +217,10 @@ object Sftp {
                         }
                     }
                     out.flush()
+                } } catch (e: java.net.SocketException) {
+                    // libVLC closed the connection (seek, stop, next song): not a failure.
+                } catch (e: Exception) {
+                    logFail(t, e)
                 }
             } catch (_: Exception) {
             }

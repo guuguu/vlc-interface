@@ -1366,6 +1366,9 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** The address libVLC names is the item playing (any form: routed through the VPN or not, encoded or not). */
     private fun isCurrentMrl(mrl: String): Boolean {
         val cur = _state.value.item?.uri ?: return false
+        // 2026-11-29 00:37: an SFTP song plays from the app's local bridge (http://127.0.0.1:…/token/…): its error was
+        // taken for another file's and went to the Indexing log. The bridge address is turned back into the song's.
+        @Suppress("NAME_SHADOWING") val mrl = app.vlcinterface.sources.Sftp.originOf(mrl) ?: app.vlcinterface.sources.SmbBridge.originOf(mrl) ?: mrl
         fun n(u: String) = android.net.Uri.decode(app.vlcinterface.sources.VpnLink.unroute(u)).substringAfter("://").substringAfter('@').trimEnd('/').lowercase()
         val a = n(mrl); val b = n(cur)
         return a == b || a.substringAfter('/') == b.substringAfter('/')

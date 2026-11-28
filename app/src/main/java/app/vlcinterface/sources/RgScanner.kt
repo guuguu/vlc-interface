@@ -574,6 +574,11 @@ object RgScanner {
                 uri.startsWith("file://") -> ex.setDataSource(Uri.parse(uri).path!!)
                 uri.startsWith("/") -> ex.setDataSource(uri)
                 uri.startsWith("smb://") -> { ds = SmbSource(SmbFile(VpnLink.route(Uri.decode(uri)), SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
+                // SFTP (2026-11-29 00:35: "this kind of source can't be read"): read through the app's SFTP bridge.
+                uri.startsWith("sftp://") -> {
+                    val src = App.instance.store.current.sources.firstOrNull { it.id == item.sourceId }
+                    ex.setDataSource(Sftp.urlFor(uri, item.user.ifEmpty { src?.user ?: "" }, item.password.ifEmpty { src?.password ?: "" }), emptyMap())
+                }
                 uri.startsWith("http://") || uri.startsWith("https://") -> ex.setDataSource(uri,
                     if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())
                 else -> throw IllegalStateException("this kind of source can't be read for scanning")
@@ -681,6 +686,8 @@ object RgScanner {
         }
         // Read-only share: kept in the app straight away (counts as saved, nothing is sent to the share).
         if (WriteGuard.isReadOnly(item)) { RgStore.put(item.uri, values); return "kept in the app (share is read-only)" }
+        // SFTP: measured through the bridge; tags aren't written over SFTP — the values are kept in the app.
+        if (item.uri.startsWith("sftp://")) { RgStore.put(item.uri, values); return "kept in the app (tags aren't written over SFTP)" }
         val src = App.instance.store.current.sources.firstOrNull { it.id == item.sourceId }
         val ext = item.ext.lowercase()
         val tmp = File(ctx.cacheDir, "rgscan-${java.util.UUID.randomUUID()}.${ext.ifEmpty { "bin" }}")

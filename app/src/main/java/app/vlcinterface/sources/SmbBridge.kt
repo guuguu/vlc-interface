@@ -44,6 +44,12 @@ object SmbBridge {
         return "http://127.0.0.1:$port/$token/" + Uri.encode(Uri.decode(smbUrl.substringAfterLast('/')))
     }
 
+    /** The smb:// address behind a bridge URL (http://127.0.0.1:port/token/…), or null. */
+    fun originOf(url: String): String? {
+        if (!url.startsWith("http://127.0.0.1:$port/") || port == 0) return null
+        return targets[url.removePrefix("http://127.0.0.1:$port/").substringBefore('/')]?.url
+    }
+
     private fun handle(sock: Socket) {
         sock.use { s ->
             try {

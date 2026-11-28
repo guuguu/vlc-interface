@@ -1836,3 +1836,14 @@
 ## "NAS not found — which network to search?" while the NAS was reachable over the VPN (screenshot 2026-11-29 00:28)
 - **Why:** the VPN search knocks only on the Samba port (445) and identifies servers by their Samba name. A NAS that answers over SFTP, or whose Samba is slow to answer over ZeroTier, wasn't identified — and was then called "not found", even with the Library page behind showing it "reachable over the VPN".
 - **Now:** before asking, the NAS's known addresses (LAN, VPN, extra ones) are tried on Samba and SFTP, and so are the other entries of the same server (its SFTP entry). If any answers, the question isn't asked (written to the VPN log: "not identified by the search, but it answers at a known address").
+
+# After 1.119.0
+
+## SFTP songs "could not play", no reason anywhere (error log 2026-11-29 00:37, 1.119.0)
+- **Seen:** right after the update, 00:35–00:37, four songs of the Al Di Meola album (SFTP, 192.168.192.40 over the VPN) didn't play. In the same minutes both Samba servers' checks failed too (3 in a row → off line), so the NAS / VPN link was most likely really down for those two minutes.
+- **What hid it:** the app's SFTP bridge (which streams SFTP songs to libVLC) swallowed every error without a word, and libVLC's message named the bridge's local address (127.0.0.1), so it was filed as "Could not open (background read)" in the Indexing log instead of being the song playing's error.
+- **Now:**
+  - every failure of the bridge is written to the server's log with the reason in plain words ("The server didn't answer", "User or password not accepted" …), once per song every 30 s; connections libVLC closes itself (seek, next song) aren't counted;
+  - an SFTP session that can't be made is tried once more after 1 s (a VPN / Wi-Fi change just before often breaks the first try);
+  - a libVLC message for the bridge's address counts as the song playing (SFTP and the SMB bridge alike).
+- **ReplayGain for SFTP songs:** the scan said "this kind of source can't be read for scanning" for all five. SFTP songs are now measured through the same bridge; their values are kept in the app (tags aren't written over SFTP).
