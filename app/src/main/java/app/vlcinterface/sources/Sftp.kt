@@ -26,6 +26,7 @@ object Sftp {
     private class Target(val uri: String, val user: String, val pass: String, val alts: List<Pair<String, String>> = emptyList())
 
     private val sessions = ConcurrentHashMap<String, Session>()
+    private val locks = ConcurrentHashMap<String, Any>()
     private val homes = ConcurrentHashMap<String, String>()
 
     /** sftp://user@host:port/path → host, port, decoded path. */
@@ -38,7 +39,9 @@ object Sftp {
     private fun session(host: String, port: Int, user: String, pass: String): Session {
         val key = "$user@$host:$port"
         sessions[key]?.let { if (it.isConnected) return it else sessions.remove(key) }
-        synchronized(this) {
+        // One lock per server (2026-11-29 01:18, not responding): connecting held the lock of the whole SFTP client —
+        // the same one the screen's thread takes to hand a song to the player — for up to 20 s.
+        synchronized(locks.getOrPut(key) { Any() }) {
             sessions[key]?.let { if (it.isConnected) return it }
             val s = JSch().getSession(user, host, port)
             s.setPassword(pass)
@@ -145,29 +148,47 @@ object Sftp {
         return out.filter { it.first.isNotEmpty() }.distinct()
     }
 
+    /**
+     * The song's address on its SFTP entry (2026-11-29 01:20, error log): songs saved while the same NAS's Samba entry
+     * rewrote their address carry its LAN address (sftp://192.168.5.1/…), and over the VPN that was connected to —
+     * "socket is not established" for every song while browsing (at 192.168.192.40) worked. The SFTP entry's own address
+     * is put in its place.
+     */
+    fun addressFor(item: app.vlcinterface.player.PlayItem): String {
+        val src = try { MusicLibrary.sourceOf(item) } catch (_: Exception) { null } ?: return item.uri
+        if (src.proto != "sftp") return item.uri
+        val m = Regex("^(sftp://(?:[^/@]*@)?)([^/:]+)(.*)$").find(item.uri) ?: return item.uri
+        val own = (listOf(src.host, src.vpnHost) + src.altHosts).map { Urls.hostOnly(it).substringAfter('@').substringBefore(':') }.filter { it.isNotBlank() }
+        if (own.any { it.equals(m.groupValues[2], true) }) return item.uri
+        val h = Urls.hostOnly(src.host).substringAfter('@').substringBefore(':').ifBlank { return item.uri }
+        return m.groupValues[1] + h + m.groupValues[3]
+    }
+
     /** Local address libVLC plays the SFTP song from, with every login that may be its own. */
     fun urlFor(item: app.vlcinterface.player.PlayItem): String {
         val c = credsAll(item)
         val first = c.firstOrNull() ?: (item.user to item.password)
-        return urlFor(item.uri, first.first, first.second, c.drop(1))
+        return urlFor(addressFor(item), first.first, first.second, c.drop(1))
     }
 
     // ---------------------------------------------------------------- streaming bridge
 
     private val targets = ConcurrentHashMap<String, Target>()
-    private var server: ServerSocket? = null
-    private var port = 0
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var port = 0
 
-    @Synchronized
+    private val startLock = Any()
     private fun ensureStarted() {
-        if (server != null) return
-        val ss = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-        server = ss
-        port = ss.localPort
-        thread(name = "sftp-bridge", isDaemon = true) {
-            while (!ss.isClosed) {
-                val s = try { ss.accept() } catch (_: Exception) { break }
-                thread(isDaemon = true) { handle(s) }
+        synchronized(startLock) {
+            if (server != null) return
+            val ss = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+            server = ss
+            port = ss.localPort
+            thread(name = "sftp-bridge", isDaemon = true) {
+                while (!ss.isClosed) {
+                    val s = try { ss.accept() } catch (_: Exception) { break }
+                    thread(isDaemon = true) { handle(s) }
+                }
             }
         }
     }

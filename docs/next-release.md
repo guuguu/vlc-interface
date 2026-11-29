@@ -1877,3 +1877,12 @@
 - **Second look at the whole SFTP play path (asked 01:09: "another analysis before asking for a log"):** browse and play now share the SFTP client and the server's SFTP entry; checked step by step — the queue's NAS gate (now the SFTP entry: not held back by the Samba share being off line over the VPN), the "is it there?" probe (SFTP always passes), the cached-ahead copy (none for SFTP / over the VPN), the bridge's address and path (same decoding as browsing), libVLC's HTTP request (Range / 206, as the working SMB bridge). Two more weak spots fixed:
   - **Login:** the bridge now gets every login that may belong to the song (the server's SFTP entry first, then the song's own, the entry it carries, any other SFTP entry of the same server) and goes down the list when the SSH server refuses one; the login that works is kept for that song.
   - **Slow first connection:** the SSH connection gets 20 s (was 10 s) — over ZeroTier on mobile data the first packets to the NAS can take several seconds — and a connection that fails is tried once more (1.120).
+
+# After 1.121.0
+
+## SFTP songs connected to the wrong address; "isn't responding" on tapping one (screenshot + error log 2026-11-29 01:18 / 01:19, 1.121.0)
+- **The real cause, from 1.121's new log lines:** every song failed with "Couldn't stream … socket is not established" — at **sftp://192.168.5.1/…**, the Samba entry's LAN address, not 192.168.192.40 where the SFTP entry (and browsing) is. The NAS is saved twice (Samba Transcend 192.168.5.1 with the VPN address 192.168.192.40 stored, and SFTP 192.168.192.40). When songs went into lists, the app turned "VPN addresses" back into LAN addresses through any entry that had them — so the SFTP songs got the Samba entry's LAN address, unreachable over the VPN.
+- **Fixed:**
+  - an smb:// address is only ever turned LAN ↔ VPN through a Samba entry, an sftp:// one only through an SFTP entry;
+  - songs already saved with the wrong address (queue, playlists) are played at their SFTP entry's own address.
+- **"isn't responding" (01:18):** connecting to that unreachable address held the lock of the whole SFTP client for up to 20 s, and the screen's thread needed the same lock to hand the tapped song to the player. Now each server has its own lock and handing a song over takes none — the screen never waits on the network.

@@ -220,16 +220,26 @@ object VpnLink {
     /** The address in use for [url] now: a LAN server's address swapped for the one chosen / its VPN one. */
     fun route(url: String): String {
         val m = Regex("^(\\w+://(?:[^/@]*@)?)([^/:]+)(.*)$").find(url) ?: return url
-        val src = sourceOf(m.groupValues[2]) ?: return url
+        val src = sourceOf(m.groupValues[2])?.takeIf { protoFits(url, it) } ?: return url
         val h = hostNow(src)
         return if (h.equals(src.host, true)) url else m.groupValues[1] + h + m.groupValues[3]
+    }
+
+    /**
+     * The same NAS is often saved twice — Samba and SFTP (2026-11-29 01:20: SFTP songs were rewritten to the Samba
+     * entry's LAN address 192.168.5.1 and connected there over the VPN — "socket is not established"). An smb:// or
+     * sftp:// address is only ever routed / unrouted through an entry of its own kind.
+     */
+    private fun protoFits(url: String, s: app.vlcinterface.data.Source): Boolean {
+        val scheme = url.substringBefore("://").lowercase()
+        return when (scheme) { "smb" -> s.proto == "smb"; "sftp" -> s.proto == "sftp"; else -> s.proto != "smb" && s.proto != "sftp" || s.proto == scheme }
     }
 
     /** Back to the server's LAN address (what the app keeps in lists and playlists). */
     fun unroute(url: String): String {
         val m = Regex("^(\\w+://(?:[^/@]*@)?)([^/:]+)(.*)$").find(url) ?: return url
         val host = m.groupValues[2]
-        val src = try { App.instance.store.current.sources.firstOrNull { s -> s.vpnHost.equals(host, true) || s.altHosts.any { it.equals(host, true) } } } catch (_: Exception) { null } ?: return url
+        val src = try { App.instance.store.current.sources.firstOrNull { s -> protoFits(url, s) && (s.vpnHost.equals(host, true) || s.altHosts.any { it.equals(host, true) }) } } catch (_: Exception) { null } ?: return url
         return m.groupValues[1] + src.host + m.groupValues[3]
     }
 
