@@ -2085,3 +2085,6 @@
 ## Settings sliders for both "sound forward" values (asked 2026-11-29 20:47)
 - Visualisation: Settings → Visualisation → "Pictures ahead of the sound" holds the same value as the swipe on the visualisation (per output device).
 - Video: Settings → Video → new section "Audio sync (Bluetooth)": one slider per Bluetooth device (those with a value, and the one in use), 0 – 3.00 s, the same value the player's Audio/Sync bar sets; a change applies at once to a video playing on that device; a tap on the value sets it back to 0.
+
+## Rotate left a still picture on screen (reported 2026-11-29 20:49)
+- Turning a video switches it between the normal video surface and the one that can be turned; the one not in use kept showing its last frame over the picture until the player was left. Now only the surface in use is shown (the other is hidden at once), on every switch: Rotate, back to 0°, the next video, the view coming back on screen.

@@ -180,3 +180,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 128. **2026-11-29 20:44 — Video Audio/Sync slider 0 – 3000 ms.** Not built yet.
 129. **2026-11-29 20:45 — Screen-on sun bright orange and 20 % bigger.** Not built yet.
 130. **2026-11-29 20:47 — Settings sliders for video Audio sync per Bluetooth device (in step with the player bar).** Not built yet.
+131. **2026-11-29 20:49 — Rotate: still picture left on screen — the unused surface hidden.** Not built yet.

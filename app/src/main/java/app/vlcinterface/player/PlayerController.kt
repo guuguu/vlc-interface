@@ -3215,6 +3215,22 @@ class PlayerController(private val context: Context, private val store: Store) {
         try { mp.detachViews() } catch (_: Throwable) {}
         textureMode = videoRot != 0
         mp.attachViews(layout, null, true, textureMode)
+        showOnlyMode(layout)
+    }
+
+    /**
+     * 2026-11-29 20:49 (after Rotate a still picture stayed on screen until leaving the player): switching between the
+     * normal video surface and the turnable one left the other one showing its last frame. Only the one in use is shown.
+     */
+    private fun showOnlyMode(layout: VLCVideoLayout) {
+        fun v(name: String): android.view.View? = try {
+            val id = layout.resources.getIdentifier(name, "id", layout.context.packageName)
+            if (id != 0) layout.findViewById(id) else null
+        } catch (_: Throwable) { null }
+        val gone = android.view.View.GONE; val shown = android.view.View.VISIBLE
+        v("surface_video")?.visibility = if (textureMode) gone else shown
+        v("texture_video")?.visibility = if (textureMode) shown else gone
+        layout.requestLayout(); layout.invalidate()
     }
 
     fun attach(layout: VLCVideoLayout) {
@@ -3223,6 +3239,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         attachedLayout = layout
         textureMode = videoRot != 0
         mp.attachViews(layout, null, true, textureMode)
+        showOnlyMode(layout)
         refreshSurface()
         checkPicture("view attached")
     }
@@ -3231,7 +3248,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun reattach(layout: VLCVideoLayout) {
         if (attachedLayout !== layout) return
         main.post {
-            try { mp.detachViews(); mp.attachViews(layout, null, true, textureMode) } catch (_: Throwable) {}
+            try { mp.detachViews(); mp.attachViews(layout, null, true, textureMode); showOnlyMode(layout) } catch (_: Throwable) {}
             refreshSurface()
             checkPicture("view back on screen")
         }
