@@ -94,11 +94,13 @@ fun LibraryHeader(title: String, openOutput: () -> Unit, nav: Navigator? = null,
     // 18:00: the title on the first row, the buttons on the row under it (the whole app does the same).
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)) {
         PageTitle(title, Modifier.padding(start = 16.dp, bottom = 2.dp), maxLines = 1)
+        // 2026-11-29 15:31: the Settings symbol first on the left (a little bigger), the power (Exit) always last on the right.
         FitRow(Modifier.fillMaxWidth(), minGap = 4.dp) {
+            if (nav != null) SymButton({ nav.go(Screen.Settings) }, size = 52.dp) { SymIcon(Icons.Filled.Settings, "Settings", Modifier.size(30.dp), tint = C.muted) }
             if (canBack) BackButton(nav!!)
             OutputPill(openOutput)
             actions()
-            if (nav != null) SymButton({ nav.go(Screen.Settings) }) { SymIcon(Icons.Filled.Settings, "Settings", tint = C.muted) }
+            ExitButton()
         }
     }
 }
@@ -233,8 +235,7 @@ fun LibraryScreen(nav: Navigator, s: Screen.Library, openOutput: () -> Unit) {
                 Text(pLabel, color = accent(), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(4.dp))
-            ExitButton()
-            // Library menu.
+            // Library menu (the power button is the header's last, 2026-11-29 15:31).
             var libMenu by remember { mutableStateOf(false) }
             var libRg by remember { mutableStateOf(false) }
             Box {
@@ -257,10 +258,11 @@ fun LibraryScreen(nav: Navigator, s: Screen.Library, openOutput: () -> Unit) {
             }
         }
         } // Audio / Video switch
-        // Internal · LAN · Internet · Radio · Songs (Radio is its own section, tab 4; shrinks to fit narrow screens).
+        // Internal · Songs · Radio · LAN · Internet (2026-11-29 15:31), the same with the Video switch (Songs → Videos).
+        // The tabs keep their numbers (links and Back go on working); only the order changed.
         AutoFitRow(Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp), spacing = 8.dp) {
             // With the Video switch, "Songs" becomes "Videos" (08:13): the phone's and the indexed network videos.
-            listOf(0 to "Internal", 1 to "LAN", 2 to "Internet", 4 to "Radio", 3 to (if (kind == "video") "Videos" else "Songs")).forEach { (i, t) ->
+            listOf(0 to "Internal", 3 to (if (kind == "video") "Videos" else "Songs"), 4 to "Radio", 1 to "LAN", 2 to "Internet").forEach { (i, t) ->
                 Pill(t, filled = s.tab == i) { if (s.tab != i) nav.go(Screen.Library(i, if (i == 2 && s.sub == 1) 0 else s.sub)) }
             }
         }

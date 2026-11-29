@@ -151,3 +151,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 99. **2026-11-29 15:17 — Up next: the whole queue's length always shown (song and video players), unknown lengths looked up in the background.** Not built yet.
 100. **2026-11-29 15:20 / 15:24 — Full-width tile buttons with thin frames: Library bar, players' switch / mode / Up next rows (not the commands).** Not built yet.
 101. **2026-11-29 15:28 — Sun button: turns screen-on off / on, grey when off, kept.** Not built yet.
+102. **2026-11-29 15:31 — Library/Playlists header: Settings first (bigger), power last; tabs Internal · Songs · Radio · LAN · Internet (also Video).** Not built yet.

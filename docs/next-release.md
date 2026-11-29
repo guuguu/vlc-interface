@@ -1973,3 +1973,7 @@
 ## The sun button: screen-on as a real switch (requested 2026-11-29 15:28)
 - The sun on the song, radio and video players' header is now a button, always shown there: in the accent colour while the screen is kept on; a tap turns keeping the screen on off (the screen times out as the phone's setting says) and the sun goes grey; another tap turns it back on. A short note says which. The choice is kept, also after restarting the app.
 - The full-screen visualisation and full-screen clock still keep the screen on whatever the button says. Drawn by the app (was an emoji, which can't change colour).
+
+## Library / Playlists header and tab order (requested 2026-11-29 15:31)
+- Header row: the Settings symbol first on the left, a little bigger; then back (when there's a page behind), the output, the page's own buttons (▶ Audio / Video, +, ⋮); the power (Exit) always last on the right — on Playlists too. (The players already end with it.)
+- Library tabs in this order: Internal · Songs · Radio · LAN · Internet — the same with the Video switch (Songs becomes Videos).
