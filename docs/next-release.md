@@ -1862,3 +1862,9 @@
   - VPN up on Wi-Fi — at home too: only playing, and the NAS folders' pictures read for showing.
   - VPN up on mobile data: only playing.
   - "The NAS" = a private address (home network, ZeroTier, Tailscale); phone files and internet sites aren't affected.
+
+# After 1.120.0
+
+## "NAS not found — which network to search?" asked again (screenshot 2026-11-29 01:05, 1.120.0, mobile data + VPN)
+- **Likely why:** the VPN search goes through every saved Samba location, also the old one at 192.168.192.114 that the logs show never answering ("not found on the VPN, its host name isn't known yet" since 23 Nov). Any such entry not answering brought the question up, every search.
+- **Now:** asked only for a NAS chosen with "Use NAS" that doesn't answer at any of its addresses (Samba or SFTP, its other entries included), and at most once per app session. Others are just written to the VPN log ("not found — not asked").

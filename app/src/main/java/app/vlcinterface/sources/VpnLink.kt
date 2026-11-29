@@ -659,6 +659,8 @@ object VpnLink {
      * (and its other networks), or one typed. Kept and searched again next times (see [extraNets]).
      */
     val askSubnet = MutableStateFlow<List<String>>(emptyList())
+    /** The question is shown at most once per app session (2026-11-29 01:05). */
+    @Volatile private var subnetAsked = false
     private fun extraFile() = File(App.instance.filesDir, "vpn-extra-subnets.txt")
     /** Networks added by hand: searched together with the VPN's own. */
     fun extraNets(): List<String> = try { extraFile().readLines().map { it.trim() }.filter { it.isNotEmpty() } } catch (_: Exception) { emptyList() }
@@ -747,7 +749,10 @@ object VpnLink {
                             App.instance.store.current.sources.any { o -> o.id != s.id && hostsOf(o).any { it in hostsOf(s) } &&
                                 hostsOf(o).any { h -> reachable(h, if (o.proto == "sftp") (o.port.takeIf { it > 0 } ?: 22) else 445, 3_000) } }
                         if (answers) ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }}: not identified by the search, but it answers at a known address — not asked")
-                        if (!atHome(s) && !reachedDirectly(s) && !answers) notFound = true
+                        // 01:05 (asked again on 1.120.0, mobile data + VPN): asked only for a NAS you chose to use ("Use NAS"),
+                        // not for an old / other Samba entry that just doesn't answer; and once per app session.
+                        if (!atHome(s) && !reachedDirectly(s) && !answers && s.id in useNas.value) notFound = true
+                        else if (!answers) ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }}: not found — not asked (not chosen with Use NAS)")
                         continue }
                     ServerLog.log("vpn", "match", "smb", "", true, "${s.name.ifBlank { s.host }} = ${pick.ip}" +
                         (if (byName != null) " (same host name ${byName.nbName})" else " (same server ID)"))
@@ -765,7 +770,8 @@ object VpnLink {
                 offerNew(found.filter { it.ip !in matched && it.ip !in stored })
                 searching.value = ""; autoFor = emptySet()
                 // A NAS away from home still not found: ask which network to search, offering what the phone has now.
-                if (notFound) askSubnet.value = subnetChoices()
+                if (notFound && !subnetAsked) { subnetAsked = true; askSubnet.value = subnetChoices() }
+                else if (notFound) ServerLog.log("vpn", "search", "smb", "", false, "NAS still not found — not asked again in this session")
                 if (open.isEmpty()) { ServerLog.log("vpn", "search", "smb", "", false, "No file server found on the VPN"); toast("No file server (SMB) found on the VPN network") }
                 NetIndex.recheckReachable()
                 return@launch
