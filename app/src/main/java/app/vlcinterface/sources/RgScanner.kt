@@ -571,6 +571,8 @@ object RgScanner {
         val ex = MediaExtractor()
         var ds: MediaDataSource? = null
         var sftpCopy: File? = null
+        var readFrom = ""
+        var usedCopy: File? = null
         try {
             val uri = item.uri
             // Network file: copied first with several connections (tuned to the bandwidth), then read from the phone;
@@ -583,11 +585,15 @@ object RgScanner {
                 File(dir, "c" + System.nanoTime()).also { tmp -> sftpCopy = tmp; Sftp.download(SftpAccess.asSftpItem(src, item), tmp) { f -> onProgress(f * 0.5f) } }
             }
             val pending = if (via != null) null else ready[uri]
-            val local = viaCopy ?: (if (pending != null) kotlinx.coroutines.runBlocking { pending.await() } else null)   // copy from the download worker
+            var local = viaCopy ?: (if (pending != null) kotlinx.coroutines.runBlocking { pending.await() } else null)   // copy from the download worker
                 ?: (if (via != null) null else netCopy(ctx, item, copyThreads) { f -> onProgress(f * 0.5f) })   // none: one more try here
+            // Where the sound is read from (named in a failure); a copy that decoded short is not used again: the next
+            // try reads straight from the server.
+            if (local != null && shortCopies.contains(local.path)) { readFrom = "server (the copy decoded short)"; local = null }
+            readFrom = if (local != null) "copy ${local.length() / 1_000_000} MB" else if (readFrom.isEmpty()) "server" else readFrom
             val base = if ((local != null && (uri.startsWith("smb://") || uri.startsWith("http"))) || (local == null && uri.startsWith("sftp://"))) 0.5f else 0f
             when {
-                local != null -> ex.setDataSource(local.path)
+                local != null -> { usedCopy = local; ex.setDataSource(local.path) }
                 uri.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(uri), null)
                 uri.startsWith("file://") -> ex.setDataSource(Uri.parse(uri).path!!)
                 uri.startsWith("/") -> ex.setDataSource(uri)
@@ -618,6 +624,7 @@ object RgScanner {
             // No output format is requested: some decoders (FLAC) say "float" because it was asked for, but still
             // deliver 16-bit samples — read as floats they are garbage, every measurement failed and 0.00 dB was written.
             val codec = MediaCodec.createDecoderByType(mime)
+            val codecName = try { codec.name } catch (_: Exception) { mime }
             codec.configure(fmt, null, null, 0)
             codec.start()
             var meter: Loudness? = null
@@ -633,12 +640,14 @@ object RgScanner {
             try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (_: Throwable) {}
             var busyFrom = System.nanoTime()
             var decodedFrames = 0L
+            // What happened, for the message when too little was decoded (2026-11-29 14:07: "0 s of 782 s" over Samba).
+            var inSamples = 0L; var lastInUs = 0L; var outBufs = 0; var eos = false; var ended = "decoder end"
             try {
                 while (true) {
                     val busyMs = (System.nanoTime() - busyFrom) / 1_000_000
                     if (busyMs >= 200) { try { Thread.sleep(busyMs / 5) } catch (_: InterruptedException) {}; busyFrom = System.nanoTime() }
                     // Safety: a decoder that stops answering after the end of the file must not hang the scan.
-                    if (inDone && System.currentTimeMillis() - lastOut > 5000) break
+                    if (inDone && System.currentTimeMillis() - lastOut > 5000) { ended = "decoder silent 5 s after the input ended"; break }
                     if (!inDone) {
                         val ii = codec.dequeueInputBuffer(10_000)
                         if (ii >= 0) {
@@ -647,6 +656,7 @@ object RgScanner {
                             if (n < 0) { codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
                             else {
                                 val t = ex.sampleTime
+                                inSamples++; lastInUs = t
                                 codec.queueInputBuffer(ii, 0, n, t, 0); ex.advance()
                                 // Progress inside the file, so a long track on a slow NAS never looks stuck.
                                 val now = System.currentTimeMillis()
@@ -687,10 +697,10 @@ object RgScanner {
                                 // Never let a bad sample (NaN / infinite) spoil the measurement.
                                 for (k in 0 until samples) { val x = buf[k]; if (x.isNaN() || x.isInfinite()) buf[k] = 0f else if (x > 4f) buf[k] = 4f else if (x < -4f) buf[k] = -4f }
                                 meter.add(buf, samples / ch)
-                                decodedFrames += samples / ch
+                                decodedFrames += samples / ch; outBufs++
                             }
                             codec.releaseOutputBuffer(oi, false)
-                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { eos = true; break }
                         }
                     }
                 }
@@ -698,8 +708,12 @@ object RgScanner {
             // 2026-11-29 13:15 (sound check: "RG track +15.25 dB", Billie Holiday +30.62 dB): a read cut short (a copy or a
             // stream stopped under it) measured part of the song plus silence — far too quiet, a huge gain. A measurement
             // that decoded less than 97 % of the song's length counts as a failed read (tried again, never saved).
-            if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100)
-                throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded")
+            if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100) {
+                usedCopy?.let { shortCopies += it.path }
+                throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded" +
+                    " [read from: $readFrom; $codecName $mime ${rate} Hz ${ch} ch enc $enc; input $inSamples packets to ${lastInUs / 1_000_000} s; " +
+                    "output $outBufs buffers; ${if (eos) "end of stream" else ended}]")
+            }
             return meter ?: throw IllegalStateException("no audio decoded")
         } finally {
             ex.release(); ds?.close(); sftpCopy?.delete()
@@ -763,6 +777,8 @@ object RgScanner {
      * several files measured at once, one copy no longer deletes another that is still being read.
      */
     private val copies = java.util.concurrent.ConcurrentHashMap<String, File>()
+    /** Copies that decoded far shorter than the song: not used again, the song is read straight from the server. */
+    private val shortCopies: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Copies of this scan removed (end of the scan, cancel). */
     private fun dropCopies() { copies.values.forEach { it.delete() }; copies.clear() }

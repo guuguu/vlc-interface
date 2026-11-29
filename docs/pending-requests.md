@@ -143,3 +143,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 91. **2026-11-29 13:27 — ReplayGain over SFTP: read incomplete — SFTP songs copied first (one at a time), then measured.** Fixed after 1.126.0, not built yet.
 92. **2026-11-29 13:29 — Access per share: SMB / SFTP / Auto (Samba on the LAN, SFTP over the VPN); the separate SFTP entry merged into the share.** Done after 1.126.0, not built yet.
 93. **2026-11-29 13:43 — Whole-app check (lint + review since 1.117): skipped songs' read-ahead stopped, one wait on an unreachable SFTP server.** Done after 1.126.0, not built yet.
+94. **2026-11-29 14:07 — ReplayGain over Samba decoded 0 s of the song: short copies not reused (read from the server instead), full diagnosis in the message.** Not built yet.

@@ -1929,3 +1929,9 @@
 - **Review of everything changed since 1.117** (VPN rules, SFTP bridge and read-ahead, SMB / SFTP / Auto access, the merge, mobile data line, Exit, ReplayGain checks). Two real issues fixed:
   - **Skipped songs kept downloading:** a song skipped before its read-ahead finished went on downloading in the background (up to three at once) — mobile data spent on songs no longer playing. Now only the song playing downloads; a skipped one stops at once.
   - **Long wait on an unreachable NAS:** when the SFTP server didn't answer, the bridge waited 20 s, then the same again before giving up. Now one wait, the reason logged, and the player's own retry takes over.
+
+# After 1.127.0
+
+## ReplayGain over Samba: "read incomplete: 0 s of 782 s decoded" (screenshot 2026-11-29 14:07, Access SMB)
+- The 97 % check (1.126) now catches it over Samba too: the songs were measured from a copy on the phone that decoded almost nothing — the same fault that wrote +15 / +30 dB before 1.126 (measured on near-silence). The copies pass their size and sampled-content checks, so the cause isn't certain yet.
+- **Now:** a copy that decodes short is never used again for that song — the next try reads the song straight from the server (Samba), so the scan can still succeed. And the failure message says exactly what happened: where it was read from (copy and its size / server), the decoder, rate / channels / sample format, how many packets went in and up to what time, how many came out, and whether the end was reached — so one error log shows the cause.
