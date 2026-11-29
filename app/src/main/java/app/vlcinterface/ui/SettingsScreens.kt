@@ -1453,56 +1453,49 @@ fun DeviceSoundControls(name: String) {
     val st by store.state.collectAsState()
     val pre = st.devicePreamp[name] ?: 0f
     val bal = st.deviceBalance[name] ?: 0
-    Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp)) {
-        Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Preamp – this device", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
+    // Each setting in its own area: name and value on top, the slider across the whole width under them (2026-11-29 18:50).
+    Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        SliderArea("Preamp – this device", "%+.1f dB".format(pre)) {
             ThinSlider(pre, { v ->
                 store.update { it.copy(devicePreamp = it.devicePreamp + (name to Math.round(v * 2) / 2f)) }; App.instance.player.applySoundChain()
-            }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
-            Text("%+.1f dB".format(pre), color = accent(), fontSize = 12.sp, modifier = Modifier.width(64.dp))
+            }, valueRange = -12f..12f)
         }
         // Loudness for this device (11:43): only here, added hidden to the song's / station's Loudness, follows the volume rule.
         val ld = st.deviceLoud[name] ?: 0f
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Loudness", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(64.dp).explain("Loudness per device"))
+        SliderArea("Loudness", "%+.1f".format(java.util.Locale.US, ld).replace("-", "−"), labelMod = Modifier.explain("Loudness per device")) {
             ThinSlider(ld, { v ->
                 store.update { it.copy(deviceLoud = it.deviceLoud + (name to (Math.round(v * 2) / 2f).coerceIn(-15f, 15f))) }; App.instance.player.applySoundChain()
-            }, valueRange = -15f..15f, modifier = Modifier.weight(1f))
-            Text("%+.1f".format(java.util.Locale.US, ld).replace("-", "−"), color = accent(), fontSize = 12.sp, modifier = Modifier.width(64.dp))
+            }, valueRange = -15f..15f)
         }
         // Treble for this device (11:38): only here, added to the sound; the players' Treble slider isn't moved by it.
         val tr = st.deviceTreble[name] ?: 0f
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Treble", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(64.dp).explain("Treble per device"))
+        SliderArea("Treble", "%+.1f".format(java.util.Locale.US, tr).replace("-", "−"), labelMod = Modifier.explain("Treble per device")) {
             ThinSlider(tr, { v ->
                 store.update { it.copy(deviceTreble = it.deviceTreble + (name to (Math.round(v * 2) / 2f).coerceIn(-5f, 5f))) }; App.instance.player.applySoundChain()
-            }, valueRange = -5f..5f, modifier = Modifier.weight(1f))
-            Text("%+.1f".format(java.util.Locale.US, tr).replace("-", "−"), color = accent(), fontSize = 12.sp, modifier = Modifier.width(64.dp))
+            }, valueRange = -5f..5f)
         }
         if (st.settings.autoLoud) {
             val from = st.deviceLoudFrom[name] ?: 50
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Loudness\nflat from", color = C.muted, fontSize = 13.sp, lineHeight = 13.sp, modifier = Modifier.width(64.dp))
+            SliderArea("Loudness flat from", "$from % volume") {
                 ThinSlider(from.toFloat(), { v ->
                     store.update { it.copy(deviceLoudFrom = it.deviceLoudFrom + (name to (Math.round(v / 5f) * 5).coerceIn(0, 95))) }
                     App.instance.player.applySoundChain()
-                }, valueRange = 0f..95f, modifier = Modifier.weight(1f))
-                Text("$from % vol", color = accent(), fontSize = 12.sp, modifier = Modifier.width(64.dp))
+                }, valueRange = 0f..95f)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Balance", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(64.dp))
-            Text("L", color = C.muted, fontSize = 13.sp)
+        SliderArea("Balance", when { bal == 0 -> "Centre"; bal < 0 -> "L ${-bal}"; else -> "R $bal" }, onValue = {
+            store.update { it.copy(deviceBalance = it.deviceBalance + (name to 0)) }; App.instance.player.applySoundChain()
+        }, under = {
+            Row(Modifier.fillMaxWidth()) {
+                Text("L", color = C.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("R", color = C.muted, fontSize = 12.sp)
+            }
+        }) {
             ThinSlider(bal.toFloat(), { v ->
                 val snapped = if (kotlin.math.abs(v) < 6f) 0 else v.toInt()
                 store.update { it.copy(deviceBalance = it.deviceBalance + (name to snapped)) }; App.instance.player.applySoundChain()
-            }, valueRange = -100f..100f, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
-            Text("R", color = C.muted, fontSize = 13.sp)
-            Text(when { bal == 0 -> "Centre"; bal < 0 -> "L ${-bal}"; else -> "R $bal" }, color = accent(), fontSize = 12.sp,
-                modifier = Modifier.width(64.dp).padding(start = 6.dp).clickable {
-                    store.update { it.copy(deviceBalance = it.deviceBalance + (name to 0)) }; App.instance.player.applySoundChain()
-                })
+            }, valueRange = -100f..100f)
         }
     }
 }

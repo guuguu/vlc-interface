@@ -184,10 +184,8 @@ private fun Label(text: String, hint: String = "") {
 
 @Composable
 private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, steps: Int = 0, onChange: (Float) -> Unit) {
-    Row(Modifier.anchor(label).fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = C.text, fontSize = 14.sp, modifier = Modifier.width(110.dp).helpOn(label))
-        ThinSlider(value, onChange, Modifier.weight(1f), valueRange = range, steps = steps)
-        Text(shown, color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
+    SliderArea(label, shown, Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.helpOn(label)) {
+        ThinSlider(value, onChange, valueRange = range, steps = steps)
     }
 }
 

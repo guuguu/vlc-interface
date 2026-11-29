@@ -1223,11 +1223,9 @@ fun VisualisationSettings() {
                 Pill("Phone's own", selected = v.fsBright <= 0f, filled = v.fsBright <= 0f) {
                     set(v.copy(fsBright = if (v.fsBright <= 0f) 0.6f else -1f)); if (AutoHelp.ok("vis", "fbHelp")) fbHelp = true }
             }
-            if (v.fsBright > 0f) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(110.dp))
-                ThinSlider(v.fsBright, { set(v.copy(fsBright = (Math.round(it * 100f) / 100f).coerceIn(0.01f, 1f))) }, Modifier.weight(1f), valueRange = 0.01f..1f,
+            if (v.fsBright > 0f) SliderArea("Brightness", "${(v.fsBright * 100).toInt()} %", Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
+                ThinSlider(v.fsBright, { set(v.copy(fsBright = (Math.round(it * 100f) / 100f).coerceIn(0.01f, 1f))) }, valueRange = 0.01f..1f,
                     onHoldStill = { if (AutoHelp.ok("vis", "fbHelp")) fbHelp = true })
-                Text("${(v.fsBright * 100).toInt()} %", color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
             }
         }
         // Centred spectrum: bar thickness (thicker → fewer bars). Helper with a live preview on a still hold.
@@ -1236,11 +1234,10 @@ fun VisualisationSettings() {
             if (ampHelp) HelperDialog("Amplitude", SettingHelp.text("Amplitude", ""), extra = {
                 VisCanvas(v, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)), live = true)
             }) { ampHelp = false }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (v.effect == "lava_spec") "Bars amplitude" else "Amplitude", color = C.text, fontSize = 14.sp, modifier = Modifier.width(110.dp).explain("Amplitude"))
-                ThinSlider(v.specAmp, { set(v.copy(specAmp = (Math.round(it * 10f) / 10f))) }, Modifier.weight(1f), valueRange = 0.4f..2.5f,
+            SliderArea(if (v.effect == "lava_spec") "Bars amplitude" else "Amplitude", "×%.1f".format(v.specAmp),
+                Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.explain("Amplitude")) {
+                ThinSlider(v.specAmp, { set(v.copy(specAmp = (Math.round(it * 10f) / 10f))) }, valueRange = 0.4f..2.5f,
                     onHoldStill = { if (AutoHelp.ok("vis", "ampHelp")) ampHelp = true })
-                Text("×%.1f".format(v.specAmp), color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
             }
         }
         if (v.effect == "lava_spec") {
@@ -1248,11 +1245,9 @@ fun VisualisationSettings() {
             if (lavaHelp) HelperDialog("Lava amplitude", SettingHelp.text("Lava amplitude", ""), extra = {
                 VisCanvas(v, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)), live = true)
             }) { lavaHelp = false }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Lava amplitude", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Lava amplitude").width(110.dp).explain("Lava amplitude"))
-                ThinSlider(v.lavaAmp, { set(v.copy(lavaAmp = (Math.round(it * 10f) / 10f))) }, Modifier.weight(1f), valueRange = 0.4f..2.5f,
+            SliderArea("Lava amplitude", "×%.1f".format(v.lavaAmp), Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.explain("Lava amplitude")) {
+                ThinSlider(v.lavaAmp, { set(v.copy(lavaAmp = (Math.round(it * 10f) / 10f))) }, valueRange = 0.4f..2.5f,
                     onHoldStill = { if (AutoHelp.ok("vis", "lavaHelp")) lavaHelp = true })
-                Text("×%.1f".format(v.lavaAmp), color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
             }
         }
         if (v.effect in SPEC_FX) {
@@ -1260,11 +1255,9 @@ fun VisualisationSettings() {
             if (gainHelp) HelperDialog("Sensitivity", SettingHelp.text("Sensitivity", ""), extra = {
                 VisCanvas(v, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)), live = true)
             }) { gainHelp = false }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Sensitivity", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Sensitivity").width(110.dp).explain("Sensitivity"))
-                ThinSlider(v.specGain, { set(v.copy(specGain = (Math.round(it * 10f) / 10f))) }, Modifier.weight(1f), valueRange = 0.5f..3f,
+            SliderArea("Sensitivity", "×%.1f".format(v.specGain), Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.explain("Sensitivity")) {
+                ThinSlider(v.specGain, { set(v.copy(specGain = (Math.round(it * 10f) / 10f))) }, valueRange = 0.5f..3f,
                     onHoldStill = { if (AutoHelp.ok("vis", "gainHelp")) gainHelp = true })
-                Text("×%.1f".format(v.specGain), color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
             }
         }
         if (v.effect in BAR_FX) {
@@ -1274,11 +1267,9 @@ fun VisualisationSettings() {
                 "From 3 to 40 dp; default 10 dp.", extra = {
                 VisCanvas(v, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)), live = true)
             }) { barHelp = false }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Bar thickness", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Bar thickness").width(110.dp).explain("Bar thickness"))
-                ThinSlider(v.specBar, { set(v.copy(specBar = Math.round(it).toFloat())) }, Modifier.weight(1f), valueRange = 3f..40f,
+            SliderArea("Bar thickness", "${v.specBar.toInt()} dp", Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.explain("Bar thickness")) {
+                ThinSlider(v.specBar, { set(v.copy(specBar = Math.round(it).toFloat())) }, valueRange = 3f..40f,
                     onHoldStill = { if (AutoHelp.ok("vis", "barHelp")) barHelp = true })
-                Text("${v.specBar.toInt()} dp", color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
             }
         }
         Divider()
@@ -1309,10 +1300,8 @@ fun VisualisationSettings() {
 
 @Composable
 private fun VisSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = C.text, fontSize = 14.sp, modifier = Modifier.width(110.dp).explain(label))
-        ThinSlider(value, onChange, Modifier.weight(1f), valueRange = range)
-        Text(shown, color = accent(), fontSize = 13.sp, modifier = Modifier.width(52.dp).padding(start = 6.dp))
+    SliderArea(label, shown, Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.explain(label)) {
+        ThinSlider(value, onChange, valueRange = range)
     }
 }
 

@@ -2009,3 +2009,10 @@
 ## Buttons on one line, long press shows the whole text (requested 2026-11-29 16:25)
 - A button's text never takes more than one row: pills and tiles shrink their text to fit, then end with "…"; the app's text / filled / outlined buttons scale their content down to fit; the other buttons (wizard / help headers, Save, location card buttons, video buttons) stay on one line.
 - A long press on such a button shows its whole text in a short note at the bottom — unless the button has a helper of its own on long press (that still shows).
+
+# After 1.132.0
+
+## Sliders in their own areas (requested 2026-11-29 18:50, screenshot of the JBL Flip 4 controls)
+- Settings with a slider that had the name squeezed on its left (broken over two or three rows) and the value on its right now have an area each: a framed box with the name (on as many rows as it needs) and the value on the first row, the slider under them across the whole width.
+- Where: each output device's Preamp, Loudness, Treble, Loudness flat from and Balance (Settings → Audio → Per output device, and the Sound output sheet; Balance's L and R under the slider's ends, a tap on its value centres it), the Sound output sheet's Volume, the alarm pages' sliders, the Visualisation page's sliders (brightness, amplitude, lava amplitude, sensitivity, bar thickness and the pattern sliders), and the subtitle Font size (Bold now on its own row).
+- Unchanged: the sliders on the players (tone sliders, Hue/Sat over the video) and settings already laid out with the name above the slider.

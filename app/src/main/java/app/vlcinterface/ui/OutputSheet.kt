@@ -113,10 +113,8 @@ fun OutputSheet(onDismiss: () -> Unit) {
                 Text("Preamp and balance for ${d.name}", color = C.muted, fontSize = 13.sp)
                 DeviceSoundControls(d.name)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Volume", color = C.muted, fontSize = 13.sp)
-                ThinSlider(vol.toFloat(), { vol = it.toInt(); router.setVolumePercent(vol) }, valueRange = 0f..100f, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                Text("$vol%", color = C.text, fontSize = 13.sp)
+            SliderArea("Volume", "$vol %") {
+                ThinSlider(vol.toFloat(), { vol = it.toInt(); router.setVolumePercent(vol) }, valueRange = 0f..100f)
             }
             CardBox {
                 ToggleRow("Remember last output per device", "Reconnect a device and it is picked again", st.settings.rememberOutputPerDevice) { v ->

@@ -160,3 +160,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 108. **2026-11-29 16:19 — Buttons everywhere as tall as their text plus a small padding; tile rows share one text size.** In 1.132.0.
 109. **2026-11-29 16:23 — Pop-ups, helpers and menus open above the item pressed, under it only without room.** In 1.132.0.
 110. **2026-11-29 16:25 — Buttons on one row; long press shows the whole text when no helper.** In 1.132.0.
+111. **2026-11-29 18:50 — Settings sliders: name and value on top, slider full width under them, each in its own area.** Not built yet.

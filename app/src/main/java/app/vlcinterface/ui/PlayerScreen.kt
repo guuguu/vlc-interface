@@ -1328,12 +1328,13 @@ fun SubtitleFormatSettings() {
             fonts.forEach { (f, l) -> Pill(l, selected = s.font == f) { set(s.copy(font = f)) } }
         }
         // Font size.
-        Text("Font size · ${s.sizePct}%", color = C.muted, fontSize = 13.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(s.sizePct.toFloat(), { set(s.copy(sizePct = it.toInt())) }, valueRange = 50f..200f, steps = 14, modifier = Modifier.weight(1f),
+        SliderArea("Font size", "${s.sizePct} %") {
+            Slider(s.sizePct.toFloat(), { set(s.copy(sizePct = it.toInt())) }, valueRange = 50f..200f, steps = 14, modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
-            // On / off as a switch (2026-11-28 10:04).
-            Text("Bold", color = C.text, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        }
+        // On / off as a switch (2026-11-28 10:04), on its own row (18:50).
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Bold", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
             AppSwitch(s.bold, { set(s.copy(bold = it)) })
         }
         // Font colour.
