@@ -445,17 +445,49 @@ object RgScanner {
             }
         }
         try {
-        // One song decoded at a time (2026-11-29 14:10, error log: "MediaCodec: Released by resource manager"): with four
-        // decoders at once Android took decoders back in the middle of songs — they stopped as if the song had ended
-        // ("read incomplete: 0 s of 782 s", and before 1.126 gains of +15 … +43 dB measured on a few seconds).
-        parallel(toMeasure, 1) { it ->
+        /*
+         * Measuring, several songs at once (2026-11-29 14:15: "multithreading on the scan, queues right, threads in
+         * balance"). One with four fixed decoders made Android take decoders back mid-song ("Released by resource manager",
+         * 14:08): songs then "ended" after a few seconds. Now:
+         *  - a shared queue in list order (the song playing first); a decoder slot takes the first song whose sound is
+         *    ready — a phone song, or a network song already copied — so no slot sits waiting for a download while
+         *    another song could be measured; a song taken back is put at the front again;
+         *  - decoder slots adapt: 2 to start; a decoder taken back by Android → one slot fewer (down to 1) and that song
+         *    measured again (not counted as a try); 8 songs in a row without that → one slot more (up to 4, never more
+         *    than the phone's cores − 1);
+         *  - downloads stay one at a time ahead of the decoders, never more than 500 MB of copies on the phone (as before).
+         */
+        val queue = java.util.ArrayDeque(toMeasure)
+        val gate = DecoderGate(start = 2, max = minOf(4, maxOf(1, Runtime.getRuntime().availableProcessors() - 1)))
+        val takenBack = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        fun soundReady(x: PlayItem) = ready[x.uri]?.isCompleted ?: true
+        suspend fun nextSong(): PlayItem? {
+            while (true) {
+                coroutineContext.ensureActive()
+                synchronized(queue) {
+                    if (queue.isEmpty()) return null
+                    val pick = queue.firstOrNull { soundReady(it) }
+                    if (pick != null) { queue.remove(pick); return pick }
+                }
+                kotlinx.coroutines.delay(300)                // every song left waits for its download
+            }
+        }
+        suspend fun measureOne(it: PlayItem) {
             fracs[it.uri] = fracs[it.uri] ?: 0f
             waitNasWifi(it)
-            update { s -> s.copy(current = it.title, phase = "Measuring") }
+            update { s -> s.copy(current = it.title, phase = "Measuring (${gate.running()} at a time)") }
             // A refused / dropped network connection is tried again (after 1 s, then 3 s) before it counts as a problem.
             var m: Loudness? = null
             for (attempt in 0..2) {
-                try { m = measure(ctx, it) { f -> fracs[it.uri] = f; update { s -> s } }; break } catch (e: Exception) {
+                try { m = measure(ctx, it) { f -> fracs[it.uri] = f; update { s -> s } }; break }
+                catch (e: DecoderTaken) {
+                    // Android took the decoder back: fewer slots, the song back at the front, measured again (5 times at most).
+                    gate.takenBack()
+                    val n = takenBack.merge(it.uri, 1) { a, b -> a + b } ?: 1
+                    ServerLog.log(ServerLog.REPLAYGAIN, "decoder", "", "", false, "${it.title}: ${e.message} — slots now ${gate.allowed()}, measured again")
+                    if (n <= 5) { synchronized(queue) { queue.addFirst(it) }; return }
+                    addResult(RgResult(it.title, "can't decode: ${e.message} (5 times)", false)); break
+                } catch (e: Exception) {
                     val msg = (e.message ?: "") + " " + (e.cause?.message ?: "")
                     val network = msg.contains("connect", true) || msg.contains("timed out", true) || msg.contains("reset", true) ||
                         msg.contains("transport", true) || e is java.io.IOException
@@ -479,7 +511,21 @@ object RgScanner {
             }
             synchronized(measuredCopies) { measuredCopies += it.uri }   // its copy may go when room is needed
             fracs.remove(it.uri)
+            if (m != null && !bad) gate.wentWell()
             update { s -> s.copy(done = s.done + 1, measured = s.measured + 1, problems = s.problems + if (m == null || bad) 1 else 0, results = snapshot()) }
+        }
+        kotlinx.coroutines.coroutineScope {
+            repeat(gate.max) {
+                launch(Dispatchers.IO) {
+                    while (true) {
+                        gate.enter()                              // waits for a free slot (the slot count adapts)
+                        try {
+                            val song = nextSong() ?: break
+                            measureOne(song)
+                        } finally { gate.leave() }
+                    }
+                }
+            }
         }
         } finally {
             dl?.cancel(); ready.values.forEach { it.complete(null) }; ready.clear()
@@ -644,13 +690,15 @@ object RgScanner {
             var busyFrom = System.nanoTime()
             var decodedFrames = 0L
             // What happened, for the message when too little was decoded (2026-11-29 14:07: "0 s of 782 s" over Samba).
-            var inSamples = 0L; var lastInUs = 0L; var outBufs = 0; var eos = false; var ended = "decoder end"
+            var inSamples = 0L; var lastInUs = 0L; var lastInAt = System.currentTimeMillis(); var outBufs = 0; var eos = false; var ended = "decoder end"
             try {
                 while (true) {
                     val busyMs = (System.nanoTime() - busyFrom) / 1_000_000
                     if (busyMs >= 200) { try { Thread.sleep(busyMs / 5) } catch (_: InterruptedException) {}; busyFrom = System.nanoTime() }
                     // Safety: a decoder that stops answering after the end of the file must not hang the scan.
                     if (inDone && System.currentTimeMillis() - lastOut > 5000) { ended = "decoder silent 5 s after the input ended"; break }
+                    // Neither taking input nor giving sound for 15 s: the decoder is gone (taken back without a word).
+                    if (!inDone && System.currentTimeMillis() - maxOf(lastOut, lastInAt) > 15_000) throw DecoderTaken("the phone's decoder stopped answering at ${lastInUs / 1_000_000} s")
                     if (!inDone) {
                         val ii = codec.dequeueInputBuffer(10_000)
                         if (ii >= 0) {
@@ -659,7 +707,7 @@ object RgScanner {
                             if (n < 0) { codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
                             else {
                                 val t = ex.sampleTime
-                                inSamples++; lastInUs = t
+                                inSamples++; lastInUs = t; lastInAt = System.currentTimeMillis()
                                 codec.queueInputBuffer(ii, 0, n, t, 0); ex.advance()
                                 // Progress inside the file, so a long track on a slow NAS never looks stuck.
                                 val now = System.currentTimeMillis()
@@ -707,12 +755,17 @@ object RgScanner {
                         }
                     }
                 }
+            } catch (e: MediaCodec.CodecException) {
+                // Taken back by Android (ERROR_RECLAIMED) or a resource error: not the song's fault — measured again.
+                throw DecoderTaken("the phone's decoder was taken back by Android (code ${e.errorCode})")
+            } catch (e: IllegalStateException) {
+                throw DecoderTaken("the phone's decoder stopped (${e.message ?: "released"})")
             } finally { try { codec.stop() } catch (_: Exception) {}; codec.release(); try { android.os.Process.setThreadPriority(oldPrio) } catch (_: Throwable) {} }
             // 2026-11-29 13:15 (sound check: "RG track +15.25 dB", Billie Holiday +30.62 dB): a read cut short (a copy or a
             // stream stopped under it) measured part of the song plus silence — far too quiet, a huge gain. A measurement
             // that decoded less than 97 % of the song's length counts as a failed read (tried again, never saved).
             // The decoder said "end" long before the input did: taken back by Android, not the song's end.
-            if (eos && durUs > 0 && lastInUs < durUs * 9 / 10 && !inDone) throw java.io.IOException("the phone's decoder was stopped by Android at ${lastInUs / 1_000_000} s — tried again")
+            if (eos && durUs > 0 && lastInUs < durUs * 9 / 10 && !inDone) throw DecoderTaken("the phone's decoder ended at ${lastInUs / 1_000_000} s of ${durUs / 1_000_000} s (taken back by Android)")
             if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100) {
                 usedCopy?.let { shortCopies += it.path }
                 throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded" +
@@ -1282,4 +1335,29 @@ object MediaInfo {
         val fileRg = ReplayGain.fromFile(ctx, item.uri, item.user, item.password, item.domain, item.smbVersion)
         Info(tags, fileRg, RgStore.get(item.uri), err)
     }
+}
+
+/** The phone's decoder was taken back by Android (or stopped) in the middle of a song: measured again, not a failure. */
+class DecoderTaken(msg: String) : java.io.IOException(msg)
+
+/**
+ * How many songs are decoded at once (2026-11-29 14:15): starts at [start]; a decoder taken back by Android → one fewer
+ * (down to 1); 8 songs measured well in a row → one more (up to [max]).
+ */
+class DecoderGate(start: Int, val max: Int) {
+    private val allowedN = java.util.concurrent.atomic.AtomicInteger(start.coerceIn(1, max))
+    private val runningN = java.util.concurrent.atomic.AtomicInteger(0)
+    private val goodRun = java.util.concurrent.atomic.AtomicInteger(0)
+    fun allowed() = allowedN.get()
+    fun running() = runningN.get().coerceAtLeast(1)
+    suspend fun enter() {
+        while (true) {
+            val r = runningN.get()
+            if (r < allowedN.get() && runningN.compareAndSet(r, r + 1)) return
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    fun leave() { runningN.decrementAndGet() }
+    fun takenBack() { goodRun.set(0); allowedN.updateAndGet { maxOf(1, it - 1) } }
+    fun wentWell() { if (goodRun.incrementAndGet() >= 8) { goodRun.set(0); allowedN.updateAndGet { minOf(max, it + 1) } } }
 }
