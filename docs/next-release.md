@@ -1955,3 +1955,8 @@
 ## ReplayGain: Android's file reader gives up on these files — libVLC measures them (scan result 2026-11-29 14:35)
 - With 8 MB buffers (1.129) it's still "input 3 packets to 0 s … end of stream": it isn't the decoder's buffer, Android's own file reader stops after the first frames of these FLAC files (from the copy and from the server alike). libVLC — the player — plays them fine.
 - **Now:** when Android's reader stops short, the song is decoded by libVLC instead, as fast as it can, into a 16-bit WAV file in the phone's cache (from the copy already on the phone, else straight from the server), measured from that file and the file deleted. It must also cover at least 97 % of the song, or it's a failure that names both reasons. Songs Android reads whole are measured as before.
+
+# After 1.130.0
+
+## libVLC measuring for phone songs too (asked 2026-11-29 15:06)
+- The libVLC fallback opened a phone song (content://) by its address, which libVLC can't always read. Now a phone song is opened through Android first and libVLC reads the open file (as the player does); file paths are given as paths. Network songs and copies as before.

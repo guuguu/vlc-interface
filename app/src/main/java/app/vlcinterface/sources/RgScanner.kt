@@ -802,8 +802,16 @@ object RgScanner {
     private fun measureWithVlc(ctx: Context, item: PlayItem, file: File?, durUs: Long): Loudness {
         val out = File(ctx.cacheDir, "rgvlc-${System.nanoTime()}.wav")
         val lib = App.instance.player.libVlc
-        val media = if (file != null && file.isFile) org.videolan.libvlc.Media(lib, file.path)
-            else org.videolan.libvlc.Media(lib, Uri.parse(VpnLink.route(item.uri)))
+        // Phone songs (content://): opened through Android like the player does, libVLC reads the open file.
+        val pfd = if ((file == null || !file.isFile) && item.uri.startsWith("content://"))
+            ctx.contentResolver.openFileDescriptor(Uri.parse(item.uri), "r") ?: throw java.io.IOException("the phone song can't be opened") else null
+        val media = when {
+            file != null && file.isFile -> org.videolan.libvlc.Media(lib, file.path)
+            pfd != null -> org.videolan.libvlc.Media(lib, pfd.fileDescriptor)
+            item.uri.startsWith("file://") -> org.videolan.libvlc.Media(lib, Uri.parse(item.uri).path!!)
+            item.uri.startsWith("/") -> org.videolan.libvlc.Media(lib, item.uri)
+            else -> org.videolan.libvlc.Media(lib, Uri.parse(VpnLink.route(item.uri)))
+        }
         if (file == null && item.uri.startsWith("smb://")) {
             if (item.user.isNotEmpty()) media.addOption(":smb-user=${item.user}")
             if (item.password.isNotEmpty()) media.addOption(":smb-pwd=${item.password}")
@@ -836,6 +844,7 @@ object RgScanner {
         } finally {
             try { mp.setEventListener(null) } catch (_: Exception) {}
             try { mp.release() } catch (_: Exception) {}
+            try { pfd?.close() } catch (_: Exception) {}
             out.delete()
         }
     }
