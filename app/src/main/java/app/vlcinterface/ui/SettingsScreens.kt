@@ -1480,16 +1480,6 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
         ToggleRow("Loudness, Treble and Preamp sliders", "On the audio and radio players", s.toneSliders) { on ->
             set(s.copy(toneSliders = on)); App.instance.player.applySoundChain()
         }
-        Divider()
-        // 2026-11-29 13:38 (fade out / fade in chosen): songs only, no overlap.
-        ToggleRow("Fade between songs", "The song fades out at its end, the next one fades in", s.crossfadeOn) { on ->
-            set(s.copy(crossfadeOn = on)); App.instance.player.applySoundChain()
-        }
-        if (s.crossfadeOn) {
-            val exFade = LocalExplain.current
-            ValueSlider("Fade time", "How long the fade out and the fade in each last", "${s.crossfadeSec} s", s.crossfadeSec, 3..15, 1,
-                onFirst = { if (AutoHelp.ok("audio", "Fade time")) exFade("Fade time", "") }) { v -> set(s.copy(crossfadeSec = v)) }
-        }
     }
     TrebleBandBox(s, set)
     // Own categories (they were headings inside the Sound box): sound engine, per output device, ReplayGain.

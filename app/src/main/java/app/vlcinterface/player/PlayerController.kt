@@ -441,34 +441,6 @@ class PlayerController(private val context: Context, private val store: Store) {
         applySoundChain()
     }
 
-    /** When the song now playing came on by itself after the previous one ended (fade in only then). */
-    @Volatile private var autoStartedAt = 0L
-    @Volatile private var fadeInUri = ""
-    @Volatile private var lastFadeDb = 0f
-
-    /**
-     * Fade between songs (setting, 3–15 s): the end of a song fades out when another song follows, the start of a song
-     * that came on by itself after the previous one fades in. Amplitude follows the time linearly; songs only.
-     */
-    private fun fadeDb(): Float {
-        val st = store.current.settings
-        val s = _state.value
-        val item = s.item ?: return 0f
-        if (!st.crossfadeOn || !item.isMusic) return 0f
-        val n = st.crossfadeSec.coerceIn(3, 15) * 1000L
-        var f = 1f
-        if (fadeInUri == item.uri && s.time in 0 until n) f = minOf(f, (s.time.toFloat() / n).coerceIn(0f, 1f))
-        val hasNext = s.queue.size > 1 && st.repeat != "one"
-        if (hasNext && s.length > n * 2) { val left = s.length - s.time; if (left in 0 until n) f = minOf(f, (left.toFloat() / n).coerceIn(0f, 1f)) }
-        return if (f >= 0.999f) 0f else if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
-    }
-
-    /** Called on every time tick: the level follows the fade (only while one is due). */
-    private fun fadeTick() {
-        val d = fadeDb()
-        if (d != lastFadeDb && (kotlin.math.abs(d - lastFadeDb) > 0.15f || d == 0f)) { lastFadeDb = d; applySoundChain() }
-    }
-
     fun applySoundChain() {
         val st = store.current
         val dev = currentOutputName
@@ -482,9 +454,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // never goes over full scale, so the limiter has nothing to do and the sound stays untouched.
         if (NativeAudio.active && st.settings.rgClipProtect && rgPeak > 0f && _state.value.item?.isMusic == true)
             total = minOf(total, -20f * log10(rgPeak))
-        // Fade between songs (2026-11-29 13:38): only lowers, never raises; not counted in the level shown elsewhere.
         lastTotalDb = total
-        total += fadeDb()
         val bal = (st.deviceBalance[dev] ?: 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
@@ -2454,9 +2424,6 @@ class PlayerController(private val context: Context, private val store: Store) {
     // ---------- playback ----------
 
     private fun startItem(i0: Int, startAt: Long) {
-        // Fade in only for a song that came on by itself right after the previous one ended (not a tap, not a seek start).
-        fadeInUri = if (System.currentTimeMillis() - autoStartedAt < 3_000 && startAt <= 0L) (_state.value.queue.getOrNull(i0)?.uri ?: "") else ""
-        autoStartedAt = 0L
         if (BatteryGuard.blocked()) return              // battery 10 % or less: nothing is played
         // An unreadable file still in a queue (from before 1.89): taken out, and the next one plays instead (01:08).
         run {
@@ -3381,11 +3348,10 @@ class PlayerController(private val context: Context, private val store: Store) {
                 // go on with the next one instead of halting the queue.
                 if (!endHandled && !stopping && s.item != null && !s.item.isRadio) handleEnd(s)
             }
-            MediaPlayer.Event.EndReached -> { adoptSessionSync(); autoStartedAt = System.currentTimeMillis(); handleEnd(s) }
+            MediaPlayer.Event.EndReached -> { adoptSessionSync(); handleEnd(s) }
             MediaPlayer.Event.TimeChanged -> {
                 lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ev.timeChanged)
                 if (s.isPlaying) { toneTick(lastTick); if (NativeAudio.active) clipTick(lastTick) }
-                if (store.current.settings.crossfadeOn || lastFadeDb != 0f) fadeTick()
                 // A NAS song playing on is proof its NAS answers (08:54): noted every 10 s, no network check needed.
                 val it0 = s.item
                 if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {

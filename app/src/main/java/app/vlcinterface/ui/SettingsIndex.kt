@@ -22,8 +22,6 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("audio", "Audio", "Sound", "Start volume on a new output", "When the sound moves to another device, it starts at the Start volume", true),
     E("audio", "Audio", "Sound", "Reset volume after", "", true),
     E("audio", "Audio", "Sound", "Loudness, Treble and Preamp sliders", "On the audio and radio players", true),
-    E("audio", "Audio", "Sound", "Fade between songs", "The song fades out at its end, the next one fades in", true),
-    E("audio", "Audio", "Sound", "Fade time", "How long the fade out and the fade in each last", true),
     E("audio", "Audio", "Treble band", "Treble band", "", true),
     E("audio", "Audio", "Treble band", "Frequency", "", true),
     E("audio", "Audio", "Treble band", "At slider end (±5)", "", true),
