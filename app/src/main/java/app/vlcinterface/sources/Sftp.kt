@@ -124,13 +124,13 @@ object Sftp {
      * was then sent to the SSH server — refused, without a word. The SFTP entry of that server is used: the song's own
      * when it is SFTP, else the SFTP entry with one of the song's addresses (in use, LAN or VPN).
      */
-    fun credsFor(item: app.vlcinterface.data.PlayItem): Pair<String, String> = credsAll(item).firstOrNull() ?: ("" to "")
+    fun credsFor(item: app.vlcinterface.player.PlayItem): Pair<String, String> = credsAll(item).firstOrNull() ?: ("" to "")
 
     /**
      * Every login that may belong to this song, best first: its server's SFTP entry, the song's own, the entry it
      * carries, any other SFTP entry of the same server. The bridge goes down the list when the SSH server refuses one.
      */
-    fun credsAll(item: app.vlcinterface.data.PlayItem): List<Pair<String, String>> {
+    fun credsAll(item: app.vlcinterface.player.PlayItem): List<Pair<String, String>> {
         val all = try { app.vlcinterface.App.instance.store.current.sources } catch (_: Exception) { emptyList() }
         val src = try { MusicLibrary.sourceOf(item) } catch (_: Exception) { null }
         val own = all.firstOrNull { it.id == item.sourceId }
@@ -146,7 +146,7 @@ object Sftp {
     }
 
     /** Local address libVLC plays the SFTP song from, with every login that may be its own. */
-    fun urlFor(item: app.vlcinterface.data.PlayItem): String {
+    fun urlFor(item: app.vlcinterface.player.PlayItem): String {
         val c = credsAll(item)
         val first = c.firstOrNull() ?: (item.user to item.password)
         return urlFor(item.uri, first.first, first.second, c.drop(1))
