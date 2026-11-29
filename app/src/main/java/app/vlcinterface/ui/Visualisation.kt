@@ -397,7 +397,7 @@ fun VisArea(modifier: Modifier) {
         if (dragging) {
             val avail = app.vlcinterface.player.NativeAudio.visAheadMax()
             Text("Pictures ahead: ${VisSync.shown} ms" + if (avail > 0) " · sound queued: $avail ms" else "",
-                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color(0x99000000), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp))
         }
