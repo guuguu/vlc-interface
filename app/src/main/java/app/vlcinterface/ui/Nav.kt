@@ -3,6 +3,8 @@ package app.vlcinterface.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -122,7 +124,9 @@ fun AppRoot(nav: Navigator, onFinish: () -> Unit) {
             // the player page is shown; any other page lets the screen time out as usual.
             // Not at 10 % battery or less (unless charging).
             val lowBat by app.vlcinterface.player.BatteryGuard.low.collectAsState()
-            val keepOn = ((isPlayer || top is Screen.Music) && !lowBat) || top is Screen.Visualisation || top is Screen.ClockFull   // visualisation / full-screen clock: always on
+            // The players' sun button can turn it off by hand (2026-11-29 15:28): then only the full screens keep it on.
+            val userOff by ScreenOn.userOff.collectAsState()
+            val keepOn = ((isPlayer || top is Screen.Music) && !lowBat && !userOff) || top is Screen.Visualisation || top is Screen.ClockFull   // visualisation / full-screen clock: always on
             // Also off as soon as the app goes to the background (and back on when it returns to the player).
             val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             androidx.compose.runtime.DisposableEffect(keepOn, owner) {
@@ -264,15 +268,38 @@ fun defaultOrientation(): Int = if (App.instance.store.current.settings.autoRota
 /** Is the "screen stays on" mode active right now (a player page shown, app in the foreground)? */
 object ScreenOn {
     val active = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Turned off by hand with the sun button on a player (2026-11-29 15:28); kept until it's pressed again. */
+    val userOff = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private fun prefs() = App.instance.getSharedPreferences("screenon", android.content.Context.MODE_PRIVATE)
+    fun load() { userOff.value = try { prefs().getBoolean("off", false) } catch (_: Exception) { false } }
+    fun toggle() { userOff.value = !userOff.value; try { prefs().edit().putBoolean("off", userOff.value).apply() } catch (_: Exception) {} }
 }
 
-/** Small sign on the players: the screen is being kept on (tap: what it means). */
+/**
+ * The sun button on the players (2026-11-29 15:28): a real button. In the accent colour while the screen is kept on;
+ * a tap turns that off (the screen times out as the phone's setting says) and the sun goes grey; another tap turns it
+ * back on. The choice is kept (also after restarting the app). Shown on every player page.
+ */
 @Composable
 fun ScreenOnSign(tint: Color) {
     val on by ScreenOn.active.collectAsState()
-    if (!on) return
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Text("🔆", fontSize = 18.sp, color = tint, modifier = Modifier.clickable {
-        android.widget.Toast.makeText(ctx, "Screen stays on while the player is shown (off in the background)", android.widget.Toast.LENGTH_SHORT).show()
-    }.padding(horizontal = 6.dp))
+    val off by ScreenOn.userOff.collectAsState()
+    val col = if (!off && on) accent() else C.muted.copy(alpha = 0.55f)
+    Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
+        ScreenOn.toggle()
+        ShortNote.show(if (ScreenOn.userOff.value) "Screen on: off — the screen turns off as the phone's setting says"
+            else "Screen on: the screen stays on while the player is shown")
+    }.padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+            val c = center; val r = size.minDimension / 2f
+            drawCircle(col, radius = r * 0.36f, center = c)
+            for (k in 0 until 8) {
+                val ang = Math.toRadians(k * 45.0)
+                val dx = kotlin.math.cos(ang).toFloat(); val dy = kotlin.math.sin(ang).toFloat()
+                drawLine(col, androidx.compose.ui.geometry.Offset(c.x + dx * r * 0.55f, c.y + dy * r * 0.55f),
+                    androidx.compose.ui.geometry.Offset(c.x + dx * r * 0.92f, c.y + dy * r * 0.92f), strokeWidth = r * 0.14f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+    }
 }

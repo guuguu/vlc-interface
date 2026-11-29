@@ -81,6 +81,7 @@ class App : Application() {
                 "\nApp version: $VERSION"
         }
         TagCache.init(this)
+        try { app.vlcinterface.ui.ScreenOn.load() } catch (_: Exception) {}
         app.vlcinterface.sources.RgStore.init(this)
         app.vlcinterface.player.BatteryGuard.init(this)   // 15 % warning, stop at 10 %
         app.vlcinterface.player.ToneStore.init(this)      // loudness / treble per song

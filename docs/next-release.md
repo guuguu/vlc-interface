@@ -1969,3 +1969,7 @@
 - **Library · Playlists · Settings** (Library and Playlists pages): three equal tiles across the whole width, height and letters worked out from the screen (about 7 % of its height, 48–80 dp; upright and sideways), each with a thin frame; the page you're on tinted and framed in the accent colour.
 - **Song and radio players, the rows that aren't playback commands:** the two other players (Songs / Radio / Video) as equal tiles with the output on the right in a wider place (upright); Sequential / Random · Repeat · RGain as three equal tiles (lit in the accent colour when on, touch guard kept); under "Up next", **Save queue** and **Queue · total** as two tiles. Every tile has a thin frame; text shrinks to fit a narrow tile.
 - Unchanged: ⏮ ⏯ ⏭, −10 / +10, Sleep, sine / reset, sliders, titles, picture; the video player; the sideways header row (one fitted row as before). The Library bar is not added to the players.
+
+## The sun button: screen-on as a real switch (requested 2026-11-29 15:28)
+- The sun on the song, radio and video players' header is now a button, always shown there: in the accent colour while the screen is kept on; a tap turns keeping the screen on off (the screen times out as the phone's setting says) and the sun goes grey; another tap turns it back on. A short note says which. The choice is kept, also after restarting the app.
+- The full-screen visualisation and full-screen clock still keep the screen on whatever the button says. Drawn by the app (was an emoji, which can't change colour).
