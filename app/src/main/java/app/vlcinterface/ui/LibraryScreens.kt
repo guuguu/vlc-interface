@@ -298,16 +298,18 @@ fun BottomBar(nav: Navigator, current: Int) {
     Column {
         if (p.item != null) MiniPlayer(nav)
         Scaled {
-        Row(Modifier.fillMaxWidth().height(60.dp).background(C.bg), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        // Three equal tiles across the width, as big as the screen allows, each with a thin frame (2026-11-29 15:20).
+        val th = tileHeight(big = true)
+        Row(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             listOf("Library", "Playlists", "Settings").forEachIndexed { i, label ->
-                Text(label, color = if (current == i) accent() else C.muted, fontWeight = if (current == i) FontWeight.SemiBold else FontWeight.Normal, fontSize = 13.sp,
-                    modifier = Modifier.clickable {
-                        when (i) {
-                            0 -> { nav.home(); nav.replace(Screen.Library()) }
-                            1 -> { nav.home(); nav.go(Screen.Playlists) }
-                            else -> nav.go(Screen.Settings)
-                        }
-                    }.padding(12.dp))
+                Tile(label, Modifier.weight(1f), selected = current == i, height = th, color = C.muted) {
+                    when (i) {
+                        0 -> { nav.home(); nav.replace(Screen.Library()) }
+                        1 -> { nav.home(); nav.go(Screen.Playlists) }
+                        else -> nav.go(Screen.Settings)
+                    }
+                }
             }
         }
         }

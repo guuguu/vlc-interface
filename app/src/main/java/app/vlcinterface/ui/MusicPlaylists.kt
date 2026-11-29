@@ -248,10 +248,14 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 headSyms(); Row(verticalAlignment = Alignment.CenterVertically) { PlayerSwitchButtons(nav, if (item.isRadio) "radio" else "songs") }; OutputPill(openOutput)
             } else Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FitRow(Modifier.fillMaxWidth()) { headSyms() }
-                FitRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                    // The other two players (each resumes what it last played), then the output on the right.
-                    Row(verticalAlignment = Alignment.CenterVertically) { PlayerSwitchButtons(nav, if (item.isRadio) "radio" else "songs") }
-                    OutputPill(openOutput)
+                // The other two players as tiles across the width (each resumes what it last played), the output on the right
+                // in a wider place (2026-11-29 15:20, mock-up approved).
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val cur = if (item.isRadio) "radio" else "songs"
+                    listOf("songs" to "Songs", "radio" to "Radio", "video" to "Video").filter { it.first != cur }.forEach { (k, l) ->
+                        Tile(l, Modifier.weight(1f)) { PlayerSwitch.go(nav, k) }
+                    }
+                    Box(Modifier.weight(1.6f), contentAlignment = Alignment.CenterEnd) { OutputPill(openOutput) }
                 }
             }
         }
@@ -570,11 +574,12 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // Touch guard only here (2026-11-28 08:27): the player's own Random / Repeat / RGain pills — not every pill
             // of the player's pop-ups (the picture search's buttons needed a hold and seemed not to work).
             androidx.compose.runtime.CompositionLocalProvider(LocalGuard provides true) {
-            AutoFitRow(spacing = 8.dp) {
-                // 2026-11-28 01:16: an active Random / Repeat / RGain is filled with the app's main (accent) colour.
-                if (!radio) Pill(if (st.settings.shuffle) "Random" else "Sequential", selected = st.settings.shuffle, filled = st.settings.shuffle) { player.setShuffle(!st.settings.shuffle) }
+            if (!radio) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 2026-11-28 01:16: an active Random / Repeat / RGain is in the app's main (accent) colour.
+                // 2026-11-29 15:20: three equal tiles across the width, thin frames (mock-up approved).
+                Tile(if (st.settings.shuffle) "Random" else "Sequential", Modifier.weight(1f), selected = st.settings.shuffle, guard = "mode-shuffle") { player.setShuffle(!st.settings.shuffle) }
                 // The queue always circles (19:13), so Repeat is All (the whole queue, round) or One (this item again).
-                if (!radio) Pill(if (st.settings.repeat == "one") "Repeat: One" else "Repeat: All", selected = true, filled = true) {
+                Tile(if (st.settings.repeat == "one") "Repeat: One" else "Repeat: All", Modifier.weight(1f), selected = true, guard = "mode-repeat") {
                     val next = if (st.settings.repeat == "one") "all" else "one"
                     App.instance.store.update { it.copy(settings = it.settings.copy(repeat = next)) }
                 }
@@ -583,9 +588,9 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // (when the song has both values) or album gain.
                 val mixed = remember(p.queue) { player.listIsMixed(p) }
                 // Radio: no ReplayGain (stations use the Preamp slider instead) — no RGain button.
-                if (!radio) Pill(if (st.settings.rgMode == "off") "RGain: Off" else "RGain: On" + (if (mixed) " · track"
+                Tile(if (st.settings.rgMode == "off") "RGain: Off" else "RGain: On" + (if (mixed) " · track"
                     else player.albumRgChoice(item)?.let { if (it == "album") " · album" else " · track" } ?: ""),
-                    selected = st.settings.rgMode != "off", filled = st.settings.rgMode != "off") {
+                    Modifier.weight(1f), selected = st.settings.rgMode != "off", guard = "mode-rg") {
                     if (st.settings.rgMode != "off" || mixed) player.toggleReplayGain()
                     else rgScope.launch {
                         // Both values in the song's tags: ask which one (album gain is then kept for the whole album).
@@ -603,9 +608,11 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // round past the end to the first ones (the queue circles), as many as Look → "Up next" count.
             val next = if (radio) emptyList() else queueWindow(p.queue, p.index, st.settings.upNextCount)
             if (next.size > 1) Column(Modifier.fillMaxWidth().onGloballyPositioned { upNextYpx = it.positionInParent().y.toInt() }) {
-                Row(verticalAlignment = Alignment.CenterVertically) { SectionTitle("Up next", Modifier.weight(1f)); 
-
-                    SaveQueueButton(); QueueTimeLeft(item) { nav.go(Screen.Queue) } }
+                SectionTitle("Up next")
+                // Save and the queue's length as two tiles (2026-11-29 15:20, mock-up approved).
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SaveQueueButton(Modifier.weight(1f), tile = true); QueueTimeLeft(item, Modifier.weight(1f), tile = true) { nav.go(Screen.Queue) }
+                }
                 val upDrag = remember { QueueDrag() }
                 next.forEachIndexed { i, (qi, n) -> androidx.compose.runtime.key(n.uri) {
                     val now = qi == p.index
@@ -857,7 +864,7 @@ internal fun Modifier.playingBand(on: Boolean): Modifier = if (!on) this else
  * shown before the sum of those known.
  */
 @Composable
-internal fun QueueTimeLeft(item: PlayItem, onClick: () -> Unit) {
+internal fun QueueTimeLeft(item: PlayItem, modifier: Modifier = Modifier, tile: Boolean = false, onClick: () -> Unit) {
     val full = App.instance.player.state.collectAsState()
     val queue by remember { derivedStateOf { full.value.queue } }
     val bump by app.vlcinterface.player.QueueLength.changed.collectAsState()
@@ -873,7 +880,8 @@ internal fun QueueTimeLeft(item: PlayItem, onClick: () -> Unit) {
         tl >= 60 -> "%dm %02ds".format(tl / 60, tl % 60)
         else -> "${tl}s"
     }
-    Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
+    if (tile) Tile("Queue · " + (if (missing > 0) "≥ " else "") + leftTxt, modifier, color = accent(), onClick = onClick)
+    else Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
 }
 
 @Composable
@@ -2480,11 +2488,18 @@ fun ClearQueueButton(big: Boolean = false) {
 }
 
 @Composable
-fun SaveQueueButton() {
+fun SaveQueueButton(modifier: Modifier = Modifier, tile: Boolean = false) {
     val p by App.instance.player.state.collectAsState()
     var name by remember { mutableStateOf<String?>(null) }
     if (p.queue.size < 2) return
-    Text("Save", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    val pick = {
+        val cur = p.item
+        val ser = cur?.let { app.vlcinterface.player.Episodes.parse(it.fileName.ifEmpty { android.net.Uri.decode(it.uri.substringAfterLast('/')) }) }?.series
+        name = ser?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }?.takeIf { it.isNotBlank() }
+            ?: p.origin.title.ifEmpty { "Queue" }
+    }
+    if (tile) Tile("Save queue", modifier, color = accent()) { pick() }
+    else Text("Save", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
             val cur = p.item
             val ser = cur?.let { app.vlcinterface.player.Episodes.parse(it.fileName.ifEmpty { android.net.Uri.decode(it.uri.substringAfterLast('/')) }) }?.series

@@ -1731,3 +1731,28 @@ object AutoHelp {
         page !in app.vlcinterface.App.instance.store.current.settings.helpersOffPages
     fun ok(page: String, key: String): Boolean = pageOn(page) && shown.add("$page|$key")
 }
+
+/**
+ * Full-width tile buttons (2026-11-29 15:20 / 15:24, mock-up approved): equal tiles across the row, as big as the
+ * screen allows, each with a thin frame; the one that's on is tinted and framed in the accent colour. Height and
+ * letter size are worked out from the screen (upright and sideways); the text shrinks to fit a narrow tile.
+ */
+@Composable
+fun tileHeight(big: Boolean = false): androidx.compose.ui.unit.Dp {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val h = cfg.screenHeightDp.toFloat()
+    return if (big) (h * 0.072f).coerceIn(48f, 80f).dp else (h * 0.056f).coerceIn(40f, 64f).dp
+}
+
+@Composable
+fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false, height: androidx.compose.ui.unit.Dp = tileHeight(),
+         color: Color = C.text, guard: String? = null, onClick: () -> Unit) {
+    val a = accent()
+    val shape = RoundedCornerShape(12.dp)
+    val click = if (guard != null) Modifier.guardClick(guard, onClick = onClick) else Modifier.clickable(onClick = onClick)
+    Box(modifier.height(height).clip(shape).background(if (selected) a.copy(alpha = 0.20f) else C.card2)
+        .border(1.dp, if (selected) a else C.line, shape).then(click).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        FitText(label, color = if (selected) a else color, fontSize = (height.value * 0.30f).coerceIn(13f, 22f).sp, minSize = 10.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+    }
+}

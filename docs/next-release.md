@@ -1964,3 +1964,8 @@
 ## "Queue ›" shows the whole queue's length (requested 2026-11-29 15:17, song and video players)
 - Next to Up next, "Queue › 3h 12m 05s" is now always the length of the whole queue (every item), not the time left — which showed "9 s" because most queued songs had no length noted.
 - Each item's length: its own (folder listing / playlist), the tag cache, the player (once it played), else looked up in the background, one at a time — phone songs from Android's media library, network songs by libVLC reading their header (at home only; over the VPN nothing but playing). Found lengths are added to the tag cache. While some are still unknown, "≥" is shown before the total, which grows as they're found.
+
+## Full-width tile buttons with thin frames (requested 2026-11-29 15:20 / 15:24, mock-up approved: filled tiles; not the player commands)
+- **Library · Playlists · Settings** (Library and Playlists pages): three equal tiles across the whole width, height and letters worked out from the screen (about 7 % of its height, 48–80 dp; upright and sideways), each with a thin frame; the page you're on tinted and framed in the accent colour.
+- **Song and radio players, the rows that aren't playback commands:** the two other players (Songs / Radio / Video) as equal tiles with the output on the right in a wider place (upright); Sequential / Random · Repeat · RGain as three equal tiles (lit in the accent colour when on, touch guard kept); under "Up next", **Save queue** and **Queue · total** as two tiles. Every tile has a thin frame; text shrinks to fit a narrow tile.
+- Unchanged: ⏮ ⏯ ⏭, −10 / +10, Sleep, sine / reset, sliders, titles, picture; the video player; the sideways header row (one fitted row as before). The Library bar is not added to the players.
