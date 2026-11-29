@@ -157,3 +157,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 105. **2026-11-29 15:59 — Android permissions page: "N granted / M not granted" count on top.** Not built yet.
 106. **2026-11-29 16:00 — Tap on "not granted" scrolls to the first permission not granted.** Not built yet.
 107. **2026-11-29 16:01 — Android permissions: double tap anywhere scrolls back up; "not granted" then goes on to the next one.** Not built yet.
+108. **2026-11-29 16:19 — Buttons everywhere as tall as their text plus a small padding; tile rows share one text size.** Not built yet.

@@ -250,7 +250,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 FitRow(Modifier.fillMaxWidth()) { headSyms() }
                 // The other two players as tiles across the width (each resumes what it last played), the output on the right
                 // in a wider place (2026-11-29 15:20, mock-up approved).
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                TileRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                     val cur = if (item.isRadio) "radio" else "songs"
                     listOf("songs" to "Songs", "radio" to "Radio", "video" to "Video").filter { it.first != cur }.forEach { (k, l) ->
                         Tile(l, Modifier.weight(1f)) { PlayerSwitch.go(nav, k) }
@@ -574,7 +574,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // Touch guard only here (2026-11-28 08:27): the player's own Random / Repeat / RGain pills — not every pill
             // of the player's pop-ups (the picture search's buttons needed a hold and seemed not to work).
             androidx.compose.runtime.CompositionLocalProvider(LocalGuard provides true) {
-            if (!radio) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!radio) TileRow(Modifier.fillMaxWidth()) {
                 // 2026-11-28 01:16: an active Random / Repeat / RGain is in the app's main (accent) colour.
                 // 2026-11-29 15:20: three equal tiles across the width, thin frames (mock-up approved).
                 Tile(if (st.settings.shuffle) "Random" else "Sequential", Modifier.weight(1f), selected = st.settings.shuffle, guard = "mode-shuffle") { player.setShuffle(!st.settings.shuffle) }
@@ -610,7 +610,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             if (next.size > 1) Column(Modifier.fillMaxWidth().onGloballyPositioned { upNextYpx = it.positionInParent().y.toInt() }) {
                 SectionTitle("Up next")
                 // Save and the queue's length as two tiles (2026-11-29 15:20, mock-up approved).
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TileRow(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                     SaveQueueButton(Modifier.weight(1f), tile = true); QueueTimeLeft(item, Modifier.weight(1f), tile = true) { nav.go(Screen.Queue) }
                 }
                 val upDrag = remember { QueueDrag() }
@@ -2479,7 +2479,7 @@ fun ClearQueueButton(big: Boolean = false) {
     if (p.queue.size < 2) return
     if (big) STextButton({ ask = true }) { Text("Empty", color = C.bad) }
     else Text("Empty", color = C.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = 8.dp, vertical = 4.dp))
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V))
     if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.panel,
         title = { Text("Empty the queue?", color = C.text) },
         text = { Text(if (p.item != null) "All ${p.queue.size - 1} other items leave the queue. \"${p.item?.title}\" plays on."

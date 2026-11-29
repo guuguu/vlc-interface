@@ -1994,3 +1994,11 @@
 - One page **Network, NAS and VPN**: your shares (each opens its card; Add a share), VPN, SMB1, Song links (Spotify). Old VPN links open it.
 - **Look** in subsections: Sizes and spacing (Auto-rotate, scroll bar, button size, plus Text size / Page titles size / Vertical spacing moved from the main page, list row spacing), Players, Floating button, Pop-ups and menus, Colours, Alarm rows, Scrolling names (all 7 autoscroll speeds; Video, Radio and Library link there), Order of the Settings links. The main page keeps Touch guard, the wizard and a link to the sizes.
 - Audio links to Sound check (in Logs). Logs → Player: "Playback events: skips, output changes, volume resets, restarts". Automatic ReplayGain: "with the VPN on, nothing is scanned (done at home)". Home NAS through the VPN: only playing (and album pictures on Wi-Fi).
+
+# After 1.131.0
+
+## Buttons as tall as their text (requested 2026-11-29 16:19, screenshot of Sequential / Repeat / RGain)
+- Everywhere in the app a text button is now as tall as its text plus a small padding — 6 dp above and under, 12 dp at the sides — the same in every section, on the players and on every page (it was up to 64 dp on the tiles, at least 40 dp on Android's own buttons).
+- Tiles (Library · Playlists · Settings, the other players, Sequential / Repeat / RGain, Save queue / Queue · total): one text size for the whole app (15 sp); a row whose labels don't all fit shrinks them together, so the tiles of a row always have the same text and height (no more one tile with smaller letters, cut with "…").
+- The same padding on the choice pills, the app's text / filled / outlined buttons (dialogs, Reset …), the wizard and help header buttons, the location cards' buttons, Save, Empty queue, the output pill, the video sync buttons and the buttons under the video (their height now follows their text).
+- Unchanged: round symbol buttons (play, ⏮ ⏭, sine, clock …), the big alarm-system button, the video's sideways side columns (they share the screen's height).

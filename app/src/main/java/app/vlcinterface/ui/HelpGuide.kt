@@ -204,7 +204,7 @@ fun HelpScreen(nav: Navigator, start: String) {
 
 @Composable
 private fun HeadBtn(t: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    Box(Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center) {
         Text(t, color = if (enabled) C.text else C.muted.copy(alpha = 0.4f), fontSize = 18.sp)
     }

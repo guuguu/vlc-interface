@@ -1447,8 +1447,8 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
 
 @Composable
 private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (highlight) accent().copy(alpha = 0.35f) else Color(0x24FFFFFF))
-        .clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (highlight) accent().copy(alpha = 0.35f) else Color(0x24FFFFFF))
+        .clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1483,8 +1483,9 @@ private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, on
         SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.bg).padding(3.dp)) {
             listOf("Subtitle sync", "Sound sync").forEachIndexed { i, l ->
-                Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(8.dp)).background(if (which == i) Color(0xFF2A2F38) else Color.Transparent).clickable { onSwitch(i) },
-                    contentAlignment = Alignment.Center) { Text(l, color = if (which == i) C.text else C.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (which == i) Color(0xFF2A2F38) else Color.Transparent).clickable { onSwitch(i) },
+                    contentAlignment = Alignment.Center) { Text(l, color = if (which == i) C.text else C.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(vertical = BTN_PAD_V)) }
             }
         }
         }
@@ -1770,9 +1771,11 @@ private fun underCell(labels: List<String>): UCell {
     // Up to 3 buttons on one line (16:46): the width never passes a third of the room.
     val w = widest + 28f
     val most = (room - 16f) / 3f
-    return if (w <= most) UCell(w.dp, (40f * k).coerceIn(28f, 64f).dp, font.sp)
-    else if (most >= 60f) { val f = most / w; UCell(most.dp, (40f * k).coerceIn(28f, 64f).dp, (font * f).coerceAtLeast(9f).sp) }
-    else { val f = room / w; UCell(room.dp, ((40f * k).coerceIn(28f, 64f) * maxOf(f, 0.8f)).dp, (font * f).coerceAtLeast(9f).sp) }
+    // Height: the text's line plus the small padding above and under (2026-11-29 16:19), the same for every button.
+    fun h(fs: Float) = (fs * 1.25f * dens.fontScale + 2 * BTN_PAD_V.value).dp
+    return if (w <= most) UCell(w.dp, h(font), font.sp)
+    else if (most >= 60f) { val f = most / w; val fs = (font * f).coerceAtLeast(9f); UCell(most.dp, h(fs), fs.sp) }
+    else { val f = room / w; val fs = (font * f).coerceAtLeast(9f); UCell(room.dp, h(fs), fs.sp) }
 }
 
 /** One line of same-size buttons, centred across the page. */

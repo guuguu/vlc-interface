@@ -173,7 +173,7 @@ object SettingsNav {
 fun SaveTopButton(enabled: Boolean = true, label: String = "Save", onClick: () -> Unit) {
     val a = accent()
     Box(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(18.dp)).background(if (enabled) a else a.copy(alpha = 0.35f))
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
         Text(label, color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -301,11 +301,10 @@ fun BottomBar(nav: Navigator, current: Int) {
         if (p.item != null) MiniPlayer(nav)
         Scaled {
         // Three equal tiles across the width, as big as the screen allows, each with a thin frame (2026-11-29 15:20).
-        val th = tileHeight(big = true)
-        Row(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        // As tall as their text plus a small padding, like every button (2026-11-29 16:19).
+        TileRow(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 8.dp, vertical = 6.dp)) {
             listOf("Library", "Playlists", "Settings").forEachIndexed { i, label ->
-                Tile(label, Modifier.weight(1f), selected = current == i, height = th, color = C.muted) {
+                Tile(label, Modifier.weight(1f), selected = current == i, color = C.muted) {
                     when (i) {
                         0 -> { nav.home(); nav.replace(Screen.Library()) }
                         1 -> { nav.home(); nav.go(Screen.Playlists) }
@@ -725,7 +724,7 @@ private fun CardSection(label: String) {
 private fun CardBtn(text: String, color: Color, border: Color, modifier: Modifier = Modifier, fill: Color = Color.Transparent,
                     center: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(fill).border(1.dp, border, RoundedCornerShape(8.dp))
-        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 10.dp, vertical = 7.dp),
+        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
         Text(text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

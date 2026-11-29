@@ -403,13 +403,12 @@ private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled
     val fg = if (filled) Color(0xFF1A0E05) else C.text
     Box(
         modifier
-            .heightIn(min = 36.dp)
             .liteShadow(RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(bg)
             .border(1.dp, if (selected || filled) a else C.line, RoundedCornerShape(18.dp))
             .then(if (LocalGuard.current) Modifier.guardClick("pill:$text", onClick = onClick) else Modifier.clickable(onClick = onClick))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center
     ) { Text(text, color = fg, fontSize = 14.sp, fontWeight = if (selected || filled) FontWeight.SemiBold else FontWeight.Medium) }
 }
@@ -733,8 +732,8 @@ private fun OutputPillBody(onClick: () -> Unit) {
     val active = devices.firstOrNull { it.active }
     val name = active?.name ?: "Sound output"
     Row(
-        Modifier.heightIn(min = 40.dp).widthIn(max = 180.dp).clip(RoundedCornerShape(20.dp)).background(C.card2)
-            .border(1.dp, C.line, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(start = 12.dp, end = 6.dp),
+        Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(20.dp)).background(C.card2)
+            .border(1.dp, C.line, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(start = BTN_PAD_H, end = 6.dp, top = BTN_PAD_V, bottom = BTN_PAD_V),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
@@ -820,21 +819,39 @@ fun SymIcon(imageVector: androidx.compose.ui.graphics.vector.ImageVector, conten
 fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                 colors: androidx.compose.material3.ButtonColors = androidx.compose.material3.ButtonDefaults.textButtonColors(),
                 content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Scaled {
-    androidx.compose.material3.TextButton(onClick, modifier, enabled, colors = colors, content = content)
+    TextHugButton(onClick, modifier, enabled, colors, null, content)
+}
+
+/**
+ * The app's text buttons (2026-11-29 16:19): as tall as their text plus [BTN_PAD_V] — Android's own buttons are at least
+ * 40 dp with more padding, which made them taller than the text next to them. Same colours as Android's.
+ */
+@Composable
+private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, colors: androidx.compose.material3.ButtonColors,
+                          border: androidx.compose.foundation.BorderStroke?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val bg = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val fg = if (enabled) colors.contentColor else colors.disabledContentColor
+    Row(modifier.clip(shape).background(bg).then(if (border != null) Modifier.border(border, shape) else Modifier)
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg,
+            androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.MaterialTheme.typography.labelLarge) { content() }
+    }
 }
 
 @Composable
 fun SButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
             colors: androidx.compose.material3.ButtonColors = androidx.compose.material3.ButtonDefaults.buttonColors(),
             content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Scaled {
-    androidx.compose.material3.Button(onClick, modifier, enabled, colors = colors, content = content)
+    TextHugButton(onClick, modifier, enabled, colors, null, content)
 }
 
 @Composable
 fun SOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                     colors: androidx.compose.material3.ButtonColors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(),
                     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Scaled {
-    androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, colors = colors, content = content)
+    TextHugButton(onClick, modifier, enabled, colors, androidx.compose.foundation.BorderStroke(1.dp, C.line), content)
 }
 
 @Composable
@@ -1733,26 +1750,59 @@ object AutoHelp {
 }
 
 /**
- * Full-width tile buttons (2026-11-29 15:20 / 15:24, mock-up approved): equal tiles across the row, as big as the
- * screen allows, each with a thin frame; the one that's on is tinted and framed in the accent colour. Height and
- * letter size are worked out from the screen (upright and sideways); the text shrinks to fit a narrow tile.
+ * Full-width tile buttons (2026-11-29 15:20 / 15:24): equal tiles across the row, each with a thin frame; the one that's on
+ * is tinted and framed in the accent colour.
  */
+/**
+ * Buttons everywhere (2026-11-29 16:19): as tall as their text plus a small padding — [BTN_PAD_V] above and under,
+ * [BTN_PAD_H] at the sides — the same in every section, on the players and on every page.
+ */
+val BTN_PAD_V = 6.dp
+val BTN_PAD_H = 12.dp
+/** One text size for every tile in the app; a row of tiles shrinks it together when a label doesn't fit. */
+val TILE_SP = 15f
+
+/** Tiles in one row share one text size (the largest that fits every label), so the row stays uniform. */
+class TileGroup { val sizes = androidx.compose.runtime.mutableStateMapOf<Any, Float>() }
+val LocalTileGroup = androidx.compose.runtime.staticCompositionLocalOf<TileGroup?> { null }
+
+/** A row of tiles: equal spacing, one shared text size, every tile as tall as that text plus the small padding. */
 @Composable
-fun tileHeight(big: Boolean = false): androidx.compose.ui.unit.Dp {
-    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val h = cfg.screenHeightDp.toFloat()
-    return if (big) (h * 0.072f).coerceIn(48f, 80f).dp else (h * 0.056f).coerceIn(40f, 64f).dp
+fun TileRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val g = remember { TileGroup() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileGroup provides g) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
 }
 
 @Composable
-fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false, height: androidx.compose.ui.unit.Dp = tileHeight(),
+fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false,
          color: Color = C.text, guard: String? = null, onClick: () -> Unit) {
     val a = accent()
     val shape = RoundedCornerShape(12.dp)
     val click = if (guard != null) Modifier.guardClick(guard, onClick = onClick) else Modifier.clickable(onClick = onClick)
-    Box(modifier.height(height).clip(shape).background(if (selected) a.copy(alpha = 0.20f) else C.card2)
-        .border(1.dp, if (selected) a else C.line, shape).then(click).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        FitText(label, color = if (selected) a else color, fontSize = (height.value * 0.30f).coerceIn(13f, 22f).sp, minSize = 10.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+    val group = LocalTileGroup.current
+    val me = remember { Any() }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clip(shape).background(if (selected) a.copy(alpha = 0.20f) else C.card2)
+        .border(1.dp, if (selected) a else C.line, shape).then(click), contentAlignment = Alignment.Center) {
+        // The largest size up to TILE_SP that fits the tile's width (measured bold, so selecting never changes it).
+        val avail = constraints.maxWidth - with(density) { (2 * 8).dp.roundToPx() }
+        val fit = remember(label, avail, density) {
+            var sp = TILE_SP
+            while (sp > 9f && measurer.measure(label, androidx.compose.ui.text.TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1).size.width > avail) sp -= 0.5f
+            sp
+        }
+        if (group != null) {
+            androidx.compose.runtime.SideEffect { if (group.sizes[me] != fit) group.sizes[me] = fit }
+            androidx.compose.runtime.DisposableEffect(group) { onDispose { group.sizes.remove(me) } }
+        }
+        val sp = group?.sizes?.values?.minOrNull()?.coerceAtMost(fit) ?: fit
+        Text(label, color = if (selected) a else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = BTN_PAD_V))
     }
 }
