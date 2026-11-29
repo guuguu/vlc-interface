@@ -230,7 +230,7 @@ object NetIndex {
                         // check no longer makes a NAS "unreachable". A failure is tried again at once with more time; only
                         // 3 failed checks in a row turn it off, and failures don't count while this app's own ReplayGain
                         // scan or indexing loads the network (the NAS keeps its state then). One answer turns it back on.
-                        val host = Urls.hostOnly(s.host); val port = if (s.port > 0) s.port else s.defaultPort
+                        val host = Urls.hostOnly(s.host); val port = if (SftpAccess.now(s) == SftpAccess.SFTP) s.sftpPort.takeIf { it > 0 } ?: 22 else if (s.port > 0) s.port else s.defaultPort
                         var ok = try { Net.reachable(host, port, 3_000) } catch (_: Exception) { false }
                         if (!ok) ok = try { Net.reachable(host, port, 5_000) } catch (_: Exception) { false }
                         val was = c?.second

@@ -206,10 +206,13 @@ object CoverArt {
                     try { ctx.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, "$folderId/$n"))?.use { it.readBytes() } } catch (_: Exception) { null }
                 }
             }
-            is Smb -> {
+            is Smb -> SftpAccess.viaSftp(pl.item).let { src -> if (src != null)
+                // The share read through SFTP now (Access SFTP / Auto over the VPN): the folder's picture over SSH.
+                names.firstNotNullOfOrNull { n -> Sftp.readSmall(SftpAccess.toSftp(src, pl.folder + n), SftpAccess.user(src), SftpAccess.pass(src)) }
+            else {
                 val cx = SmbProbe.fileContext(pl.item.smbVersion, pl.item.user, pl.item.password, pl.item.domain)
                 names.firstNotNullOfOrNull { n -> SmbFile(VpnLink.route(pl.folder + n), cx).takeIf { it.exists() }?.inputStream?.use { it.readBytes() } }
-            }
+            } }
             is Web -> names.firstNotNullOfOrNull { n ->
                 http.newCall(Request.Builder().url(pl.folder + n).apply { auth(this, pl.item) }.build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
             }

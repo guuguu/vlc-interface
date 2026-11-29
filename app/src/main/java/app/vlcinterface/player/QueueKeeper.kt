@@ -43,6 +43,25 @@ object QueueKeeper {
         }
     }
 
+    /** The kept queues' items moved by [fn] ((uri, sourceId, folderKey) → new ones, or null to leave) — e.g. a merged share. */
+    fun remap(fn: (String, String, String) -> Triple<String, String, String>?) {
+        if (!::dir.isInitialized) return
+        for (kind in listOf("audio", "video", "radio")) try {
+            val f = file(kind); if (!f.isFile) continue
+            val o = JSONObject(f.readText())
+            var changed = false
+            for (key in listOf("queue", "ordered")) {
+                val a = o.optJSONArray(key) ?: continue
+                for (i in 0 until a.length()) {
+                    val e = a.getJSONObject(i)
+                    fn(e.optString("uri"), e.optString("sourceId"), e.optString("folderKey"))?.let { (u, id, fk) ->
+                        e.put("uri", u).put("sourceId", id).put("folderKey", fk).put("user", ""); changed = true }
+                }
+            }
+            if (changed) f.writeText(o.toString())
+        } catch (_: Exception) {}
+    }
+
     private fun itemJson(it: PlayItem) = JSONObject().put("uri", it.uri).put("title", it.title).put("radio", it.isRadio)
         .put("folderKey", it.folderKey).put("sourceId", it.sourceId).put("user", it.user).put("artist", it.artist)
         .put("album", it.album).put("trackNo", it.trackNo).put("durationMs", it.durationMs).put("startMs", it.startMs)

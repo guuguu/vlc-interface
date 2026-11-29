@@ -2231,6 +2231,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             u.startsWith("content://") -> context.contentResolver.openFileDescriptor(Uri.parse(u), "r")?.use { true } ?: false
             u.startsWith("file://") -> java.io.File(Uri.parse(u).path ?: "").exists()
             u.startsWith("/") -> java.io.File(u).exists()
+            u.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> true
             u.startsWith("smb://") -> jcifs.smb.SmbFile(app.vlcinterface.sources.VpnLink.route(Uri.decode(u)), app.vlcinterface.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)).use { it.exists() }
             u.startsWith("http") -> {
                 val rq = okhttp3.Request.Builder().url(u).head().apply {
@@ -2649,6 +2650,12 @@ class PlayerController(private val context: Context, private val store: Store) {
                     currentPfd = pfd
                     if (pfd != null) Media(libVlc, pfd.fileDescriptor) else Media(libVlc, Uri.parse(item.uri))
                 }
+            }
+            // A Samba share read through SFTP now (Access SFTP, or Auto over the VPN — 2026-11-29 13:29).
+            item.uri.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> {
+                val src = app.vlcinterface.sources.SftpAccess.viaSftp(item)!!
+                val sa = app.vlcinterface.sources.SftpAccess
+                Media(libVlc, Uri.parse(app.vlcinterface.sources.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)))
             }
             useBridge && item.uri.startsWith("smb://") ->
                 Media(libVlc, Uri.parse(SmbBridge.urlFor(item.uri, item.smbVersion.ifEmpty { "SMB1" }, item.user, item.password, item.domain)))

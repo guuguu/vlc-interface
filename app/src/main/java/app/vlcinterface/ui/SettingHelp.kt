@@ -97,6 +97,11 @@ object SettingHelp {
             "Useful when a save seems to be missing.",
         "MP3 encoder" to "The LAME MP3 encoder bundled with the app, used when the format is MP3. It runs on the phone, no internet needed.\n\n" +
             "LAME is free software (LGPL), included unchanged.",
+        "Access" to "How the app works with this share: through Samba (SMB) or through SFTP (SSH), the same share either way — " +
+            "folders, queue, playlists, index and ReplayGain stay as they are, only the way files are read changes.\n\n" +
+            "• SMB: always Samba.\n• SFTP: always SFTP — needs the SSH folder of the share (e.g. Samba \"Transcend\" = SFTP \"/mnt/Transcend\") and the SSH login (empty = the Samba login).\n" +
+            "• Auto: Samba at home on the LAN, SFTP over the VPN (Samba is often slow or blocked through ZeroTier / Tailscale).\n\n" +
+            "\"Check SFTP\" lists the share over SSH to see that the folder and login work. Writing ReplayGain tags and indexing stay on Samba.",
         "Address: Auto" to "The app picks this location's address by itself, every time it connects:\n\n" +
             "• at home (the phone on the same network as the server): the LAN address;\n" +
             "• on another network where one of the other saved addresses is reachable: that one;\n" +

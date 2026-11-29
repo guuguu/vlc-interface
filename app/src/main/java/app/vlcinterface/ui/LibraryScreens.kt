@@ -762,6 +762,8 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
         }
         if (twin) Text("🔗 Linked to the LAN location — same folders, index and login, reached through the VPN. Its addresses and Delete are on the LAN card.",
             color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
+        // Samba shares: read through SMB, SFTP or Auto (2026-11-29 13:29, mock-up approved: SMB / SFTP / Auto).
+        if (s.proto == "smb" && !twin) AccessSection(s) { help = it }
         // LAN servers: which address to use. Long-press an added address to remove it.
         if (s.zone == Zone.LAN && s.proto != "upnp" && !twin) {
             val vl = app.vlcinterface.sources.VpnLink
@@ -1299,5 +1301,79 @@ object LanSeen {
         val all = (found + old).distinctBy { it.uri }
         prefs.edit().putString("list", org.json.JSONArray().apply { all.forEach { put(org.json.JSONObject().put("name", it.name).put("uri", it.uri).put("meta", it.meta)) } }.toString()).apply()
         return old.filter { o -> found.none { it.uri == o.uri } }
+    }
+}
+
+/**
+ * Access of a Samba share (2026-11-29 13:29): SMB / SFTP / Auto (Samba on the LAN, SFTP over the VPN), the SFTP side
+ * (port, login, the SSH folder of the share) and a check that lists the share over SSH.
+ */
+@Composable
+private fun AccessSection(s: Source, onHelp: (String) -> Unit) {
+    val a = accent()
+    val sa = app.vlcinterface.sources.SftpAccess
+    var edit by remember { mutableStateOf(false) }
+    var check by remember(s.id) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val vpnOn by app.vlcinterface.sources.VpnLink.vpnUp.collectAsState()
+    fun save(x: Source) = App.instance.store.update { st -> st.copy(sources = st.sources.map { if (it.id == x.id) x else it }) }
+    CardSection("Access")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(sa.SMB to "SMB", sa.SFTP to "SFTP", sa.AUTO to "Auto").forEach { (k, label) ->
+            val sel = s.access == k
+            CardBtn(label, if (sel) a else C.text, if (sel) a else C.line, Modifier.weight(1f), fill = if (sel) a.copy(alpha = 0.15f) else Color.Transparent,
+                onLong = { onHelp("Access") }) {
+                if (k != sa.SMB && s.sftpRoot.isBlank()) edit = true
+                save(s.copy(access = k))
+                if (AutoHelp.ok("library", "Access")) onHelp("Access")
+            }
+        }
+    }
+    val nowUsed = remember(s, vpnOn) { sa.now(s) }
+    Text((if (s.access == sa.AUTO) "Auto: Samba on the LAN, SFTP over the VPN · " else "") + "now: " + nowUsed.uppercase() +
+        if (s.access != sa.SMB && s.sftpRoot.isBlank()) " — set the SFTP folder first" else "",
+        color = if (s.access != sa.SMB && s.sftpRoot.isBlank()) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp))
+    if (s.access != sa.SMB || s.sftpRoot.isNotBlank()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("SFTP  port ${s.sftpPort} · user ${sa.user(s).ifBlank { "—" }}", color = C.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("folder ${s.sftpRoot.ifBlank { "not set" }}", color = if (s.sftpRoot.isBlank()) C.bad else C.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            CardBtn("✎", C.text, C.line, onLong = { onHelp("Access") }) { edit = true }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            CardBtn("Check SFTP", C.text, C.line) {
+                check = "checking…"
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val root = "smb://" + Urls.hostOnly(s.host) + "/" + android.net.Uri.encode(sa.shareOf(s) ?: "")
+                    val r = app.vlcinterface.sources.Sftp.list(sa.toSftp(s, root), sa.user(s), sa.pass(s))
+                    check = r.fold({ "✓ answers · ${it.size} entries" }, { e -> "✗ " + (e.message ?: "no answer") })
+                }
+            }
+            if (check.isNotEmpty()) Text(check, color = if (check.startsWith("✓")) C.ok else if (check.startsWith("✗")) C.bad else C.muted, fontSize = 12.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f))
+        }
+    }
+    if (edit) {
+        var port by remember { mutableStateOf(s.sftpPort.toString()) }
+        var user by remember { mutableStateOf(s.sftpUser) }
+        var pass by remember { mutableStateOf(s.sftpPassword) }
+        var root by remember { mutableStateOf(s.sftpRoot.ifBlank { "/mnt/" + (sa.shareOf(s) ?: "") }) }
+        AlertDialog(onDismissRequest = { edit = false }, containerColor = C.panel,
+            title = { Text("SFTP for ${sa.shareOf(s) ?: s.name}", color = C.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(root, { root = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("SSH folder of the share (e.g. /mnt/Transcend)") })
+                    OutlinedTextField(user, { user = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("SSH user (empty = the Samba login)") })
+                    OutlinedTextField(pass, { pass = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("SSH password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    DigitField(port, "Port", 5, Modifier.fillMaxWidth()) { port = it }
+                }
+            },
+            confirmButton = { STextButton({
+                save(s.copy(sftpRoot = root.trimEnd('/').let { if (it.startsWith("/")) it else "/$it" }, sftpUser = user, sftpPassword = pass,
+                    sftpPort = port.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22))
+                edit = false }, enabled = root.isNotBlank()) { Text("Save", color = a) } },
+            dismissButton = { STextButton({ edit = false }) { Text("Cancel", color = C.muted) } })
     }
 }

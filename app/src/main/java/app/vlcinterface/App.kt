@@ -118,6 +118,7 @@ class App : Application() {
         app.vlcinterface.sources.Prefetch.init(this)            // next network song cached ahead
         app.vlcinterface.sources.RgScanner.recoverPatches(this) // an interrupted in-place tag update put right
         app.vlcinterface.player.QueueKeeper.init(this)          // queue and song kept over a restart
+        try { app.vlcinterface.sources.SftpAccess.mergeTwins() } catch (_: Exception) {}   // NAS saved twice → one share (Samba + SFTP)
         app.vlcinterface.player.QueueKeeper.restore(player)
         app.vlcinterface.alarm.Alarms.init(this)               // alarm clock: set again, missed ones handled
         app.vlcinterface.alarm.Weather.init(this)

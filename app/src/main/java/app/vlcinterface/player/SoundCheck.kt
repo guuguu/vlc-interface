@@ -254,6 +254,10 @@ object SoundCheck {
                 u.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(u), null)
                 u.startsWith("file://") -> ex.setDataSource(Uri.parse(u).path!!)
                 u.startsWith("/") -> ex.setDataSource(u)
+                u.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> {
+                    val sa = app.vlcinterface.sources.SftpAccess; val src = sa.viaSftp(item)!!
+                    ex.setDataSource(app.vlcinterface.sources.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
+                }
                 u.startsWith("smb://") -> { ds = app.vlcinterface.sources.RgScanner.SmbSource(jcifs.smb.SmbFile(app.vlcinterface.sources.VpnLink.route(Uri.decode(u)),
                     app.vlcinterface.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 u.startsWith("http") -> ex.setDataSource(u, emptyMap())
@@ -291,6 +295,10 @@ object SoundCheck {
                 u.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(u), null)
                 u.startsWith("file://") -> ex.setDataSource(Uri.parse(u).path!!)
                 u.startsWith("/") -> ex.setDataSource(u)
+                u.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> {
+                    val sa = app.vlcinterface.sources.SftpAccess; val src = sa.viaSftp(item)!!
+                    ex.setDataSource(app.vlcinterface.sources.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
+                }
                 u.startsWith("smb://") -> {
                     ds = app.vlcinterface.sources.RgScanner.SmbSource(jcifs.smb.SmbFile(app.vlcinterface.sources.VpnLink.route(Uri.decode(u)),
                         app.vlcinterface.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)))

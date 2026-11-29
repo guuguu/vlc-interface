@@ -34,6 +34,13 @@ data class Source(
     val addrMode: String = "auto",
     /** Other addresses of the same server (VPN ones, another subnet …), switchable by hand in Libraries → LAN. */
     val altHosts: List<String> = emptyList(),
+    /** Samba shares (2026-11-29 13:29): read through "smb", "sftp" or "auto" (Samba on the LAN, SFTP over the VPN). */
+    val access: String = "smb",
+    /** The share's SFTP side: port, login (empty = the Samba login) and the SSH folder of the share (/mnt/Transcend). */
+    val sftpPort: Int = 22,
+    val sftpUser: String = "",
+    val sftpPassword: String = "",
+    val sftpRoot: String = "",
 ) {
     val defaultPort: Int
         get() = when (proto) {
@@ -49,6 +56,7 @@ data class Source(
         .put("wifiOnly", wifiOnly).put("pins", JSONArray(pins)).put("smbVersion", smbVersion)
         .put("lastScan", lastScan).put("readOnly", JSONArray(readOnly))
         .put("vpnHost", vpnHost).put("smbGuid", smbGuid).put("nbName", nbName).put("mac", mac).put("addrMode", addrMode).put("altHosts", JSONArray(altHosts))
+        .put("access", access).put("sftpPort", sftpPort).put("sftpUser", sftpUser).put("sftpPassword", passwordTransform(sftpPassword)).put("sftpRoot", sftpRoot)
 
     companion object {
         fun fromJson(o: JSONObject, passwordTransform: (String) -> String) = Source(
@@ -73,6 +81,11 @@ data class Source(
             mac = o.optString("mac"),
             addrMode = o.optString("addrMode", "auto").ifBlank { "auto" },
             altHosts = o.optJSONArray("altHosts").strings().let { l -> (l + listOfNotNull(o.optString("vpnHost").takeIf { it.isNotBlank() })).distinct() },
+            access = o.optString("access", "smb").ifBlank { "smb" },
+            sftpPort = o.optInt("sftpPort", 22),
+            sftpUser = o.optString("sftpUser"),
+            sftpPassword = o.optString("sftpPassword").let { if (it.isEmpty()) "" else passwordTransform(it) },
+            sftpRoot = o.optString("sftpRoot"),
         )
     }
 }

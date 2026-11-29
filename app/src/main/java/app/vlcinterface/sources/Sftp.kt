@@ -223,6 +223,15 @@ object Sftp {
         } catch (_: Exception) {}
     }
 
+    /** A small file (a folder picture) read whole, or null when it isn't there / is over [max] bytes. */
+    fun readSmall(uri: String, user: String, pass: String, max: Long = 10L * 1024 * 1024): ByteArray? = try {
+        withChannel(uri, user, pass) { ch, path0 ->
+            val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
+            val size = ch.stat(path).size
+            if (size in 1..max) ch.get(path).use { it.readBytes() } else null
+        }
+    } catch (_: Exception) { null }
+
     /** One SFTP copy for ReplayGain at a time (the NAS is a small router: its SSH encryption is the limit). */
     private val copyLock = java.util.concurrent.Semaphore(1)
 

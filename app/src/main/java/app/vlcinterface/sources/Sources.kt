@@ -250,6 +250,14 @@ object Browse {
         val proto = s.proto.uppercase() + if (s.proto == "smb" && s.smbVersion.isNotEmpty()) " ${s.smbVersion}" else ""
         val what = android.net.Uri.decode(uri.substringAfter("://").substringAfter('/', "")).ifEmpty { "/" }
         val share = what.substringBefore('/')
+        // A Samba share read through SFTP now: listed over SSH, its entries given back with the share's smb:// addresses.
+        if (s.proto == "smb" && SftpAccess.now(s) == SftpAccess.SFTP && uri.startsWith("smb://")) {
+            val base = SftpAccess.toSftp(s, uri)
+            val r = Sftp.list(base, SftpAccess.user(s), SftpAccess.pass(s)).map { l -> l.map { e -> e.copy(uri = SftpAccess.toSmb(base, uri, e.uri)) } }
+            r.onSuccess { l -> ServerLog.log(s.host, action, "SFTP (share)", SftpAccess.user(s), true, "Listed $what over SFTP: ${l.size} entries", startedAt = started) }
+             .onFailure { e -> ServerLog.log(s.host, action, "SFTP (share)", SftpAccess.user(s), false, e.message ?: "Could not list $what over SFTP", (e.cause ?: e).toString(), started) }
+            return r
+        }
         val first = when (s.proto) {
             "webdav" -> WebDav.list(uri, s.user, s.password)
             "http" -> HttpIndex.list(uri, s.user, s.password)

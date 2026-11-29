@@ -576,9 +576,15 @@ object RgScanner {
             // Network file: copied first with several connections (tuned to the bandwidth), then read from the phone;
             // kept for the tag update that follows. A cached copy (next song) is used as it is.
             // Copied ahead by the download workers (waits for it if still coming), else copied here.
-            val pending = ready[uri]
-            val local = (if (pending != null) kotlinx.coroutines.runBlocking { pending.await() } else null)   // copy from the download worker
-                ?: netCopy(ctx, item, copyThreads) { f -> onProgress(f * 0.5f) }                             // none: one more try here
+            // A Samba share read through SFTP now: copied over SSH like an SFTP song.
+            val via = SftpAccess.viaSftp(item)
+            val viaCopy = via?.let { src ->
+                val dir = File(ctx.cacheDir, "rg-sftp").apply { mkdirs() }
+                File(dir, "c" + System.nanoTime()).also { tmp -> sftpCopy = tmp; Sftp.download(SftpAccess.asSftpItem(src, item), tmp) { f -> onProgress(f * 0.5f) } }
+            }
+            val pending = if (via != null) null else ready[uri]
+            val local = viaCopy ?: (if (pending != null) kotlinx.coroutines.runBlocking { pending.await() } else null)   // copy from the download worker
+                ?: (if (via != null) null else netCopy(ctx, item, copyThreads) { f -> onProgress(f * 0.5f) })   // none: one more try here
             val base = if ((local != null && (uri.startsWith("smb://") || uri.startsWith("http"))) || (local == null && uri.startsWith("sftp://"))) 0.5f else 0f
             when {
                 local != null -> ex.setDataSource(local.path)
@@ -768,6 +774,7 @@ object RgScanner {
     private fun netCopy(ctx: Context, item: PlayItem, threads: Int, onProgress: (Float) -> Unit): File? {
         val u = item.uri
         if (!(u.startsWith("smb://") || u.startsWith("http"))) return null
+        if (SftpAccess.viaSftp(item) != null) return null          // read through SFTP now: copied in measure()
         Prefetch.localFor(u)?.let { return it }
         copies[u]?.let { if (it.isFile) return it }
         if (ctx.cacheDir.usableSpace < 2L * 1024 * 1024 * 1024) return null
