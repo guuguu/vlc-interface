@@ -171,8 +171,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 119. **2026-11-29 19:07 — Rotate on a phone video: the video view turned.** In 1.133.0.
 120. **2026-11-29 19:08 — Audio sync kept per Bluetooth device for every video until changed.** In 1.133.0.
 121. **2026-11-29 19:14 — Pop-ups on the larger side of the touch, never under the hand.** In 1.133.0.
-122. **2026-11-29 19:28 — Android 12 started again after Exit on a connection change (time / zone set by the network): listener off after Exit when no alarm needs it, else closes again at once.** Not built yet.
-123. **2026-11-29 19:30 — After Exit only Open with (and alarms that are on) may start the app.** Not built yet.
-124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** Not built yet.
-125. **2026-11-29 19:40 — From video back to songs / radio: start volume set.** Not built yet.
-126. **2026-11-29 19:42 — Short alarms pause every player; sound made sure (fallbacks, logged).** Not built yet.
+122. **2026-11-29 19:28 — Android 12 started again after Exit on a connection change (time / zone set by the network): listener off after Exit when no alarm needs it, else closes again at once.** In 1.134.0.
+123. **2026-11-29 19:30 — After Exit only Open with (and alarms that are on) may start the app.** In 1.134.0.
+124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** In 1.134.0.
+125. **2026-11-29 19:40 — From video back to songs / radio: start volume set.** In 1.134.0.
+126. **2026-11-29 19:42 — Short alarms pause every player; sound made sure (fallbacks, logged).** In 1.134.0.
