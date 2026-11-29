@@ -1886,3 +1886,9 @@
   - an smb:// address is only ever turned LAN ↔ VPN through a Samba entry, an sftp:// one only through an SFTP entry;
   - songs already saved with the wrong address (queue, playlists) are played at their SFTP entry's own address.
 - **"isn't responding" (01:18):** connecting to that unreachable address held the lock of the whole SFTP client for up to 20 s, and the screen's thread needed the same lock to hand the tapped song to the player. Now each server has its own lock and handing a song over takes none — the screen never waits on the network.
+
+# After 1.122.0
+
+## Constant buffering over the VPN (reported 2026-11-29 01:33)
+- **Why:** libVLC read an SFTP song only as fast as it played it (pausing reads when its buffer was full), and each piece was asked of the NAS just when needed, a few requests at a time — over ZeroTier on mobile data every slow moment of the link became a pause in the music.
+- **Now:** the song playing is downloaded whole into a file on the phone as fast as the link allows (64 SFTP requests in flight instead of 16), from the moment it's chosen; libVLC plays from that file and only waits while the download is behind it. A jump past what's downloaded is read straight from the NAS. Only the song playing (and the one before, briefly) — nothing downloaded ahead, so the "over the VPN only playing" rule holds. Leftovers are deleted at the next start; it needs 600 MB free, else it streams as before.

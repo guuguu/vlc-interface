@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * (127.0.0.1 only, byte ranges for seeking). One SSH session per server, reused; one channel per operation.
  */
 object Sftp {
-    private class Target(val uri: String, val user: String, val pass: String, val alts: List<Pair<String, String>> = emptyList())
+    private class Target(val uri: String, val user: String, val pass: String, val alts: List<Pair<String, String>> = emptyList(), val fill: Boolean = false)
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private val locks = ConcurrentHashMap<String, Any>()
@@ -168,7 +168,7 @@ object Sftp {
     fun urlFor(item: app.vlcinterface.player.PlayItem): String {
         val c = credsAll(item)
         val first = c.firstOrNull() ?: (item.user to item.password)
-        return urlFor(addressFor(item), first.first, first.second, c.drop(1))
+        return urlFor(addressFor(item), first.first, first.second, c.drop(1), fill = true)
     }
 
     // ---------------------------------------------------------------- streaming bridge
@@ -194,10 +194,11 @@ object Sftp {
     }
 
     /** Local address libVLC plays the SFTP file from. */
-    fun urlFor(uri: String, user: String, pass: String, alts: List<Pair<String, String>> = emptyList()): String {
+    fun urlFor(uri: String, user: String, pass: String, alts: List<Pair<String, String>> = emptyList(), fill: Boolean = false): String {
         ensureStarted()
         val token = targets.entries.firstOrNull { it.value.uri == uri && it.value.user == user }?.key ?: UUID.randomUUID().toString().take(12)
-        targets[token] = Target(uri, user, pass, alts.filter { it.first != user || it.second != pass })
+        targets[token] = Target(uri, user, pass, alts.filter { it.first != user || it.second != pass }, fill)
+        if (fill) try { fillFor(uri, user, pass) } catch (_: Exception) {}
         return "http://127.0.0.1:$port/$token/" + Uri.encode(Uri.decode(uri.substringAfterLast('/')))
     }
 
@@ -218,6 +219,70 @@ object Sftp {
             app.vlcinterface.data.ServerLog.log(host, "play", "SFTP (app client)", t.user, false,
                 "Couldn't stream " + Uri.decode(t.uri.substringAfterLast('/')) + ": " + explain(e), Uri.decode(t.uri) + "\n" + e.javaClass.simpleName + ": " + (e.message ?: ""))
         } catch (_: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- read-ahead of the song playing
+    /**
+     * 2026-11-29 01:33 (constant buffering over the VPN): libVLC read the song only as fast as it played it, and each
+     * piece was asked of the NAS when needed — over ZeroTier on mobile data every hiccup became a pause. Now the song
+     * playing is downloaded whole, as fast as the link allows (many SFTP requests in flight), into a file on the phone,
+     * and libVLC is served from it; it waits only while the download is behind it. A jump past what's there is read
+     * straight from the NAS. At most the song playing and the one before are kept; nothing else is downloaded ahead.
+     */
+    private class Fill(val uri: String, val file: java.io.File) {
+        @Volatile var size = -1L
+        @Volatile var have = 0L
+        @Volatile var done = false
+        @Volatile var failed: Exception? = null
+        @Volatile var stop = false
+        val lock = Object()
+        fun poke() = synchronized(lock) { lock.notifyAll() }
+    }
+    private val fills = LinkedHashMap<String, Fill>()
+    @Volatile private var fillDirClean = false
+
+    private fun fillDir(): java.io.File {
+        val d = java.io.File(app.vlcinterface.App.instance.cacheDir, "sftp-fill")
+        if (!fillDirClean) { fillDirClean = true; try { d.deleteRecursively() } catch (_: Exception) {} }
+        d.mkdirs(); return d
+    }
+
+    private fun fillFor(uri: String, user: String, pass: String): Fill? {
+        synchronized(fills) {
+            fills[uri]?.let { if (it.failed == null) return it else fills.remove(uri) }
+            val dir = fillDir()
+            if (dir.usableSpace < 600L * 1024 * 1024) return null
+            val f = Fill(uri, java.io.File(dir, "f" + System.nanoTime()))
+            fills[uri] = f
+            while (fills.size > 2) {
+                val old = fills.entries.first(); fills.remove(old.key)
+                old.value.stop = true; old.value.poke()
+                thread(isDaemon = true) { Thread.sleep(3_000); old.value.file.delete() }
+            }
+            thread(name = "sftp-fill", isDaemon = true) {
+                try {
+                    withChannel(uri, user, pass) { ch, path0 ->
+                        val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
+                        try { ch.bulkRequests = 64 } catch (_: Exception) {}
+                        f.size = ch.stat(path).size; f.poke()
+                        java.io.RandomAccessFile(f.file, "rw").use { raf ->
+                            ch.get(path).use { ins ->
+                                val buf = ByteArray(256 * 1024)
+                                while (!f.stop) {
+                                    val n = ins.read(buf)
+                                    if (n <= 0) break
+                                    raf.write(buf, 0, n)
+                                    f.have += n; f.poke()
+                                }
+                            }
+                        }
+                        if (!f.stop) f.done = true
+                    }
+                } catch (e: Exception) { f.failed = e }
+                f.poke()
+            }
+            return f
+        }
     }
 
     private fun handle(sock: Socket) {
@@ -269,9 +334,30 @@ object Sftp {
                     head.append("Connection: close\r\n\r\n")
                     out.write(head.toString().toByteArray())
                     if (method == "HEAD") return@withChannel
+                    try { ch.bulkRequests = 64 } catch (_: Exception) {}
+                    // The song playing: served from its download on the phone while it keeps ahead (see Fill).
+                    val fl = if (t.fill) synchronized(fills) { fills[t.uri] } else null
+                    var pos = start
+                    if (fl != null && fl.failed == null && !fl.stop && start <= fl.have + 8L * 1024 * 1024) {
+                        java.io.RandomAccessFile(fl.file, "r").use { raf ->
+                            val buf = ByteArray(128 * 1024)
+                            while (pos <= end) {
+                                val avail = fl.have
+                                if (avail > pos) {
+                                    val n = minOf(buf.size.toLong(), avail - pos, end - pos + 1).toInt()
+                                    raf.seek(pos); raf.readFully(buf, 0, n)
+                                    out.write(buf, 0, n); pos += n
+                                } else if (fl.failed != null || fl.stop || fl.done) break
+                                else synchronized(fl.lock) { if (fl.have <= pos && fl.failed == null && !fl.stop && !fl.done) fl.lock.wait(500) }
+                            }
+                        }
+                        if (pos > end) { out.flush(); return@withChannel }
+                    }
+                    // Not downloaded (a jump far ahead, the download failed): read straight from the NAS.
+                    start = pos
                     ch.get(path, null, start).use { ins ->
                         val buf = ByteArray(128 * 1024)
-                        var left = len
+                        var left = end - start + 1
                         while (left > 0) {
                             val n = ins.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
                             if (n <= 0) break
