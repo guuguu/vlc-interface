@@ -3,6 +3,7 @@ package app.vlcinterface.ui
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.drawOutline
 
 import androidx.compose.ui.graphics.drawscope.translate
@@ -348,26 +349,41 @@ fun Modifier.pageTouchGuard(): Modifier = composed {
     }
 }
 
-fun Modifier.guardClick(key: String, enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+fun Modifier.guardClick(key: String, enabled: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
     val ms = TouchGuard.ms()
     val cb = androidx.compose.runtime.rememberUpdatedState(onClick)
+    val lp = androidx.compose.runtime.rememberUpdatedState(onLong)
     if (!enabled) this
-    else if (ms <= 0) this.clickable { if (TouchGuard.allow(key)) cb.value() }
+    else if (ms <= 0) (if (onLong != null) this.combinedClickable(onLongClick = { lp.value?.invoke() }) { if (TouchGuard.allow(key)) cb.value() }
+        else this.clickable { if (TouchGuard.allow(key)) cb.value() })
     else this.semantics { this.onClick(label = null) { cb.value(); true } }.pointerInput(key, ms) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var moved = false
             var upAt = -1L
+            var longDone = false
+            var last = down.uptimeMillis
             while (true) {
-                val ev = awaitPointerEvent()
+                // A long press (0.5 s held still) acts while the finger is still down: the button's full text (16:25).
+                val ev = if (lp.value != null && !longDone && !moved)
+                    withTimeoutOrNull((500L - (last - down.uptimeMillis)).coerceAtLeast(1L)) { awaitPointerEvent() }
+                    else awaitPointerEvent()
+                if (ev == null) { longDone = true; lp.value?.invoke(); continue }
                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                last = c.uptimeMillis
                 if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                 if (!c.pressed) { upAt = c.uptimeMillis; if (!moved && c.position.x in 0f..size.width.toFloat() && c.position.y in 0f..size.height.toFloat()) c.consume(); break }
             }
-            if (upAt >= 0 && !moved && upAt - down.uptimeMillis >= ms && TouchGuard.allow(key)) cb.value()
+            if (!longDone && upAt >= 0 && !moved && upAt - down.uptimeMillis >= ms && TouchGuard.allow(key)) cb.value()
         }
     }
 }
+
+/**
+ * Buttons keep their text on one line (2026-11-29 16:25): it shrinks to fit, then ends with "…"; a long press on a
+ * button without a helper of its own shows the whole text in a short note.
+ */
+fun showFullText(t: String) { ShortNote.hint(t) }
 
 /**
  * Faint light-grey shadow 45° down-right ([offset] dp) drawn behind a control of [shape] — put it before clip().
@@ -407,10 +423,11 @@ private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled
             .clip(RoundedCornerShape(18.dp))
             .background(bg)
             .border(1.dp, if (selected || filled) a else C.line, RoundedCornerShape(18.dp))
-            .then(if (LocalGuard.current) Modifier.guardClick("pill:$text", onClick = onClick) else Modifier.clickable(onClick = onClick))
+            .then(if (LocalGuard.current) Modifier.guardClick("pill:$text", onLong = { showFullText(text) }, onClick = onClick)
+                else Modifier.combinedClickable(onLongClick = { showFullText(text) }, onClick = onClick))
             .padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = fg, fontSize = 14.sp, fontWeight = if (selected || filled) FontWeight.SemiBold else FontWeight.Medium) }
+    ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = if (selected || filled) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, minSize = 10.sp) }
 }
 
 @Composable
@@ -650,9 +667,14 @@ fun ExplainHost(content: @Composable () -> Unit) {
 /** Helper pop-up: title and OK in a top bar that never scrolls; the explanation scrolls under it when long. */
 @Composable
 fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? = null, onClose: () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) { SettingsText {
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)
-            .background(C.panel, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))) {
+    // Over the item pressed (2026-11-29 16:23), under it only when there's no room above.
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { SettingsText {
+      Box(Modifier.fillMaxSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose)
+        .dialogBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) { PressPlaced {
+        androidx.compose.foundation.layout.Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 560.dp)
+            .background(C.panel, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}) {
             Row(Modifier.fillMaxWidth().background(C.card, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -667,6 +689,7 @@ fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? =
                 extra?.invoke()
             }
         }
+      } }
     } }
 }
 
@@ -823,6 +846,21 @@ fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
 }
 
 /**
+ * One line for a button's content (2026-11-29 16:25): the content is measured as wide as it wants (so its text never
+ * wraps) and, when that's wider than the room, drawn scaled down to fit — the whole text stays readable on one row.
+ */
+fun Modifier.oneLine(): Modifier = this.layout { m, c ->
+    val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+    val w = if (c.hasBoundedWidth) minOf(p.width, c.maxWidth) else p.width
+    val k = if (p.width > w && p.width > 0) w.toFloat() / p.width else 1f
+    val h = (p.height * k).toInt().coerceAtLeast(c.minHeight)
+    layout(maxOf(w, c.minWidth), h) {
+        if (k < 1f) p.placeWithLayer(0, ((h - p.height) / 2)) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+        else p.place((maxOf(w, c.minWidth) - p.width) / 2, (h - p.height) / 2)
+    }
+}
+
+/**
  * The app's text buttons (2026-11-29 16:19): as tall as their text plus [BTN_PAD_V] — Android's own buttons are at least
  * 40 dp with more padding, which made them taller than the text next to them. Same colours as Android's.
  */
@@ -833,8 +871,8 @@ private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Bool
     val bg = if (enabled) colors.containerColor else colors.disabledContainerColor
     val fg = if (enabled) colors.contentColor else colors.disabledContentColor
     Row(modifier.clip(shape).background(bg).then(if (border != null) Modifier.border(border, shape) else Modifier)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V)
+        .oneLine(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg,
             androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.MaterialTheme.typography.labelLarge) { content() }
     }
@@ -1022,9 +1060,19 @@ fun SDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Mod
             row to g
         }
     }
-    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier.widthIn(max = maxW).heightIn(max = freeH.coerceAtLeast(160.dp)),
-        containerColor = C.menu, tonalElevation = 0.dp, shadowElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, C.line)) {
+    // Over the item pressed (2026-11-29 16:23): the menu opens above it; under it only when there's no room above.
+    if (!expanded) { UiPrefs.sizePick = false; return }
+    val gapPx = with(dens) { 4.dp.roundToPx() }
+    val edgePx = with(dens) { (bars.getTop(dens) + 8.dp.roundToPx()) } to with(dens) { (bars.getBottom(dens) + 8.dp.roundToPx()) }
+    val press = remember { if (LastPress.fresh()) LastPress.x to LastPress.y else null }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val provider = remember(press, edgePx) { AboveItemPosition(gapPx, edgePx.first, edgePx.second, press, view) }
+    androidx.compose.ui.window.Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+      val shape = RoundedCornerShape(4.dp)
+      androidx.compose.foundation.layout.Column(modifier.widthIn(min = 112.dp, max = maxW).heightIn(max = freeH.coerceAtLeast(160.dp))
+        .clip(shape).background(C.menu).border(0.5.dp, C.line, shape).padding(vertical = 8.dp)
+        .width(androidx.compose.foundation.layout.IntrinsicSize.Max).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         if (!expanded) UiPrefs.sizePick = false
         if (UiPrefs.sizePick) {
             // Quick menu text size check (same setting as in Settings); the menu stays open to see the result.
@@ -1044,6 +1092,35 @@ fun SDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Mod
             SMenuItem(text = { Text("‹  Back", color = C.muted) }, onClick = onDismissRequest)
             content()
         }
+      }
+    }
+}
+
+/**
+ * A menu's place (2026-11-29 16:23): above the item it belongs to, its left edge at the item's (kept on screen); under
+ * it only when there's no room above; neither: as far up as fits. When the menu belongs to a whole page or list (its
+ * anchor taller than a third of the screen), the touch that opened it stands for the item.
+ */
+private class AboveItemPosition(val gap: Int, val top: Int, val bottom: Int, val press: Pair<Float, Float>?, val view: android.view.View) :
+    androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                                   layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+        var a = anchorBounds
+        if (press != null && a.height > windowSize.height / 3) {
+            val loc = IntArray(2); view.getLocationOnScreen(loc)
+            val px = (press.first - loc[0]).toInt(); val py = (press.second - loc[1]).toInt()
+            a = androidx.compose.ui.unit.IntRect(px, py - 24, px, py + 24)
+        }
+        val w = popupContentSize.width; val h = popupContentSize.height
+        val x = a.left.coerceIn(8, maxOf(8, windowSize.width - w - 8))
+        val above = a.top - gap - h
+        val below = a.bottom + gap
+        val y = when {
+            above >= top -> above
+            below + h <= windowSize.height - bottom -> below
+            else -> top.coerceAtMost(maxOf(0, windowSize.height - bottom - h))
+        }
+        return androidx.compose.ui.unit.IntOffset(x, y)
     }
 }
 
@@ -1780,7 +1857,8 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
          color: Color = C.text, guard: String? = null, onClick: () -> Unit) {
     val a = accent()
     val shape = RoundedCornerShape(12.dp)
-    val click = if (guard != null) Modifier.guardClick(guard, onClick = onClick) else Modifier.clickable(onClick = onClick)
+    val click = if (guard != null) Modifier.guardClick(guard, onLong = { showFullText(label) }, onClick = onClick)
+        else Modifier.combinedClickable(onLongClick = { showFullText(label) }, onClick = onClick)
     val group = LocalTileGroup.current
     val me = remember { Any() }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -1802,7 +1880,7 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
         val sp = group?.sizes?.values?.minOrNull()?.coerceAtMost(fit) ?: fit
         Text(label, color = if (selected) a else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = BTN_PAD_V))
     }
 }

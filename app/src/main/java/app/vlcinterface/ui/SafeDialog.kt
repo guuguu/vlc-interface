@@ -29,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -55,7 +59,7 @@ fun AlertDialog(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismissRequest)
             .dialogBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center) {
+            contentAlignment = Alignment.Center) { PressPlaced {
             Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (containerColor == C.panel) C.popup else containerColor.copy(alpha = UiPrefs.popupAlpha))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -76,6 +80,52 @@ fun AlertDialog(
                         confirmButton()
                     }
                 }
+            }
+        } }
+    }
+}
+
+/** Where the last touch started on the screen, and when (MainActivity notes every touch). */
+object LastPress {
+    @Volatile var x = 0f
+    @Volatile var y = Float.NaN
+    @Volatile var at = 0L
+    fun note(rx: Float, ry: Float) { x = rx; y = ry; at = android.os.SystemClock.uptimeMillis() }
+    /** A pop-up opened within 2 s of a touch belongs to it; later ones (opened by themselves) are centred. */
+    fun fresh(): Boolean = !y.isNaN() && android.os.SystemClock.uptimeMillis() - at < 2000
+}
+
+/**
+ * Places a pop-up over the item pressed (2026-11-29 16:23): its bottom a little above the touch; when there's no room
+ * above, under the touch; when there's room neither way (or nothing was just pressed), in the middle. Fills the space
+ * it's given (a dialog's window less the bars) and lays its one child out in it.
+ */
+@Composable
+fun PressPlaced(content: @Composable () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val press = remember { if (LastPress.fresh()) LastPress.y else Float.NaN }
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.toPx() }
+    var originY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
+    androidx.compose.ui.layout.Layout(content, Modifier.fillMaxSize().onGloballyPositioned { c ->
+        val loc = IntArray(2); view.getLocationOnScreen(loc)
+        val o = loc[1] + c.positionInWindow().y
+        if (o != originY) originY = o
+    }) { ms, cs ->
+        val ps = ms.map { it.measure(cs.copy(minWidth = 0, minHeight = 0)) }
+        val w = cs.maxWidth; val h = cs.maxHeight
+        layout(w, h) {
+            ps.forEach { p ->
+                val x = (w - p.width) / 2
+                val mid = (h - p.height) / 2
+                val y = if (press.isNaN() || originY.isNaN()) mid else {
+                    val at = press - originY
+                    when {
+                        at - gap - p.height >= 0 -> (at - gap - p.height).toInt()      // above the item: preferred
+                        at + gap + p.height <= h -> (at + gap).toInt()                  // under it: no room above
+                        else -> mid
+                    }
+                }
+                p.place(x, y.coerceIn(0, maxOf(0, h - p.height)))
             }
         }
     }

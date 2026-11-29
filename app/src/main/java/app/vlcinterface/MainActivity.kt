@@ -65,6 +65,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Where each touch starts (2026-11-29 16:23): pop-ups and helpers open over the item pressed. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) app.vlcinterface.ui.LastPress.note(ev.rawX, ev.rawY)
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         // Opening the app while an alarm rings: its screen comes straight up (to stop or snooze it).

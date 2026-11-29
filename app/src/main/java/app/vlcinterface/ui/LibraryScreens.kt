@@ -174,7 +174,7 @@ fun SaveTopButton(enabled: Boolean = true, label: String = "Save", onClick: () -
     val a = accent()
     Box(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(18.dp)).background(if (enabled) a else a.copy(alpha = 0.35f))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
-        Text(label, color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -724,7 +724,7 @@ private fun CardSection(label: String) {
 private fun CardBtn(text: String, color: Color, border: Color, modifier: Modifier = Modifier, fill: Color = Color.Transparent,
                     center: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(fill).border(1.dp, border, RoundedCornerShape(8.dp))
-        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
+        .combinedClickable(onClick = onClick, onLongClick = onLong ?: { showFullText(text) }).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
         Text(text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

@@ -2002,3 +2002,10 @@
 - Tiles (Library · Playlists · Settings, the other players, Sequential / Repeat / RGain, Save queue / Queue · total): one text size for the whole app (15 sp); a row whose labels don't all fit shrinks them together, so the tiles of a row always have the same text and height (no more one tile with smaller letters, cut with "…").
 - The same padding on the choice pills, the app's text / filled / outlined buttons (dialogs, Reset …), the wizard and help header buttons, the location cards' buttons, Save, Empty queue, the output pill, the video sync buttons and the buttons under the video (their height now follows their text).
 - Unchanged: round symbol buttons (play, ⏮ ⏭, sine, clock …), the big alarm-system button, the video's sideways side columns (they share the screen's height).
+
+## Pop-ups and helpers over the item pressed (requested 2026-11-29 16:23)
+- Every question / confirmation pop-up, every helper and every long-press menu now opens above the item pressed (its bottom just over where the finger touched); it goes under the item only when there's no room above, and in the middle when there's room neither way. Pop-ups that open by themselves (not after a touch) stay in the middle. Menus open above the row they belong to (their left edges lined up), under it only when there's no room.
+
+## Buttons on one line, long press shows the whole text (requested 2026-11-29 16:25)
+- A button's text never takes more than one row: pills and tiles shrink their text to fit, then end with "…"; the app's text / filled / outlined buttons scale their content down to fit; the other buttons (wizard / help headers, Save, location card buttons, video buttons) stay on one line.
+- A long press on such a button shows its whole text in a short note at the bottom — unless the button has a helper of its own on long press (that still shows).

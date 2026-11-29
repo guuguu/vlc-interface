@@ -1449,7 +1449,7 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
 private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (highlight) accent().copy(alpha = 0.35f) else Color(0x24FFFFFF))
         .clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -1788,8 +1788,9 @@ private fun UnderButtons(btns: List<UBtn>, cell: UCell) {
             Box(Modifier.width(cell.w).height(cell.h).clip(RoundedCornerShape(cell.h / 2))
                 .background(if (b.lit) a.copy(alpha = 0.18f) else Color.Transparent)
                 .border(1.dp, if (b.lit) a else C.line, RoundedCornerShape(cell.h / 2))
-                .clickable(onClick = b.onClick), contentAlignment = Alignment.Center) {
-                Text(b.label, color = if (b.lit) a else C.text, fontSize = cell.font, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                .combinedClickable(onClick = b.onClick, onLongClick = { showFullText(b.label) }), contentAlignment = Alignment.Center) {
+                Text(b.label, color = if (b.lit) a else C.text, fontSize = cell.font, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
