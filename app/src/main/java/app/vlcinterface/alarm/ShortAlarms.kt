@@ -71,7 +71,13 @@ object ShortAlarms {
         var mp: android.media.MediaPlayer? = null
         val am = app.getSystemService(android.media.AudioManager::class.java)
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        val focus = try { android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build() } catch (_: Exception) { null }
+        // 2026-11-29 19:42: every player is paused while it sounds — the app's own (resumed after) and other apps (they get
+        // Android's "pause for a moment", not "play lower") — and the sound is no longer mixed under the music.
+        val focus = try { android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build() } catch (_: Exception) { null }
+        val player = try { app.vlcinterface.App.instance.player } catch (_: Throwable) { null }
+        val wasPlaying = try { player?.state?.value?.isPlaying == true } catch (_: Throwable) { false }
+        if (wasPlaying) try { player?.pause() } catch (_: Throwable) {}
+        var ringtone: android.media.Ringtone? = null
         if (!s.silent) {
             val tries = listOfNotNull(
                 if (s.uri.isNotEmpty()) android.net.Uri.parse(s.uri) else null,
@@ -85,11 +91,23 @@ object ShortAlarms {
                         setAudioAttributes(attrs); setDataSource(app, u); isLooping = true; prepare()
                     }
                     try { focus?.let { am.requestAudioFocus(it) } } catch (_: Exception) {}
+                    mp?.setVolume(1f, 1f)
+                    mp?.setOnErrorListener { _, what, extra -> ServerLog.log("alarm", "short", "", "", false, "Short alarm: the sound stopped with an error ($what / $extra)"); true }
                     mp?.start()
+                    ServerLog.log("alarm", "short", "", "", true, "Short alarm: sound started ($u, alarm volume ${am.getStreamVolume(android.media.AudioManager.STREAM_ALARM)} of ${am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)}" +
+                        (if (wasPlaying) ", player paused" else "") + ")")
                     break
                 } catch (e: Exception) { why = "${e.javaClass.simpleName}: ${e.message}"; try { mp?.release() } catch (_: Exception) {}; mp = null }
             }
-            if (mp == null) ServerLog.log("alarm", "short", "", "", false, "Short alarm: no sound could be played ($why)")
+            // Last way: Android's own ringtone player on the alarm stream.
+            if (mp == null) try {
+                val u = if (s.uri.isNotEmpty()) android.net.Uri.parse(s.uri) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ringtone = RingtoneManager.getRingtone(app, u)?.apply { audioAttributes = attrs; if (android.os.Build.VERSION.SDK_INT >= 28) isLooping = true }
+                try { focus?.let { am.requestAudioFocus(it) } } catch (_: Exception) {}
+                ringtone?.play()
+                if (ringtone != null) ServerLog.log("alarm", "short", "", "", true, "Short alarm: sound started with Android's ringtone player ($u)")
+            } catch (e: Exception) { why += " · ringtone: ${e.message}" }
+            if (mp == null && ringtone == null) ServerLog.log("alarm", "short", "", "", false, "Short alarm: no sound could be played ($why)")
             else if (am.getStreamVolume(android.media.AudioManager.STREAM_ALARM) == 0)
                 ServerLog.log("alarm", "short", "", "", false, "Short alarm: the phone's alarm volume is 0 — the sound plays, but can't be heard")
         }
@@ -107,7 +125,10 @@ object ShortAlarms {
         } catch (_: Exception) {}
         h.postDelayed({
             try { mp?.stop() } catch (_: Exception) {}; try { mp?.release() } catch (_: Exception) {}
+            try { ringtone?.stop() } catch (_: Exception) {}
             try { focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Exception) {}
+            // The app's player goes on where it was (other apps resume by themselves when the sound is given back).
+            if (wasPlaying) try { player?.resume() } catch (_: Throwable) {}
             done()
         }, ms)
     }

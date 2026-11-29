@@ -2064,3 +2064,7 @@
 
 ## Back from a video: the start volume (requested 2026-11-29 19:40)
 - Going from the video player to the song or radio player (the player buttons, or anything that starts a song / station after a video), the volume goes back to Settings → Audio → Start volume on the output in use (on an output picked in the app, through the app's own volume). Not while an alarm rings. Written to the Player log.
+
+## Short alarms: players paused, sound made sure (reported 2026-11-29 19:42)
+- While a short alarm sounds, every player is paused: the app's own (it goes on where it was when the sound ends) and other apps' (Android's "pause for a moment" instead of "play lower").
+- The sound: the music no longer plays over it; the player's volume is full; if Android's media player can't play the chosen sound, the default notification / alarm sounds are tried, then Android's own ringtone player on the alarm stream. Every ring is written to the Alarm log with the sound used and the phone's alarm volume ("… of …"), or why nothing could be played — an alarm volume at 0 is said there too.

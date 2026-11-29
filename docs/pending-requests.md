@@ -175,3 +175,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 123. **2026-11-29 19:30 — After Exit only Open with (and alarms that are on) may start the app.** Not built yet.
 124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** Not built yet.
 125. **2026-11-29 19:40 — From video back to songs / radio: start volume set.** Not built yet.
+126. **2026-11-29 19:42 — Short alarms pause every player; sound made sure (fallbacks, logged).** Not built yet.
