@@ -216,6 +216,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmScheduler.reschedule(ctx, checkMissed = true)
                 try { ShortAlarms.scheduleAll(ctx) } catch (_: Exception) {}
                 if (Alarms.active.isNotEmpty()) AlarmEngine.guardCheck(ctx)
+                // Only to set the alarms again (phone restarted, app updated): closed again at once (2026-11-29 19:30).
+                if (Alarms.active.isEmpty()) TimeChangeReceiver.closeIfIdle(this)
             }
         }
     }
@@ -234,30 +236,48 @@ class TimeChangeReceiver : BroadcastReceiver() {
         try { AlarmScheduler.reschedule(ctx, checkMissed = false) } catch (_: Exception) {}
         try { ShortAlarms.scheduleAll(ctx) } catch (_: Exception) {}
         // Started only for this (nothing open, nothing playing): closed again right away.
-        if (fresh && app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null) {
-            val pending = try { goAsync() } catch (_: Exception) { null }
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                try { pending?.finish() } catch (_: Exception) {}
-                if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null)
-                    android.os.Process.killProcess(android.os.Process.myPid())
-            }, 1_500)
-        }
+        if (fresh) closeIfIdle(this)
     }
 
     companion object {
-        /** Exit: off for Android when no alarm needs the new time; App.onCreate switches it on again. */
-        fun onExit(ctx: Context) {
-            val needed = try {
-                val d = Alarms.current
-                if (ShortAlarms.list.value.isEmpty()) ShortAlarms.load(ctx)
-                (d.global.systemOn && d.alarms.any { it.on }) || ShortAlarms.list.value.any { it.on }
-            } catch (_: Exception) { true }
-            if (!needed) set(ctx, false)
+        /**
+         * A start only to set the alarms again (time change, phone restart, app update) with nothing open or playing and
+         * no alarm ringing: the app closes again after 1.5 s (2026-11-29 19:28 / 19:30).
+         */
+        fun closeIfIdle(r: BroadcastReceiver) {
+            val fresh = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis() < 5_000
+            if (!fresh || app.vlcinterface.MainActivity.instance != null || app.vlcinterface.App.instance.player.state.value.item != null) return
+            val pending = try { r.goAsync() } catch (_: Exception) { null }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try { pending?.finish() } catch (_: Exception) {}
+                if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null && Alarms.active.isEmpty())
+                    android.os.Process.killProcess(android.os.Process.myPid())
+            }, 1_500)
         }
-        fun set(ctx: Context, on: Boolean) = try {
-            ctx.packageManager.setComponentEnabledSetting(android.content.ComponentName(ctx, TimeChangeReceiver::class.java),
+
+        /** An alarm or short alarm is on: Android may start the app at its time (and after a restart / time change). */
+        fun alarmsNeeded(ctx: Context): Boolean = try {
+            val d = Alarms.current
+            if (ShortAlarms.list.value.isEmpty()) ShortAlarms.load(ctx)
+            (d.global.systemOn && d.alarms.any { it.on }) || ShortAlarms.list.value.any { it.on } || Alarms.active.isNotEmpty()
+        } catch (_: Exception) { true }
+
+        /**
+         * Exit (2026-11-29 19:30): after it only "Open with" a file, or opening the app, starts it — and alarms, when one is on.
+         * With no alarm on, the alarm parts are switched off for Android too (the time listener, the alarm timers' receiver,
+         * the alarm service); App.onCreate switches everything on again.
+         */
+        fun onExit(ctx: Context) {
+            if (alarmsNeeded(ctx)) return
+            for (c in listOf(TimeChangeReceiver::class.java, AlarmReceiver::class.java, AlarmService::class.java)) enable(ctx, c, false)
+        }
+        fun enable(ctx: Context, c: Class<*>, on: Boolean) = try {
+            ctx.packageManager.setComponentEnabledSetting(android.content.ComponentName(ctx, c),
                 if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 android.content.pm.PackageManager.DONT_KILL_APP)
         } catch (_: Exception) {}
+        fun set(ctx: Context, on: Boolean) {
+            for (c in listOf(TimeChangeReceiver::class.java, AlarmReceiver::class.java, AlarmService::class.java)) enable(ctx, c, on)
+        }
     }
 }

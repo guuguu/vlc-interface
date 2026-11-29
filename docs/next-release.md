@@ -2050,3 +2050,8 @@
 - **Cause:** going from Wi-Fi to mobile data (or between any networks), the mobile network sets the phone's time / time zone, and Android tells every app that listens for that — the app listened (to set its alarms for the new time), so Android started it again after Exit.
 - **Now:** the time / time-zone listener is its own part of the app. On Exit it's switched off for Android when no alarm needs it (no alarm on, no short alarm on), so a connection change can't start the app; opening the app switches it on again. With alarms on it stays (they must follow a new time zone), but a start by it with nothing open or playing sets the alarms and closes the app again within 1.5 s.
 - Checked for every other way a connection change could start the app: nothing else listens for network changes from outside the app (the network watchers live only while the app runs).
+
+## After Exit, only Open with (and alarms) start the app (requested 2026-11-29 19:30; alarms kept, answered 19:30)
+- After Exit the app is started only by opening a file with it ("Open with") or by opening it yourself — and, while an alarm or short alarm is on, by that alarm's time (and a phone restart / time change, to set it again).
+- Exit switches off for Android every other part that could start it: the playback service (and its media-controls resumption), the ReplayGain service, the clock screen saver, and — when no alarm is on — the time / time-zone listener, the alarm timers' receiver and the alarm service. Opening the app (any start) switches them all on again.
+- A start only to set the alarms again (phone restarted, app updated, time / zone changed) with nothing open or playing closes the app again after 1.5 s.
