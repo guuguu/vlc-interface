@@ -176,8 +176,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** In 1.134.0.
 125. **2026-11-29 19:40 — From video back to songs / radio: start volume set.** In 1.134.0.
 126. **2026-11-29 19:42 — Short alarms pause every player; sound made sure (fallbacks, logged).** In 1.134.0.
-127. **2026-11-29 20:40 — Visualisation ahead of the sound (swipe / slider, per output device, sound untouched).** Not built yet.
-128. **2026-11-29 20:44 — Video Audio/Sync slider 0 – 3000 ms.** Not built yet.
-129. **2026-11-29 20:45 — Screen-on sun bright orange and 20 % bigger.** Not built yet.
-130. **2026-11-29 20:47 — Settings sliders for video Audio sync per Bluetooth device (in step with the player bar).** Not built yet.
-131. **2026-11-29 20:49 — Rotate: still picture left on screen — the unused surface hidden.** Not built yet.
+127. **2026-11-29 20:40 — Visualisation ahead of the sound (swipe / slider, per output device, sound untouched).** In 1.135.0.
+128. **2026-11-29 20:44 — Video Audio/Sync slider 0 – 3000 ms.** In 1.135.0.
+129. **2026-11-29 20:45 — Screen-on sun bright orange and 20 % bigger.** In 1.135.0.
+130. **2026-11-29 20:47 — Settings sliders for video Audio sync per Bluetooth device (in step with the player bar).** In 1.135.0.
+131. **2026-11-29 20:49 — Rotate: still picture left on screen — the unused surface hidden.** In 1.135.0.
