@@ -2075,3 +2075,6 @@
 - The visualisation can be moved ahead of the sound, to bring the pictures in step with what's heard (on Bluetooth the sound comes later than the phone sends it): it reads the sound queued in the app's sound engine for the coming moments. Only the pictures move (spectrum / analysers, lava, MilkDrop, the level meters); the sound isn't touched.
 - Set with a sideways swipe on the visualisation in the player's picture place (right = further ahead; a note shows the value and how much sound is queued now), or Settings → Visualisation → "Pictures ahead of the sound" (0 – 3000 ms, 10 ms steps; same value). Kept per output device. Helper on a hold.
 - The most it can be ahead is the sound already queued (shown under the slider — on music the largest output buffer the phone allows); beyond that it makes no further difference. App's own sound output only.
+
+## Video Audio/Sync: 0 – 3.00 s (requested 2026-11-29 20:44)
+- The Audio/Sync bar's slider now goes from 0 to 3.00 s (was 2.00 s) across the whole width, still in 0.01 s steps.

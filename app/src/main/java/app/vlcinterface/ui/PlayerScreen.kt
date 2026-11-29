@@ -1042,7 +1042,7 @@ private fun PicturePanel(onBack: () -> Unit) {
 
 /**
  * Audio sync for Bluetooth (2026-11-21 12:17 / 12:19). Over Bluetooth the sound only ever comes after the picture, so
- * the slider starts at 0 and pushes the sound forward (earlier): 0.00 … 2.00 s in 0.01 s steps on a slider across the
+ * the slider starts at 0 and pushes the sound forward (earlier): 0.00 … 3.00 s in 0.01 s steps on a slider across the
  * whole width for fine setting, with the value in a small box ("0.00 s"). Kept for the sound device and this video
  * together; other videos played on the same device during this session start from it.
  */
@@ -1051,7 +1051,7 @@ private fun BoxScope.AudioSyncBar(onClose: () -> Unit) {
     val player = App.instance.player
     val p by player.state.collectAsState()
     // Shown as "sound forward" (seconds ≥ 0); applied as a negative audio delay (sound earlier).
-    var v by remember(p.item?.uri, player.currentOutputName) { mutableStateOf((-p.audioDelayMs / 1000f).coerceIn(0f, 2f)) }
+    var v by remember(p.item?.uri, player.currentOutputName) { mutableStateOf((-p.audioDelayMs / 1000f).coerceIn(0f, 3f)) }
     val colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = Color(0x66FFFFFF))
     fun put(x: Float, save: Boolean) = player.setAudioSync(-(x * 1000).toLong(), save)
     Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1070,13 +1070,13 @@ private fun BoxScope.AudioSyncBar(onClose: () -> Unit) {
             Pill("Reset") { v = 0f; put(0f, true) }
             SymButton(onClose) { Text("✕", color = Color.White, fontSize = 18.sp) }
         }
-        // Across the whole width: 2 s over the full screen width — about a millimetre per hundredth on a phone.
+        // Across the whole width: 0 – 3 s over the full screen width (2026-11-29 20:44; was 2 s) — about a millimetre per hundredth on a phone.
         Slider(v, { x -> v = Math.round(x * 100f) / 100f; put(v, false) }, onValueChangeFinished = { put(v, true) },
-            valueRange = 0f..2f, colors = colors, modifier = Modifier.fillMaxWidth().height(36.dp))
+            valueRange = 0f..3f, colors = colors, modifier = Modifier.fillMaxWidth().height(36.dp))
         Row(Modifier.fillMaxWidth()) {
             Text("0", color = Color(0xFFB8BCC4), fontSize = 11.sp)
             Text("sound forward →", color = Color(0xFFB8BCC4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text("2.00 s", color = Color(0xFFB8BCC4), fontSize = 11.sp)
+            Text("3.00 s", color = Color(0xFFB8BCC4), fontSize = 11.sp)
         }
         Text("Sound comes after the lips? Push it forward until they match. Kept for " + player.currentOutputName.ifEmpty { "this output" } +
             ": every video on this Bluetooth device starts with it, until you change it here again." + player.audioSyncFrom.takeIf { it.isNotEmpty() }?.let { " Now: from $it." }.orEmpty(),
