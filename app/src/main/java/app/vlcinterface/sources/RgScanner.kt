@@ -445,10 +445,13 @@ object RgScanner {
             }
         }
         try {
-        parallel(toMeasure, workers) { it ->
+        // One song decoded at a time (2026-11-29 14:10, error log: "MediaCodec: Released by resource manager"): with four
+        // decoders at once Android took decoders back in the middle of songs — they stopped as if the song had ended
+        // ("read incomplete: 0 s of 782 s", and before 1.126 gains of +15 … +43 dB measured on a few seconds).
+        parallel(toMeasure, 1) { it ->
             fracs[it.uri] = fracs[it.uri] ?: 0f
             waitNasWifi(it)
-            update { s -> s.copy(current = it.title, phase = "Measuring" + if (workers > 1) " ($workers at a time)" else "") }
+            update { s -> s.copy(current = it.title, phase = "Measuring") }
             // A refused / dropped network connection is tried again (after 1 s, then 3 s) before it counts as a problem.
             var m: Loudness? = null
             for (attempt in 0..2) {
@@ -708,6 +711,8 @@ object RgScanner {
             // 2026-11-29 13:15 (sound check: "RG track +15.25 dB", Billie Holiday +30.62 dB): a read cut short (a copy or a
             // stream stopped under it) measured part of the song plus silence — far too quiet, a huge gain. A measurement
             // that decoded less than 97 % of the song's length counts as a failed read (tried again, never saved).
+            // The decoder said "end" long before the input did: taken back by Android, not the song's end.
+            if (eos && durUs > 0 && lastInUs < durUs * 9 / 10 && !inDone) throw java.io.IOException("the phone's decoder was stopped by Android at ${lastInUs / 1_000_000} s — tried again")
             if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100) {
                 usedCopy?.let { shortCopies += it.path }
                 throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded" +
@@ -1115,6 +1120,12 @@ object RgStore {
         // that a scan kept pushing out) and any gain over +20 dB — are dropped; those songs are measured again.
         try {
             val prefs = ctx.getSharedPreferences("rgfix", Context.MODE_PRIVATE)
+            // Second pass (14:12): decoders taken back by Android also gave wrong but smaller gains — over +14 dB dropped too.
+            if (!prefs.getBoolean("purge1129b", false)) {
+                val gone = map.filter { (_, v) -> listOf("REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_ALBUM_GAIN").any { g -> (v[g]?.replace("dB", "")?.trim()?.toFloatOrNull() ?: 0f) > 14f } }.keys
+                if (gone.isNotEmpty()) { gone.forEach { map.remove(it) }; file.writeText(JSONObject(map.mapValues { JSONObject(it.value) }).toString()) }
+                prefs.edit().putBoolean("purge1129b", true).apply()
+            }
             if (!prefs.getBoolean("purge1129", false)) {
                 val gone = map.filter { (k, v) -> k.startsWith("sftp://") ||
                     listOf("REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_ALBUM_GAIN").any { g -> (v[g]?.replace("dB", "")?.trim()?.toFloatOrNull() ?: 0f) > 20f } }.keys
