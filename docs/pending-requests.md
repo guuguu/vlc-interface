@@ -142,3 +142,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 90. **2026-11-29 13:15 — Stutter during a ReplayGain scan (scan pushed out the player's read-ahead), wrong RG values from cut reads (+15 / +30 dB), Sound check for SFTP.** Fixed after 1.125.0, not built yet.
 91. **2026-11-29 13:27 — ReplayGain over SFTP: read incomplete — SFTP songs copied first (one at a time), then measured.** Fixed after 1.126.0, not built yet.
 92. **2026-11-29 13:29 — Access per share: SMB / SFTP / Auto (Samba on the LAN, SFTP over the VPN); the separate SFTP entry merged into the share.** Done after 1.126.0, not built yet.
+93. **2026-11-29 13:38 — Fade between songs (fade out / fade in, 3–15 s, on / off) in Settings → Audio.** Done after 1.126.0, not built yet.

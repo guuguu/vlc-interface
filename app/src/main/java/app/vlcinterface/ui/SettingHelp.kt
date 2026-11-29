@@ -97,6 +97,12 @@ object SettingHelp {
             "Useful when a save seems to be missing.",
         "MP3 encoder" to "The LAME MP3 encoder bundled with the app, used when the format is MP3. It runs on the phone, no internet needed.\n\n" +
             "LAME is free software (LGPL), included unchanged.",
+        "Fade between songs" to "Songs only (the audio player): the last seconds of a song fade out and the next song fades in over the same time — " +
+            "no overlap, one song after the other.\n\n" +
+            "• The fade out happens only when another song follows (not on the last one with nothing after it, not with Repeat: One).\n" +
+            "• The fade in only when the song came on by itself after the previous one ended — a song you tap starts at full level.\n" +
+            "• Radio and videos are never faded.\n\nOff: songs play to their last sample untouched (default).",
+        "Fade time" to "How long the fade out at the end of a song and the fade in of the next one each last: 3 to 15 seconds (default 6 s).",
         "Access" to "How the app works with this share: through Samba (SMB) or through SFTP (SSH), the same share either way — " +
             "folders, queue, playlists, index and ReplayGain stay as they are, only the way files are read changes.\n\n" +
             "• SMB: always Samba.\n• SFTP: always SFTP — needs the SSH folder of the share (e.g. Samba \"Transcend\" = SFTP \"/mnt/Transcend\") and the SSH login (empty = the Samba login).\n" +
