@@ -2055,3 +2055,9 @@
 - After Exit the app is started only by opening a file with it ("Open with") or by opening it yourself — and, while an alarm or short alarm is on, by that alarm's time (and a phone restart / time change, to set it again).
 - Exit switches off for Android every other part that could start it: the playback service (and its media-controls resumption), the ReplayGain service, the clock screen saver, and — when no alarm is on — the time / time-zone listener, the alarm timers' receiver and the alarm service. Opening the app (any start) switches them all on again.
 - A start only to set the alarms again (phone restarted, app updated, time / zone changed) with nothing open or playing closes the app again after 1.5 s.
+
+## Video brightness in step with the phone (reported 2026-11-29 19:39)
+- **Why:** the swipe set the app window's own brightness (which locks the phone's slider: "controlled by the app"), started from 50 % whatever the phone was at, and counted in straight percent of the panel, while the phone's slider follows Android's brightness curve — so 100 % in the app looked like ~70 % on the phone.
+- **Now:** the swipe starts from the phone's level now and counts on the phone slider's own scale (Android's curve), so the % shown is the phone's %.
+  - With **Modify system settings** allowed (new row on Settings → Android permissions): the swipe sets the phone's own brightness — nothing locked, the phone's slider moves with it and keeps it (auto-brightness is switched to manual when the swipe is used).
+  - Without it: the swipe brightens only the app's window, and that's dropped as soon as the phone's brightness is changed (the phone wins) and when the video player closes; a hint says once how to allow it.

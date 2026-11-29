@@ -175,6 +175,18 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     val rotNow by player.rotNow.collectAsState()
     LaunchedEffect(rotNow) { videoFrame.rot = rotNow }
     DisposableEffect(Unit) { player.syncPicture(); onDispose { player.detach(videoView); player.syncPicture() } }
+    // The phone's brightness wins (2026-11-29 19:39): changed on the phone while the video plays → the app's level is
+    // dropped; leaving the video player → the phone's own brightness again.
+    DisposableEffect(Unit) {
+        val cr = ctx.contentResolver
+        val obs = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                if (android.os.SystemClock.uptimeMillis() - PhoneBrightness.lastWrite > 1500) PhoneBrightness.release(activity)
+            }
+        }
+        try { cr.registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS), false, obs) } catch (_: Exception) {}
+        onDispose { try { cr.unregisterContentObserver(obs) } catch (_: Exception) {}; PhoneBrightness.release(activity) }
+    }
     // Battery at 10 % or less (not charging): the video no longer keeps the screen on either.
     val lowBat by app.vlcinterface.player.BatteryGuard.low.collectAsState()
     LaunchedEffect(lowBat) { videoView.keepScreenOn = !lowBat }
@@ -474,14 +486,7 @@ private class VolumeDrag(ctx: Context) {
     }
 }
 
-private fun changeBrightness(a: Activity?, delta: Float): Int {
-    val w = a?.window ?: return 0
-    val lp = w.attributes
-    val cur = if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness
-    lp.screenBrightness = (cur + delta).coerceIn(0.02f, 1f)
-    w.attributes = lp
-    return (lp.screenBrightness * 100).toInt()
-}
+private fun changeBrightness(a: Activity?, delta: Float): Int = PhoneBrightness.change(a, delta)
 
 @Composable
 private fun GestureLayer(

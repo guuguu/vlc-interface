@@ -173,3 +173,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 121. **2026-11-29 19:14 — Pop-ups on the larger side of the touch, never under the hand.** In 1.133.0.
 122. **2026-11-29 19:28 — Android 12 started again after Exit on a connection change (time / zone set by the network): listener off after Exit when no alarm needs it, else closes again at once.** Not built yet.
 123. **2026-11-29 19:30 — After Exit only Open with (and alarms that are on) may start the app.** Not built yet.
+124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** Not built yet.

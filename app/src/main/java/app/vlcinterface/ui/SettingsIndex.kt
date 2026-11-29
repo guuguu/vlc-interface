@@ -271,6 +271,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("perms", "Android permissions", "", "Approximate location", "", true),
     E("perms", "Android permissions", "", "Precise location", "", true),
     E("perms", "Android permissions", "", "Screen saver", "", true),
+    E("perms", "Android permissions", "", "Modify system settings", "", true),
     E("perms", "Android permissions", "", "Internet", "", true),
     E("perms", "Android permissions", "", "Network state", "", true),
     E("perms", "Android permissions", "", "Wi-Fi state", "", true),
