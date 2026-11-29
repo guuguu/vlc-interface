@@ -139,3 +139,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 87. **2026-11-29 01:33 — Constant buffering over the VPN: the song playing downloaded whole as fast as the link allows, played from the phone.** Done after 1.122.0, not built yet.
 88. **2026-11-29 01:51 — Mobile data use shown on every player (songs, videos) like the radio.** Done after 1.123.0, not built yet.
 89. **2026-11-29 12:32 — Android 12 still woken after Exit (playback service restarted by Android): the services are switched off for Android on Exit, back on at the next start.** Fixed after 1.124.0, not built yet.
+90. **2026-11-29 13:15 — Stutter during a ReplayGain scan (scan pushed out the player's read-ahead), wrong RG values from cut reads (+15 / +30 dB), Sound check for SFTP.** Fixed after 1.125.0, not built yet.

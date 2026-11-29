@@ -165,10 +165,12 @@ object Sftp {
     }
 
     /** Local address libVLC plays the SFTP song from, with every login that may be its own. */
-    fun urlFor(item: app.vlcinterface.player.PlayItem): String {
+    fun urlFor(item: app.vlcinterface.player.PlayItem, fill: Boolean = true): String {
         val c = credsAll(item)
         val first = c.firstOrNull() ?: (item.user to item.password)
-        return urlFor(addressFor(item), first.first, first.second, c.drop(1), fill = true)
+        // 2026-11-29 13:15: only the player reads ahead — a ReplayGain scan through the bridge made a read-ahead per file
+        // and pushed out (deleted) the one of the song playing: stutters and "open failed: ENOENT".
+        return urlFor(addressFor(item), first.first, first.second, c.drop(1), fill = fill)
     }
 
     // ---------------------------------------------------------------- streaming bridge
@@ -253,8 +255,9 @@ object Sftp {
             val dir = fillDir()
             if (dir.usableSpace < 600L * 1024 * 1024) return null
             val f = Fill(uri, java.io.File(dir, "f" + System.nanoTime()))
+            try { f.file.createNewFile() } catch (_: Exception) { return null }      // there before any reader opens it
             fills[uri] = f
-            while (fills.size > 2) {
+            while (fills.size > 3) {
                 val old = fills.entries.first(); fills.remove(old.key)
                 old.value.stop = true; old.value.poke()
                 thread(isDaemon = true) { Thread.sleep(3_000); old.value.file.delete() }
@@ -265,6 +268,7 @@ object Sftp {
                         val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
                         try { ch.bulkRequests = 64 } catch (_: Exception) {}
                         f.size = ch.stat(path).size; f.poke()
+                        if (f.stop) return@withChannel
                         java.io.RandomAccessFile(f.file, "rw").use { raf ->
                             ch.get(path).use { ins ->
                                 val buf = ByteArray(256 * 1024)
@@ -338,7 +342,7 @@ object Sftp {
                     // The song playing: served from its download on the phone while it keeps ahead (see Fill).
                     val fl = if (t.fill) synchronized(fills) { fills[t.uri] } else null
                     var pos = start
-                    if (fl != null && fl.failed == null && !fl.stop && start <= fl.have + 8L * 1024 * 1024) {
+                    if (fl != null && fl.failed == null && !fl.stop && fl.file.exists() && start <= fl.have + 8L * 1024 * 1024) try {
                         java.io.RandomAccessFile(fl.file, "r").use { raf ->
                             val buf = ByteArray(128 * 1024)
                             while (pos <= end) {
@@ -352,7 +356,7 @@ object Sftp {
                             }
                         }
                         if (pos > end) { out.flush(); return@withChannel }
-                    }
+                    } catch (e: java.io.FileNotFoundException) { /* the read-ahead was dropped: straight from the NAS */ }
                     // Not downloaded (a jump far ahead, the download failed): read straight from the NAS.
                     start = pos
                     ch.get(path, null, start).use { ins ->

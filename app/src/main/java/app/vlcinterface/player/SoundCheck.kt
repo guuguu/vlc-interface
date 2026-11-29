@@ -257,6 +257,7 @@ object SoundCheck {
                 u.startsWith("smb://") -> { ds = app.vlcinterface.sources.RgScanner.SmbSource(jcifs.smb.SmbFile(app.vlcinterface.sources.VpnLink.route(Uri.decode(u)),
                     app.vlcinterface.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 u.startsWith("http") -> ex.setDataSource(u, emptyMap())
+                u.startsWith("sftp://") -> ex.setDataSource(app.vlcinterface.sources.Sftp.urlFor(item, fill = false), emptyMap())
                 else -> { r += "File" to "can't be read here"; return r }
             }
             val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
@@ -296,6 +297,8 @@ object SoundCheck {
                     ex.setDataSource(ds)
                 }
                 u.startsWith("http") -> ex.setDataSource(u, if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())
+                // SFTP (2026-11-29 13:15: "couldn't open this file (sftp)"): through the app's SFTP bridge.
+                u.startsWith("sftp://") -> ex.setDataSource(app.vlcinterface.sources.Sftp.urlFor(item, fill = false), emptyMap())
                 else -> return null
             }
             val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null

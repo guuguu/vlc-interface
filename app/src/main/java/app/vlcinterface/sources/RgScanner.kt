@@ -463,7 +463,8 @@ object RgScanner {
                 }
             }
             // A measurement that came out silent / invalid is a failure, never written as 0.00 dB.
-            val bad = m != null && (m.integrated.let { v -> v.isNaN() || v.isInfinite() } || m.peak.isNaN() || m.peak > 4f)
+            // Quieter than −42 LUFS (a gain over +24 dB) isn't music read whole: a failure too.
+            val bad = m != null && (m.integrated.let { v -> v.isNaN() || v.isInfinite() || v < -42.0 } || m.peak.isNaN() || m.peak > 4f)
             if (bad) addResult(RgResult(it.title, "measurement failed (no usable sound decoded) — nothing written", false))
             if (m != null && !bad) meters[it.uri] = m
             // The song playing: its track value is used at once, as soon as it is measured (the album value, in an album
@@ -586,7 +587,7 @@ object RgScanner {
                 uri.startsWith("smb://") -> { ds = SmbSource(SmbFile(VpnLink.route(Uri.decode(uri)), SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 // SFTP (2026-11-29 00:35: "this kind of source can't be read"): read through the app's SFTP bridge.
                 uri.startsWith("sftp://") -> {
-                    ex.setDataSource(Sftp.urlFor(item), emptyMap())
+                    ex.setDataSource(Sftp.urlFor(item, fill = false), emptyMap())
                 }
                 uri.startsWith("http://") || uri.startsWith("https://") -> ex.setDataSource(uri,
                     if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())
@@ -618,6 +619,7 @@ object RgScanner {
             val oldPrio = try { android.os.Process.getThreadPriority(android.os.Process.myTid()) } catch (_: Throwable) { 0 }
             try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (_: Throwable) {}
             var busyFrom = System.nanoTime()
+            var decodedFrames = 0L
             try {
                 while (true) {
                     val busyMs = (System.nanoTime() - busyFrom) / 1_000_000
@@ -672,6 +674,7 @@ object RgScanner {
                                 // Never let a bad sample (NaN / infinite) spoil the measurement.
                                 for (k in 0 until samples) { val x = buf[k]; if (x.isNaN() || x.isInfinite()) buf[k] = 0f else if (x > 4f) buf[k] = 4f else if (x < -4f) buf[k] = -4f }
                                 meter.add(buf, samples / ch)
+                                decodedFrames += samples / ch
                             }
                             codec.releaseOutputBuffer(oi, false)
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -679,6 +682,11 @@ object RgScanner {
                     }
                 }
             } finally { try { codec.stop() } catch (_: Exception) {}; codec.release(); try { android.os.Process.setThreadPriority(oldPrio) } catch (_: Throwable) {} }
+            // 2026-11-29 13:15 (sound check: "RG track +15.25 dB", Billie Holiday +30.62 dB): a read cut short (a copy or a
+            // stream stopped under it) measured part of the song plus silence — far too quiet, a huge gain. A measurement
+            // that decoded less than 97 % of the song's length counts as a failed read (tried again, never saved).
+            if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100)
+                throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded")
             return meter ?: throw IllegalStateException("no audio decoded")
         } finally {
             ex.release(); ds?.close()
@@ -1071,6 +1079,18 @@ object RgStore {
         try {
             if (file.exists()) JSONObject(file.readText()).let { o ->
                 o.keys().forEach { k -> val v = o.getJSONObject(k); map[rgKey(k)] = v.keys().asSequence().associateWith { v.getString(it) } }
+            }
+        } catch (_: Exception) {}
+        // Once (2026-11-29 13:15): values measured from reads cut short — every SFTP song's (measured through the read-ahead
+        // that a scan kept pushing out) and any gain over +20 dB — are dropped; those songs are measured again.
+        try {
+            val prefs = ctx.getSharedPreferences("rgfix", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("purge1129", false)) {
+                val gone = map.filter { (k, v) -> k.startsWith("sftp://") ||
+                    listOf("REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_ALBUM_GAIN").any { g -> (v[g]?.replace("dB", "")?.trim()?.toFloatOrNull() ?: 0f) > 20f } }.keys
+                if (gone.isNotEmpty()) { gone.forEach { map.remove(it) }; file.writeText(JSONObject(map.mapValues { JSONObject(it.value) }).toString()) }
+                prefs.edit().putBoolean("purge1129", true).apply()
+                if (gone.isNotEmpty()) app.vlcinterface.data.ServerLog.log("replaygain", "fix", "", "", true, "${gone.size} ReplayGain values from incomplete reads dropped — measured again")
             }
         } catch (_: Exception) {}
     }
