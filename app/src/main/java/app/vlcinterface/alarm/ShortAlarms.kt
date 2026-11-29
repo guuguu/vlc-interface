@@ -74,7 +74,7 @@ object ShortAlarms {
         // 2026-11-29 19:42: every player is paused while it sounds — the app's own (resumed after) and other apps (they get
         // Android's "pause for a moment", not "play lower") — and the sound is no longer mixed under the music.
         val focus = try { android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build() } catch (_: Exception) { null }
-        val player = try { app.vlcinterface.App.instance.player } catch (_: Throwable) { null }
+        val player = try { PlayerRef.get() } catch (_: Throwable) { null }
         val wasPlaying = try { player?.state?.value?.isPlaying == true } catch (_: Throwable) { false }
         if (wasPlaying) try { player?.pause() } catch (_: Throwable) {}
         var ringtone: android.media.Ringtone? = null
@@ -192,3 +192,6 @@ object ShortAlarms {
         ring(ctx)
     }
 }
+
+/** The app's player, reached without the local name "app" (which hides the package inside ring()). */
+private object PlayerRef { fun get(): app.vlcinterface.player.PlayerController = app.vlcinterface.App.instance.player }
