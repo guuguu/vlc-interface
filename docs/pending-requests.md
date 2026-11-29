@@ -153,3 +153,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 101. **2026-11-29 15:28 — Sun button: turns screen-on off / on, grey when off, kept.** Not built yet.
 102. **2026-11-29 15:31 — Library/Playlists header: Settings first (bigger), power last; tabs Internal · Songs · Radio · LAN · Internet (also Video).** Not built yet.
 103. **2026-11-29 15:40 — Battery unrestricted switch acts again (opens Android's page once unrestricted); Settings → Android permissions page with every permission (rows kept where they were); all settings-review proposals applied.** Not built yet.
+104. **2026-11-29 15:52 — Android permissions page: every permission on its own row (no "granted at install" group), each with "If not granted: …" under it.** Not built yet.

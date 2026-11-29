@@ -320,17 +320,115 @@ private fun LinkRow(t: String, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = (6 * sg()).dp))
 }
 
+/** One Android permission on Settings → Android permissions: its Android name(s), what it's for, what's lost without it. */
+private class APerm(val name: String, val android: String, val role: String, val without: String, val runtime: Array<String> = emptyArray(),
+                    val optional: Boolean = false, val na: String = "", val granted: (Context) -> Boolean?, val open: (Context) -> Unit)
+
+private const val P = "android.permission."
+private fun allPerms(): List<APerm> {
+    val v = Build.VERSION.SDK_INT
+    fun inst(c: Context, p: String) = has(c, P + p)
+    fun only(min: Int, max: Int = 99) = v in min..max
+    val ver = "Not used on this Android version"
+    return listOf(
+        APerm("Notifications", "POST_NOTIFICATIONS", "Player controls in the notification shade, the alarm notice and its buttons.",
+            "no player controls outside the app; alarms may ring without their notice.",
+            if (only(33)) arrayOf(P + "POST_NOTIFICATIONS") else emptyArray(),
+            granted = { androidx.core.app.NotificationManagerCompat.from(it).areNotificationsEnabled() },
+            open = { c -> if (!start(c, Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, c.packageName))) appDetails(c) }),
+        APerm("Music (audio files)", "READ_MEDIA_AUDIO", "Reading the songs stored on the phone.",
+            "the phone's own songs don't appear in the Library (NAS, Internet and radio still work).",
+            if (only(33)) arrayOf(P + "READ_MEDIA_AUDIO") else emptyArray(), na = ver,
+            granted = { c -> if (only(33)) inst(c, "READ_MEDIA_AUDIO") else null }, open = ::appDetails),
+        APerm("Videos", "READ_MEDIA_VIDEO", "Reading the videos stored on the phone.",
+            "the phone's own videos don't appear in the Library.",
+            if (only(33)) arrayOf(P + "READ_MEDIA_VIDEO") else emptyArray(), na = ver,
+            granted = { c -> if (only(33)) inst(c, "READ_MEDIA_VIDEO") else null }, open = ::appDetails),
+        APerm("Storage (Android 12 and older)", "READ_EXTERNAL_STORAGE", "Reading songs and videos on the phone (older Android versions).",
+            "the phone's own songs and videos don't appear in the Library.",
+            if (only(0, 32)) arrayOf(P + "READ_EXTERNAL_STORAGE") else emptyArray(), na = ver,
+            granted = { c -> if (only(0, 32)) inst(c, "READ_EXTERNAL_STORAGE") else null }, open = ::appDetails),
+        APerm("All files access", "MANAGE_EXTERNAL_STORAGE", "Reads the whole storage like VLC: media in folders Android leaves out of its list (\".nomedia\", messaging apps).",
+            "only the songs and videos Android lists are found.", optional = true,
+            granted = { app.vlcinterface.sources.AllFiles.granted() }, open = { app.vlcinterface.sources.AllFiles.open(it) }),
+        APerm("Phone music folders", "folder access (Android's folder picker)", "Folders the app may write in: album pictures next to the songs, ReplayGain tags in the files.",
+            "pictures and ReplayGain stay in the app; phone files aren't changed.", optional = true,
+            granted = { app.vlcinterface.sources.CoverArt.phoneAccessGranted(it) }, open = { }),
+        APerm("Nearby devices (Bluetooth)", "BLUETOOTH_CONNECT", "Names of Bluetooth outputs, their codec and the Bluetooth quality mode.",
+            "Bluetooth outputs show without names; codec info and the quality mode are unavailable.",
+            if (only(31)) arrayOf(P + "BLUETOOTH_CONNECT") else emptyArray(), na = ver,
+            granted = { c -> if (only(31)) inst(c, "BLUETOOTH_CONNECT") else null }, open = ::appDetails),
+        APerm("Bluetooth (Android 11 and older)", "BLUETOOTH", "Bluetooth output names on older Android versions.",
+            "Bluetooth outputs show without names.", na = ver,
+            granted = { c -> if (only(0, 30)) inst(c, "BLUETOOTH") else null }, open = ::appDetails),
+        APerm("Exact alarms (Android 12)", "SCHEDULE_EXACT_ALARM", "Alarms ring exactly on the minute.",
+            "alarms may ring late or not at all.", na = ver,
+            granted = { c -> if (only(31, 32)) app.vlcinterface.alarm.AlarmScheduler.canExact(c) else null },
+            open = { c -> if (!start(c, Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${c.packageName}")))) appDetails(c) }),
+        APerm("Alarms and reminders", "USE_EXACT_ALARM", "Alarms ring exactly on the minute (Android 13 and newer, given with the app).",
+            "alarms may ring late or not at all.", na = ver,
+            granted = { c -> if (only(33)) app.vlcinterface.alarm.AlarmScheduler.canExact(c) else null },
+            open = { c -> if (!start(c, Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${c.packageName}")))) appDetails(c) }),
+        APerm("Full-screen notifications", "USE_FULL_SCREEN_INTENT", "The ringing alarm screen shows above the lock screen.",
+            "a ringing alarm shows only as a notification; you unlock the phone to stop it.",
+            granted = { c -> if (v >= 34) (c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).canUseFullScreenIntent() else inst(c, "USE_FULL_SCREEN_INTENT") },
+            open = { c -> if (v < 34 || !start(c, Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:${c.packageName}")))) appDetails(c) }),
+        APerm("Battery unrestricted", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Playback, radio saving and alarms keep running with the screen off.",
+            "Android may pause playback between songs, radio saving and alarm preparation when the screen is off.",
+            granted = { Battery.unrestricted(it) }, open = { Battery.ask(it) }),
+        APerm("Read calendar", "READ_CALENDAR", "Finding the calendar where the alarms are shown.",
+            "alarms aren't shown in the phone's calendar.", arrayOf(P + "READ_CALENDAR"), optional = true,
+            granted = { inst(it, "READ_CALENDAR") }, open = ::appDetails),
+        APerm("Write calendar", "WRITE_CALENDAR", "Putting the alarms into the chosen calendar.",
+            "alarms aren't written into the phone's calendar.", arrayOf(P + "WRITE_CALENDAR"), optional = true,
+            granted = { inst(it, "WRITE_CALENDAR") }, open = ::appDetails),
+        APerm("Approximate location", "ACCESS_COARSE_LOCATION", "Weather on the clock for where you are; \"moving 150 m counts as awake\".",
+            "weather uses the city chosen on the Alarm clock page; the wake check doesn't use moving.", arrayOf(P + "ACCESS_COARSE_LOCATION"), optional = true,
+            granted = { inst(it, "ACCESS_COARSE_LOCATION") }, open = ::appDetails),
+        APerm("Precise location", "ACCESS_FINE_LOCATION", "A more exact place for the wake check's 150 m.",
+            "the wake check uses the approximate place (less exact).", arrayOf(P + "ACCESS_FINE_LOCATION"), optional = true,
+            granted = { inst(it, "ACCESS_FINE_LOCATION") }, open = ::appDetails),
+        APerm("Screen saver", "Android's screen saver setting", "The clock while the phone charges (\"vlc interface clock\").",
+            "no clock while charging.", optional = true, na = "This phone has no screen saver setting",
+            granted = { c -> app.vlcinterface.alarm.ClockDream.status(c).let { st -> if (!st.available) null else st.chosen == true && st.enabled != false && st.whileCharging != false } },
+            open = { app.vlcinterface.alarm.ClockDream.open(it) }),
+        APerm("Internet", "INTERNET", "Radio, NAS and Internet sources, album pictures, weather, subtitles.",
+            "only the phone's own files play; no radio, NAS, pictures or weather.", granted = { inst(it, "INTERNET") }, open = ::appDetails),
+        APerm("Network state", "ACCESS_NETWORK_STATE", "Knowing Wi-Fi / mobile data / VPN: the VPN rules, data saving, NAS checks.",
+            "the app can't tell home from away or mobile data; NAS and VPN rules don't work.", granted = { inst(it, "ACCESS_NETWORK_STATE") }, open = ::appDetails),
+        APerm("Wi-Fi state", "ACCESS_WIFI_STATE", "Recognising the home Wi-Fi and its subnet.",
+            "home isn't recognised by its Wi-Fi; the NAS is looked for on every network.", granted = { inst(it, "ACCESS_WIFI_STATE") }, open = ::appDetails),
+        APerm("Wi-Fi multicast", "CHANGE_WIFI_MULTICAST_STATE", "Finding NAS and media servers on the home network.",
+            "\"Found on your LAN\" stays empty; shares are added by address.", granted = { inst(it, "CHANGE_WIFI_MULTICAST_STATE") }, open = ::appDetails),
+        APerm("Background service", "FOREGROUND_SERVICE", "Playing while the app is in the background, with its notification.",
+            "playback stops when you leave the app.", granted = { inst(it, "FOREGROUND_SERVICE") }, open = ::appDetails),
+        APerm("Media playback service", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "The kind of background work Android needs for playing (Android 14+).",
+            "playback stops when you leave the app.", na = ver,
+            granted = { c -> if (only(34)) inst(c, "FOREGROUND_SERVICE_MEDIA_PLAYBACK") else null }, open = ::appDetails),
+        APerm("Data sync service", "FOREGROUND_SERVICE_DATA_SYNC", "ReplayGain scans and radio saving in the background (Android 14+).",
+            "scans and radio saving stop when you leave the app.", na = ver,
+            granted = { c -> if (only(34)) inst(c, "FOREGROUND_SERVICE_DATA_SYNC") else null }, open = ::appDetails),
+        APerm("Keep awake", "WAKE_LOCK", "Keeps the phone working while it plays with the screen off.",
+            "music, radio and scans may stop when the screen goes off.", granted = { inst(it, "WAKE_LOCK") }, open = ::appDetails),
+        APerm("Start after a reboot", "RECEIVE_BOOT_COMPLETED", "Sets the alarms again after the phone restarts.",
+            "after a restart, alarms don't ring until the app is opened.", granted = { inst(it, "RECEIVE_BOOT_COMPLETED") }, open = ::appDetails),
+        APerm("Vibration", "VIBRATE", "Alarm and short-alarm vibration.",
+            "alarms don't vibrate.", granted = { inst(it, "VIBRATE") }, open = ::appDetails),
+    )
+}
+
 /**
- * Settings → Android permissions (2026-11-29 15:40): every permission the app uses on one page, each with a switch that
- * shows what Android allows now (read again when you come back) and works like its row elsewhere — a permission Android
- * can ask for is asked; otherwise (or once given) Android's own page for it opens. The rows also stay where they were.
+ * Settings → Android permissions (2026-11-29 15:40 / 15:52): every permission the app uses, one row each, with a switch that
+ * shows what Android allows now (read again when you come back) and acts like its row elsewhere — a permission Android can
+ * ask for is asked; otherwise (or once given) Android's own page opens. Under each: what is lost without it. The rows also
+ * stay where they were.
  */
 @Composable
 fun AndroidPermissionsBody() {
     val ctx = LocalContext.current
     val tick = resumeTick()
     var bump by remember { mutableIntStateOf(0) }
-    var askFor by remember { mutableStateOf<Perm?>(null) }
+    var askFor by remember { mutableStateOf<APerm?>(null) }
     val req = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         bump++
         val p = askFor; askFor = null
@@ -342,48 +440,34 @@ fun AndroidPermissionsBody() {
         } catch (_: Exception) {}
         bump++
     }
-    val allFiles = Perm("All files access", "Reads the whole phone storage like VLC: media in folders Android leaves out of its list (\".nomedia\", some messaging apps) join the Library.",
-        "Only the songs and videos Android lists are found.", optional = true,
-        granted = { app.vlcinterface.sources.AllFiles.granted() }, open = { app.vlcinterface.sources.AllFiles.open(it) })
-    val saver = Perm("Screen saver", "The clock while the phone charges: \"vlc interface clock\" in Android's screen saver settings.",
-        "No clock while charging.", optional = true,
-        granted = { c -> app.vlcinterface.alarm.ClockDream.status(c).let { st -> if (!st.available) null else st.chosen == true && st.enabled != false && st.whileCharging != false } },
-        open = { app.vlcinterface.alarm.ClockDream.open(it) })
-    val list = remember { perms().filter { it.name != "Screen saver" }.toMutableList().apply { add(2, allFiles); add(saver) } }
+    val list = remember { allPerms() }
     @Suppress("UNUSED_VARIABLE") val t = tick + bump
-
-    SectionTitle("Asked by the app")
     CardBox {
         list.forEachIndexed { i, p ->
             if (i > 0) Divider()
             val g = p.granted(ctx)
-            fun act() { if (g != true && p.runtime.isNotEmpty()) { askFor = p; req.launch(p.runtime) } else p.open(ctx) }
+            fun act() {
+                when {
+                    p.name == "Phone music folders" -> tree.launch(null)
+                    g != true && p.runtime.isNotEmpty() -> { askFor = p; req.launch(p.runtime) }
+                    else -> p.open(ctx)
+                }
+            }
             PermRow(p.name, p.role, g == true) { act() }
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (8 * sg()).dp)) {
+                Text(p.android, color = C.muted.copy(alpha = 0.7f), fontSize = 11.sp)
+                Text("If not granted: " + p.without, color = if (g == false && !p.optional) C.bad else C.muted, fontSize = 12.sp)
                 when (g) {
                     true -> NowLine("granted ✓")
-                    false -> NowLine("not granted" + if (p.without.isNotEmpty()) " — ${p.without}" else "", bad = !p.optional)
-                    null -> NowLine("not on this phone")
+                    false -> NowLine("not granted", bad = !p.optional)
+                    null -> NowLine(p.na.ifEmpty { "set in Android's settings" })
                 }
             }
         }
-        Divider()
-        val write = app.vlcinterface.sources.CoverArt.phoneAccessGranted(ctx)
-        PermRow("Phone music folders", "Folders you allowed the app to write in: album pictures saved next to the songs, ReplayGain tags written into the files.", write) { tree.launch(null) }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (8 * sg()).dp)) {
-            NowLine(if (write) "granted ✓" else "no folder allowed yet — pick Music (or the album folders) once")
-        }
     }
-    SectionTitle("Granted at install")
-    CardBox {
-        Column(Modifier.padding(14.dp)) {
-            Text("Internet, network state, Wi-Fi state, finding the NAS on the home network (multicast), keeping the phone awake while playing, " +
-                "playback and download services, vibration, starting again after a reboot.", color = C.muted, fontSize = 13.sp)
-            NowLine("granted ✓")
-        }
-    }
-    Text("The same switches stay on their own pages too (Playback & gestures, Library & files, Alarm clock). A tap opens Android's page " +
-        "when Android doesn't ask by itself; the switch follows when you come back.", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    Text("Every permission the app uses, one row each. The same switches stay on their own pages too (Playback & gestures, " +
+        "Library & files, Alarm clock). A tap asks, or opens Android's page; the switch follows when you come back.",
+        color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
 }
 
 /** One permission: name, what it's for, and a switch with Android's state (a tap anywhere on the row acts). */

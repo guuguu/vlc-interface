@@ -74,9 +74,8 @@ for pid, pname, code in pages:
     if pid != 'main': lines.append('    E("%s", "%s", "", "", "", true),' % (pid, pname))   # the page itself
     out = []; walk(code, out, [''], set())
     if pid == 'perms':   # the permission rows are built from the Perm list (names in Perm("…"))
-        names = [n for n in re.findall(r'Perm\("([^"]+)"', src['Wizard.kt'])]
-        out = [o for o in out if o[0] or o[1] not in ('Asked by the app',)]
-        out = [('Asked by the app', 'Asked by the app', '', True)] + [('Asked by the app', n, '', True) for n in dict.fromkeys(names)] + out
+        names = re.findall(r'APerm\("([^"]+)"', src['Wizard.kt'])
+        out = [('', n, '', True) for n in dict.fromkeys(names)] + out
     out = [o for o in out if (pid, o[0]) not in NOT_ALWAYS]
     seen = set()
     for sec, t, h, own in out:
