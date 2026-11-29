@@ -1911,3 +1911,9 @@
 - **Stutters (scan of 100 files over Samba while an SFTP song played):** a ReplayGain scan that read SFTP songs went through the same read-ahead as the player — one per file — and each new one pushed out the oldest, deleting the read-ahead of the song playing under it (log: "Couldn't stream … sftp-fill/…: open failed: ENOENT", "Pipe closed"). Now only the player reads ahead; the scan, the Sound check and the tag reading read straight. The read-ahead file exists from the moment it's made (a reader never finds it missing) and a missing one falls back to reading from the NAS.
 - **Wrong ReplayGain values:** "RG track +15.25 dB" on Open Sesame (so the player had pulled its own Preamp to −11 dB), "track +30.62 dB" on Say It Isn't So — measurements of reads cut short (part of the song, then silence). Now a measurement must have decoded at least 97 % of the song's length (else the read is tried again, never saved), and one quieter than −42 LUFS (a gain over +24 dB) is a failure. Once, at the next start, values kept in the app for SFTP songs and any gain over +20 dB are dropped and measured again.
 - **Sound check on SFTP songs:** "File: can't be read here" / "Android's decoder: couldn't open this file (sftp)" — now read through the app's SFTP bridge, so the source format, bitrate and the libVLC-vs-Android decoding comparison work for SFTP too.
+
+# After 1.126.0
+
+## ReplayGain over SFTP: "read incomplete: 0 s of 124 s decoded" (screenshot 2026-11-29 13:27)
+- The new 97 % check caught what was wrong: through the SFTP bridge, the phone's decoder opens many reads at once and the NAS (a small router, SSH encryption on its CPU) answered few of them — the songs were measured from a few seconds, or none.
+- Now an SFTP song is copied to the phone first in one SSH read (64 requests in flight), checked against its size on the NAS, measured from the copy and the copy deleted. One SFTP copy at a time, so the router keeps up with the song playing.

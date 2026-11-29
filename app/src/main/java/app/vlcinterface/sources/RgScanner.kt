@@ -570,6 +570,7 @@ object RgScanner {
     private fun measure(ctx: Context, item: PlayItem, onProgress: (Float) -> Unit = {}): Loudness {
         val ex = MediaExtractor()
         var ds: MediaDataSource? = null
+        var sftpCopy: File? = null
         try {
             val uri = item.uri
             // Network file: copied first with several connections (tuned to the bandwidth), then read from the phone;
@@ -578,7 +579,7 @@ object RgScanner {
             val pending = ready[uri]
             val local = (if (pending != null) kotlinx.coroutines.runBlocking { pending.await() } else null)   // copy from the download worker
                 ?: netCopy(ctx, item, copyThreads) { f -> onProgress(f * 0.5f) }                             // none: one more try here
-            val base = if (local != null && (uri.startsWith("smb://") || uri.startsWith("http"))) 0.5f else 0f
+            val base = if ((local != null && (uri.startsWith("smb://") || uri.startsWith("http"))) || (local == null && uri.startsWith("sftp://"))) 0.5f else 0f
             when {
                 local != null -> ex.setDataSource(local.path)
                 uri.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(uri), null)
@@ -586,8 +587,14 @@ object RgScanner {
                 uri.startsWith("/") -> ex.setDataSource(uri)
                 uri.startsWith("smb://") -> { ds = SmbSource(SmbFile(VpnLink.route(Uri.decode(uri)), SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 // SFTP (2026-11-29 00:35: "this kind of source can't be read"): read through the app's SFTP bridge.
+                // Copied to the phone first, one at a time, then measured from the copy (13:27: through the bridge the
+                // decoder's parallel reads went unanswered — "read incomplete: 0 s of 124 s").
                 uri.startsWith("sftp://") -> {
-                    ex.setDataSource(Sftp.urlFor(item, fill = false), emptyMap())
+                    val dir = File(ctx.cacheDir, "rg-sftp").apply { mkdirs() }
+                    val tmp = File(dir, "c" + System.nanoTime())
+                    sftpCopy = tmp
+                    Sftp.download(item, tmp) { f -> onProgress(f * 0.5f) }
+                    ex.setDataSource(tmp.path)
                 }
                 uri.startsWith("http://") || uri.startsWith("https://") -> ex.setDataSource(uri,
                     if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())
@@ -689,7 +696,7 @@ object RgScanner {
                 throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded")
             return meter ?: throw IllegalStateException("no audio decoded")
         } finally {
-            ex.release(); ds?.close()
+            ex.release(); ds?.close(); sftpCopy?.delete()
         }
     }
 

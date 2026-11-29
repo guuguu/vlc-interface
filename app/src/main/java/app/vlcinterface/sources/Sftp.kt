@@ -223,6 +223,38 @@ object Sftp {
         } catch (_: Exception) {}
     }
 
+    /** One SFTP copy for ReplayGain at a time (the NAS is a small router: its SSH encryption is the limit). */
+    private val copyLock = java.util.concurrent.Semaphore(1)
+
+    /**
+     * Copies an SFTP song to [dest] in one SSH read (2026-11-29 13:27: measured through the bridge, the phone's decoder
+     * opened many connections at once and the NAS answered few of them — "read incomplete: 0 s of 124 s decoded").
+     * Checked against the size on the NAS; throws on any shortfall.
+     */
+    fun download(item: app.vlcinterface.player.PlayItem, dest: java.io.File, onProgress: (Float) -> Unit = {}) {
+        val (u, pw) = credsFor(item)
+        copyLock.acquire()
+        try {
+            withChannel(addressFor(item), u, pw) { ch, path0 ->
+                val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
+                try { ch.bulkRequests = 64 } catch (_: Exception) {}
+                val size = ch.stat(path).size
+                var got = 0L
+                dest.outputStream().buffered(256 * 1024).use { out ->
+                    ch.get(path).use { ins ->
+                        val buf = ByteArray(256 * 1024)
+                        while (true) {
+                            val n = ins.read(buf); if (n <= 0) break
+                            out.write(buf, 0, n); got += n
+                            if (size > 0) onProgress((got.toFloat() / size).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+                if (size > 0 && got != size) throw java.io.IOException("copy incomplete: $got of $size bytes")
+            }
+        } finally { copyLock.release() }
+    }
+
     // ---------------------------------------------------------------- read-ahead of the song playing
     /**
      * 2026-11-29 01:33 (constant buffering over the VPN): libVLC read the song only as fast as it played it, and each
