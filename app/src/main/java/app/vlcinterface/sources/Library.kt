@@ -47,9 +47,15 @@ object MusicLibrary {
         val sources = App.instance.store.current.sources
         val src = sourceOf(item)
         val fk = realFolderKey(ctx, item)
-        val r = folderOfKey(ctx, fk, src)
+        var r = folderOfKey(ctx, fk, src)
+        // 2026-11-29 14:22 ("Folder of Sinnerman: 0 songs found", folder muzica_flac/): the folder worked out from the
+        // address didn't hold the song — its noted folder is tried, and at least the song itself is always measured.
+        val noted = item.folderKey.takeIf { it.isNotBlank() && it.trimEnd('/') != fk.trimEnd('/') }
+        if (r.none { sameSong(it.uri, item.uri) } && noted != null) folderOfKey(ctx, noted, src).takeIf { l -> l.any { sameSong(it.uri, item.uri) } }?.let { r = it }
         if (r.size <= 1) app.vlcinterface.data.ServerLog.log(ServerLog.REPLAYGAIN, "folder", "", "", r.isNotEmpty(),
-            "Folder of \"${item.title}\": ${r.size} song(s) found (folder ${fk.ifEmpty { "unknown" }}, server ${src?.name ?: src?.host ?: "none"})")
+            "Folder of \"${item.title}\": ${r.size} song(s) found (folder ${fk.ifEmpty { "unknown" }}, server ${src?.name ?: src?.host ?: "none"})",
+            "song ${android.net.Uri.decode(item.uri)}\nnoted folder ${android.net.Uri.decode(item.folderKey).ifEmpty { "none" }}")
+        if (r.none { sameSong(it.uri, item.uri) }) r = r + item
         return r
     }
 

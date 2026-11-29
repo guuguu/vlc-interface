@@ -316,6 +316,7 @@ object SoundCheck {
             val fileBits = if (fmt.containsKey("bits-per-sample")) fmt.getInteger("bits-per-sample") else 0
             ex.seekTo(fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0, 1 shl 20))   // big FLAC frames (2026-11-29)
             codec.configure(fmt, null, null, 0); codec.start()
             var enc = AudioFormat.ENCODING_PCM_16BIT
             val maxFrames = rate * seconds

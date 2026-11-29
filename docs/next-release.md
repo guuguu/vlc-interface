@@ -1940,3 +1940,12 @@
   - one shared queue in list order (the song playing first); each decoder slot takes the first song whose sound is ready — a phone song, or a network song already copied — so no slot waits for a download while another song could be measured;
   - decoder slots adapt: 2 to start; when Android takes a decoder back (its error, an early "end", or no answer for 15 s) → one slot fewer (down to 1) and that song goes back to the front, measured again (not counted as a failed try; 5 times at most); 8 songs in a row measured well → one slot more (up to 4, never more than the phone's cores − 1). Each take-back is in the ReplayGain log with the slots left;
   - downloads stay one at a time ahead of the decoders, at most 500 MB of copies on the phone; a copy that decoded short is read from the server next time; the scan page says how many are measured at a time.
+
+# After 1.128.0
+
+## The real cause of "read incomplete" (scan result 2026-11-29 14:26, 1.128's diagnosis)
+- 1.128's message showed it: "c2.sec.flac.decoder … input 4 packets to 0 s; output 4 buffers; end of stream" — read from the server as well as from copies. The phone's file reader handed the decoder only the first 4 frames (the quiet start of the song) and then said "end": Samsung's FLAC decoder gives small input buffers, and the first real music frame didn't fit, which the reader reports as the end of the file. So the copies were fine all along; the decoder's buffers were too small (this is also what measured the +15 … +43 dB values on a few quiet frames).
+- **Now:** the decoder is asked for input buffers of at least 1 MB; every frame is read into the app's own 8 MB buffer first and checked against the decoder's (a frame that doesn't fit is a clear error, never a silent "end"). The same larger buffers for the Sound check's decoding and the radio recording's conversion.
+
+## Folder of the song playing not found (ReplayGain log 14:22: "Folder of Sinnerman: 0 songs found, folder muzica_flac/")
+- The folder worked out from the song's address didn't hold the song, so the automatic scan had nothing to measure. Now the song's noted folder is tried too, and the song itself is always measured; the log line also gives the song's address and noted folder.

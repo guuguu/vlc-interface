@@ -843,7 +843,8 @@ object RadioCapture {
         val ex = MediaExtractor(); ex.setDataSource(file.path)
         val fmt = ex.getTrackFormat(0); ex.selectTrack(0)
         val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
-        codec.configure(fmt, null, null, 0); codec.start()
+        fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0, 1 shl 20))   // big FLAC frames (2026-11-29)
+            codec.configure(fmt, null, null, 0); codec.start()
         var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE); var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val info = MediaCodec.BufferInfo()
         var inDone = false; var outDone = false; var doneSec = 0.0

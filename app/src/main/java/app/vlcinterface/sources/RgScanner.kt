@@ -674,7 +674,14 @@ object RgScanner {
             // deliver 16-bit samples — read as floats they are garbage, every measurement failed and 0.00 dB was written.
             val codec = MediaCodec.createDecoderByType(mime)
             val codecName = try { codec.name } catch (_: Exception) { mime }
+            // 2026-11-29 14:26 ("input 4 packets to 0 s; output 4 buffers; end of stream", c2.sec.flac.decoder): the
+            // decoder's input buffers were smaller than the song's FLAC frames — the phone's file reader then says "end"
+            // at the first frame that doesn't fit (after the quiet first frames). The buffers are asked big enough
+            // (at least 1 MB), and every frame is read into the app's own buffer first and checked against them.
+            val wantIn = maxOf(if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0, 1 shl 20)
+            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, wantIn)
             codec.configure(fmt, null, null, 0)
+            val stage = java.nio.ByteBuffer.allocateDirect(8 shl 20)
             codec.start()
             var meter: Loudness? = null
             var enc = AudioFormat.ENCODING_PCM_16BIT
@@ -703,9 +710,12 @@ object RgScanner {
                         val ii = codec.dequeueInputBuffer(10_000)
                         if (ii >= 0) {
                             val ib = codec.getInputBuffer(ii)!!
-                            val n = ex.readSampleData(ib, 0)
+                            stage.clear()
+                            val n = ex.readSampleData(stage, 0)
                             if (n < 0) { codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
+                            else if (n > ib.capacity()) throw java.io.IOException("a frame of $n bytes doesn't fit the decoder's ${ib.capacity()}-byte buffer")
                             else {
+                                stage.limit(n); stage.position(0); ib.clear(); ib.put(stage)
                                 val t = ex.sampleTime
                                 inSamples++; lastInUs = t; lastInAt = System.currentTimeMillis()
                                 codec.queueInputBuffer(ii, 0, n, t, 0); ex.advance()
