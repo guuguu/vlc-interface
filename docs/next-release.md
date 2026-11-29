@@ -2081,3 +2081,7 @@
 
 ## Screen-on sun: bright orange, 20 % bigger (requested 2026-11-29 20:45)
 - The sun button on the players' headers is bright orange while the screen is kept on (grey when off, as before), and 20 % bigger.
+
+## Settings sliders for both "sound forward" values (asked 2026-11-29 20:47)
+- Visualisation: Settings → Visualisation → "Pictures ahead of the sound" holds the same value as the swipe on the visualisation (per output device).
+- Video: Settings → Video → new section "Audio sync (Bluetooth)": one slider per Bluetooth device (those with a value, and the one in use), 0 – 3.00 s, the same value the player's Audio/Sync bar sets; a change applies at once to a video playing on that device; a tap on the value sets it back to 0.

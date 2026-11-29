@@ -244,6 +244,27 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             }
             // On-screen buttons size (2026-11-21 17:13): the video player's buttons (side columns sideways, under the
             // picture upright) — bigger or smaller together, always against the edges and touching each other.
+            // Audio sync per Bluetooth device (2026-11-29 20:47): the same values the player's Audio/Sync bar sets, here too.
+            run {
+                val pl = App.instance.player
+                val devs = (st.audioOffsets.keys.filter { it.startsWith("vbt:") }.map { it.removePrefix("vbt:") } +
+                    listOfNotNull(pl.currentOutputName.takeIf { it.isNotEmpty() && pl.onBluetoothNow() })).distinct()
+                SectionTitle("Audio sync (Bluetooth)")
+                CardBox { Column(Modifier.padding(horizontal = 8.dp, vertical = (6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
+                    Text("Sound forward for videos on each Bluetooth device — the same value as the player's Audio/Sync bar; every video on that device starts with it.",
+                        color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                    if (devs.isEmpty()) Text("No Bluetooth device yet: play a video on one and set Audio/Sync, or connect one.", color = C.muted, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    devs.forEach { d ->
+                        val ms = st.audioOffsets["vbt:$d"] ?: 0L
+                        val secs = (-ms / 1000f).coerceIn(0f, 3f)
+                        SliderArea(d + if (d == pl.currentOutputName) " · in use" else "", String.format(java.util.Locale.US, "%.2f s", secs),
+                            onValue = { pl.setDeviceSync(d, 0L) }) {
+                            ThinSlider(secs, { x -> pl.setDeviceSync(d, -(Math.round(x * 100f) * 10L)) }, valueRange = 0f..3f)
+                        }
+                    }
+                } }
+            }
             SectionTitle("On-screen buttons")
             var vidHelp by remember { mutableStateOf("") }
             val helpersV = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.helpers

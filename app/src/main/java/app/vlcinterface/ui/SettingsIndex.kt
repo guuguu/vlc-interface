@@ -51,6 +51,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("playback", "Playback & gestures", "Playback", "Android lets the app run in the background (battery)", "", true),
     E("video", "Video", "", "", "", true),
     E("video", "Video", "", "Scrolling names", "Autoscroll speed of long names: now in Look → Scrolling names", true),
+    E("video", "Video", "Audio sync (Bluetooth)", "Audio sync (Bluetooth)", "", true),
     E("video", "Video", "On-screen buttons", "On-screen buttons", "", true),
     E("video", "Video", "On-screen buttons", "On screen buttons size", "", true),
     E("video", "Video", "On-screen buttons", "Clock on the video", "The time in the top-left corner of the picture", true),

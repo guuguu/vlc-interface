@@ -3158,6 +3158,14 @@ class PlayerController(private val context: Context, private val store: Store) {
      * Videos only; other outputs (speaker, wired, USB) have no delay to make up and get no profile.
      */
     private fun profileKey(dev: String) = "vbt:$dev"
+    /** The current output is a Bluetooth device (Settings → Video's Audio sync sliders, 2026-11-29 20:47). */
+    fun onBluetoothNow(): Boolean = onBluetooth()
+    /** Settings → Video: a Bluetooth device's sync set there (ms, ≤ 0 = sound earlier); applied at once when it's the one in use. */
+    fun setDeviceSync(dev: String, ms: Long) {
+        store.update { st -> st.copy(audioOffsets = st.audioOffsets + (profileKey(dev) to ms)) }
+        val it = _state.value.item
+        if (dev == currentOutputName && onBluetooth() && it != null && !it.isMusic && !it.isRadio) { setAudioDelay(ms); audioSyncFrom = "this Bluetooth device (kept until changed)" }
+    }
     private fun onBluetooth(): Boolean = try { app.vlcinterface.App.instance.output.active?.kind == OutputKind.BLUETOOTH } catch (_: Throwable) { false }
 
     /** Where the video's sync value comes from: "this video on <device>", "this session", "saved earlier", "". */
