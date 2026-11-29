@@ -184,7 +184,7 @@ private fun Label(text: String, hint: String = "") {
 
 @Composable
 private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, steps: Int = 0, onChange: (Float) -> Unit) {
-    SliderArea(label, shown, Modifier.padding(horizontal = 12.dp, vertical = 3.dp), labelMod = Modifier.helpOn(label)) {
+    SliderArea(label, shown, Modifier.padding(horizontal = 12.dp, vertical = 2.dp), labelMod = Modifier.helpOn(label)) {
         ThinSlider(value, onChange, valueRange = range, steps = steps)
     }
 }

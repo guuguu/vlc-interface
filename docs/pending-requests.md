@@ -161,3 +161,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 109. **2026-11-29 16:23 — Pop-ups, helpers and menus open above the item pressed, under it only without room.** In 1.132.0.
 110. **2026-11-29 16:25 — Buttons on one row; long press shows the whole text when no helper.** In 1.132.0.
 111. **2026-11-29 18:50 — Settings sliders: name and value on top, slider full width under them, each in its own area.** Not built yet.
+112. **2026-11-29 18:52 — Slider areas slimmer.** Not built yet.

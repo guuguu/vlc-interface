@@ -1454,7 +1454,7 @@ fun DeviceSoundControls(name: String) {
     val pre = st.devicePreamp[name] ?: 0f
     val bal = st.deviceBalance[name] ?: 0
     // Each setting in its own area: name and value on top, the slider across the whole width under them (2026-11-29 18:50).
-    Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
         Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         SliderArea("Preamp – this device", "%+.1f dB".format(pre)) {
             ThinSlider(pre, { v ->

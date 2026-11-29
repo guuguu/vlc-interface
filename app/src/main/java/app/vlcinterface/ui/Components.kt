@@ -696,6 +696,9 @@ fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? =
 // ---------------------------------------------------------------- thin sliders (like the players')
 
 /** Slider of the settings pages: thin track and the players' small knob. */
+/** A slider's height (30 dp; 24 dp inside a [SliderArea], 2026-11-29 18:52: slimmer rows). */
+val LocalSliderH = androidx.compose.runtime.compositionLocalOf { 30f }
+
 /**
  * One setting with a slider, in its own framed area (2026-11-29 18:50): the name (as many rows as it needs) and the value
  * on top, the slider under them across the whole width, [under] (e.g. the L / R ends) beneath it. A tap on the value
@@ -706,13 +709,13 @@ fun SliderArea(label: String, value: String, modifier: Modifier = Modifier, labe
                under: (@Composable () -> Unit)? = null, slider: @Composable () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Column(modifier.anchor(label).fillMaxWidth().clip(shape).background(C.card2).border(0.5.dp, C.line, shape)
-        .padding(start = 12.dp, end = 12.dp, top = (8 * sg()).dp, bottom = (4 * sg()).dp)) {
+        .padding(start = 12.dp, end = 12.dp, top = (4 * sg()).dp, bottom = (1 * sg()).dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = C.text, fontSize = 14.sp, modifier = labelMod.weight(1f))
-            Text(value, color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Text(label, color = C.text, fontSize = 14.sp, lineHeight = 17.sp, modifier = labelMod.weight(1f))
+            Text(value, color = accent(), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp).then(if (onValue != null) Modifier.clickable(onClick = onValue) else Modifier))
         }
-        slider()
+        androidx.compose.runtime.CompositionLocalProvider(LocalSliderH provides 24f) { slider() }
         under?.invoke()
     }
 }
@@ -741,7 +744,7 @@ fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier 
         }
     }
     // Less empty space around it (the touch row follows "Vertical spacing").
-    androidx.compose.material3.Slider(value, onValueChange, modifier.height((30 * sg()).dp).then(holdMod), enabled = enabled, onValueChangeFinished = onValueChangeFinished, colors = colors, steps = steps,
+    androidx.compose.material3.Slider(value, onValueChange, modifier.height((LocalSliderH.current * sg()).dp).then(holdMod), enabled = enabled, onValueChangeFinished = onValueChangeFinished, colors = colors, steps = steps,
         thumb = { KnobThumb(a) },
         track = { st -> SliderDefaults.Track(sliderState = st, modifier = Modifier.height(3.dp), colors = colors, enabled = enabled,
             drawStopIndicator = null, thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp) },
