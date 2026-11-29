@@ -284,13 +284,14 @@ object ScreenOn {
 fun ScreenOnSign(tint: Color) {
     val on by ScreenOn.active.collectAsState()
     val off by ScreenOn.userOff.collectAsState()
-    val col = if (!off && on) accent() else C.muted.copy(alpha = 0.55f)
+    // Bright orange when keeping the screen on (2026-11-29 20:45), grey when off.
+    val col = if (!off && on) Color(0xFFFF9500) else C.muted.copy(alpha = 0.55f)
     Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
         ScreenOn.toggle()
         ShortNote.show(if (ScreenOn.userOff.value) "Screen on: off — the screen turns off as the phone's setting says"
             else "Screen on: the screen stays on while the player is shown")
     }.padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.size(26.4.dp)) {        // 20 % bigger (20:45)
             val c = center; val r = size.minDimension / 2f
             drawCircle(col, radius = r * 0.36f, center = c)
             for (k in 0 until 8) {

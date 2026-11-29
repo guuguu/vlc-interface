@@ -2078,3 +2078,6 @@
 
 ## Video Audio/Sync: 0 – 3.00 s (requested 2026-11-29 20:44)
 - The Audio/Sync bar's slider now goes from 0 to 3.00 s (was 2.00 s) across the whole width, still in 0.01 s steps.
+
+## Screen-on sun: bright orange, 20 % bigger (requested 2026-11-29 20:45)
+- The sun button on the players' headers is bright orange while the screen is kept on (grey when off, as before), and 20 % bigger.
