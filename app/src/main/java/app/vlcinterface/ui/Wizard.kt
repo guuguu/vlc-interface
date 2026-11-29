@@ -450,7 +450,11 @@ fun AndroidPermissionsBody() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$yes granted", color = WIZ_GREEN, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("  /  ", color = C.muted, fontSize = 20.sp)
-                Text("$no not granted", color = if (no > 0) C.bad else C.muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                // A tap on "not granted" (16:00): the page scrolls to the first permission not granted and lights it.
+                val firstNo = list.firstOrNull { it.granted(ctx) == false }?.name
+                Text("$no not granted", color = if (no > 0) C.bad else C.muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = firstNo != null) {
+                        firstNo?.let { SettingsAnchor.go("perms", it, null) } }.padding(horizontal = 4.dp, vertical = 2.dp))
             }
             if (na > 0) Text("$na not used on this Android version", color = C.muted, fontSize = 12.sp)
         }
