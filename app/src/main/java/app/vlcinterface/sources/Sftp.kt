@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * (127.0.0.1 only, byte ranges for seeking). One SSH session per server, reused; one channel per operation.
  */
 object Sftp {
-    private class Target(val uri: String, val user: String, val pass: String)
+    private class Target(val uri: String, val user: String, val pass: String, val alts: List<Pair<String, String>> = emptyList())
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private val homes = ConcurrentHashMap<String, String>()
@@ -55,7 +55,7 @@ object Sftp {
             s.setConfig("StrictHostKeyChecking", "no")
             s.setConfig("PreferredAuthentications", "password,keyboard-interactive,publickey")
             s.setServerAliveInterval(20_000)
-            s.connect(10_000)
+            s.connect(20_000)                                // over ZeroTier on mobile data the first packets can take seconds
             sessions[key] = s
             return s
         }
@@ -124,10 +124,32 @@ object Sftp {
      * was then sent to the SSH server — refused, without a word. The SFTP entry of that server is used: the song's own
      * when it is SFTP, else the SFTP entry with one of the song's addresses (in use, LAN or VPN).
      */
-    fun credsFor(item: app.vlcinterface.data.PlayItem): Pair<String, String> {
+    fun credsFor(item: app.vlcinterface.data.PlayItem): Pair<String, String> = credsAll(item).firstOrNull() ?: ("" to "")
+
+    /**
+     * Every login that may belong to this song, best first: its server's SFTP entry, the song's own, the entry it
+     * carries, any other SFTP entry of the same server. The bridge goes down the list when the SSH server refuses one.
+     */
+    fun credsAll(item: app.vlcinterface.data.PlayItem): List<Pair<String, String>> {
+        val all = try { app.vlcinterface.App.instance.store.current.sources } catch (_: Exception) { emptyList() }
         val src = try { MusicLibrary.sourceOf(item) } catch (_: Exception) { null }
-        return if (src != null && src.proto == "sftp") src.user to src.password
-            else item.user.ifEmpty { src?.user ?: "" } to item.password.ifEmpty { src?.password ?: "" }
+        val own = all.firstOrNull { it.id == item.sourceId }
+        fun hosts(x: app.vlcinterface.data.Source) = (listOf(x.host, x.vpnHost) + x.altHosts).map { Urls.hostOnly(it).substringAfter('@').substringBefore(':').lowercase() }.filter { it.isNotBlank() }.toSet()
+        val mine = (src?.let { hosts(it) } ?: emptySet()) + (own?.let { hosts(it) } ?: emptySet()) + setOfNotNull(Uri.parse(item.uri).host?.lowercase())
+        val out = ArrayList<Pair<String, String>>()
+        if (src != null && src.proto == "sftp") out += src.user to src.password
+        if (item.user.isNotEmpty()) out += item.user to item.password
+        if (own != null) out += own.user to own.password
+        all.filter { it.proto == "sftp" && hosts(it).any { a -> a in mine } }.forEach { out += it.user to it.password }
+        if (src != null) out += src.user to src.password
+        return out.filter { it.first.isNotEmpty() }.distinct()
+    }
+
+    /** Local address libVLC plays the SFTP song from, with every login that may be its own. */
+    fun urlFor(item: app.vlcinterface.data.PlayItem): String {
+        val c = credsAll(item)
+        val first = c.firstOrNull() ?: (item.user to item.password)
+        return urlFor(item.uri, first.first, first.second, c.drop(1))
     }
 
     // ---------------------------------------------------------------- streaming bridge
@@ -151,10 +173,10 @@ object Sftp {
     }
 
     /** Local address libVLC plays the SFTP file from. */
-    fun urlFor(uri: String, user: String, pass: String): String {
+    fun urlFor(uri: String, user: String, pass: String, alts: List<Pair<String, String>> = emptyList()): String {
         ensureStarted()
         val token = targets.entries.firstOrNull { it.value.uri == uri && it.value.user == user }?.key ?: UUID.randomUUID().toString().take(12)
-        targets[token] = Target(uri, user, pass)
+        targets[token] = Target(uri, user, pass, alts.filter { it.first != user || it.second != pass })
         return "http://127.0.0.1:$port/$token/" + Uri.encode(Uri.decode(uri.substringAfterLast('/')))
     }
 
@@ -195,7 +217,15 @@ object Sftp {
                 val t = targets[token]
                 val out = s.getOutputStream()
                 if (t == null) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return }
-                try { withChannel(t.uri, t.user, t.pass) { ch, path0 ->
+                // The login refused (a song carrying another entry's user): the next possible login is tried, and the
+                // one that works is kept for this song.
+                var login = t.user to t.pass
+                for (c in listOf(t.user to t.pass) + t.alts) {
+                    val ok = try { val (h, p, _) = parts(t.uri); session(h, p, c.first, c.second); true }
+                        catch (e: Exception) { if (!(e.message ?: "").contains("Auth", true)) { login = c; break }; false }
+                    if (ok) { login = c; if (c != (t.user to t.pass)) targets[token] = Target(t.uri, c.first, c.second, t.alts); break }
+                }
+                try { withChannel(t.uri, login.first, login.second) { ch, path0 ->
                     val path = try { ch.lstat(path0); path0 } catch (_: SftpException) { path0.removePrefix("/") }
                     val size = ch.stat(path).size
                     var start = 0L
