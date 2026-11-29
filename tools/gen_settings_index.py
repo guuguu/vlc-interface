@@ -30,8 +30,8 @@ for f, s in src.items():
     for m in re.finditer(r'\n(?:private |internal )?fun (?:ColumnScope\.)?([A-Z]\w*)\(', s):
         funcs.setdefault(m.group(1), (f, m.group(0).strip()))
 STR = r'"((?:[^"\\$]|\\.)*)"'
-ROW = re.compile(r'\b(TitleText|SectionTitle|ToggleRow|ValueRow|ValueSlider|HToggleRow|HValueRow|SettingsLink|ScrollSpeedCard|Label|SliderRow|explain)\(\s*' + STR + r'(?:\s*,\s*' + STR + r')?')
-SKIP_FUN = {'SectionTitle','ToggleRow','ValueRow','ValueSlider','HToggleRow','HValueRow','SettingsLink','ScrollSpeedCard','Label','SliderRow','CardBox',
+ROW = re.compile(r'\b(TitleText|SectionTitle|ToggleRow|ValueRow|ValueSlider|HToggleRow|HValueRow|SettingsLink|ScrollSpeedCard|Label|SliderRow|PermRow|explain)\(\s*' + STR + r'(?:\s*,\s*' + STR + r')?')
+SKIP_FUN = {'SectionTitle','ToggleRow','ValueRow','ValueSlider','HToggleRow','HValueRow','SettingsLink','ScrollSpeedCard','Label','SliderRow','PermRow','CardBox',
             'HelperDialog','BackHeader','Divider','Text','Pill','ThinSlider','Field','STextButton','AppSwitch','NowLine','Explain'}
 
 def walk(code, out, sec, seen):
@@ -60,11 +60,12 @@ def walk(code, out, sec, seen):
 pages = [  # (id used to open, page name, code)
     ('main', 'Settings', body_of('SettingsScreens.kt', 'fun SettingsScreen(')),
 ] + [(g, n, branch(g)) for g, n in [('audio','Audio'),('playback','Playback & gestures'),('video','Video'),('radio','Radio'),('look','Look'),
-     ('library','Library & files'),('network','Network & NAS'),('vpn','VPN'),('vis','Visualisation'),('logs','Logs'),('assoc','File associations'),('helpers','Helpers')]] + [
+     ('library','Library & files'),('network','Network, NAS and VPN'),('vis','Visualisation'),('logs','Logs'),('assoc','File associations'),('helpers','Helpers')]] + [
     ('alarm', 'Alarm clock', body_of('AlarmScreens.kt', 'fun ColumnScope.AlarmSettingsBody(')),
     ('clock', 'Clock aspect', body_of('AlarmScreens.kt', 'fun ClockAspectScreen(')),
     ('backup', 'Export / import', body_of('SettingsScreens.kt', 'fun BackupScreen(')),
     ('folders', 'Find media folders', body_of('MediaFolders.kt', 'fun MediaFoldersScreen(')),
+    ('perms', 'Android permissions', body_of('Wizard.kt', 'fun AndroidPermissionsBody(')),
 ]
 # Parts shown only at times (a search result, a problem, a dialog): never offered, they might not be there to open.
 NOT_ALWAYS = {('folders', 'Added'), ('folders', 'Add these?'), ('alarm', 'Alarm health')}
@@ -72,6 +73,10 @@ lines = []
 for pid, pname, code in pages:
     if pid != 'main': lines.append('    E("%s", "%s", "", "", "", true),' % (pid, pname))   # the page itself
     out = []; walk(code, out, [''], set())
+    if pid == 'perms':   # the permission rows are built from the Perm list (names in Perm("…"))
+        names = [n for n in re.findall(r'Perm\("([^"]+)"', src['Wizard.kt'])]
+        out = [o for o in out if o[0] or o[1] not in ('Asked by the app',)]
+        out = [('Asked by the app', 'Asked by the app', '', True)] + [('Asked by the app', n, '', True) for n in dict.fromkeys(names)] + out
     out = [o for o in out if (pid, o[0]) not in NOT_ALWAYS]
     seen = set()
     for sec, t, h, own in out:

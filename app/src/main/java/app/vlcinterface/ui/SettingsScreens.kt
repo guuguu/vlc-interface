@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vlcinterface.App
 import app.vlcinterface.data.ServerLog
+import app.vlcinterface.data.Zone
 import app.vlcinterface.data.Settings
 import app.vlcinterface.data.Store
 import app.vlcinterface.data.ExportCat
@@ -63,17 +64,18 @@ import java.util.Locale
 
 /** Settings groups: id → name (the main page's links; their order is chosen in Look). */
 val SETTINGS_GROUPS: List<Pair<String, String>> = listOf("audio" to "Audio", "playback" to "Playback & gestures", "video" to "Video",
-    "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network & NAS", "vpn" to "VPN",
+    "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN",
     "alarm" to "Alarm clock", "vis" to "Visualisation", "backup" to "Export / import", "logs" to "Logs", "folders" to "Find media folders", "assoc" to "File associations",
-    "helpers" to "Helpers")
+    "helpers" to "Helpers", "perms" to "Android permissions")
 
 private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, ReplayGain, sound engine", "playback" to "Gestures, resume, background playback",
     "video" to "Decoding, deinterlacing, subtitles", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
-    "library" to "Scanning, album pictures, deleting files", "network" to "SMB1, Spotify links", "vpn" to "Home NAS through ZeroTier / Tailscale",
+    "library" to "Scanning, album pictures, deleting files", "network" to "Your shares, VPN to the home NAS, SMB1, song links",
     "alarm" to "Alarms, ringing, wake check, clock aspect", "vis" to "Patterns, colours, frequencies", "backup" to "Your whole setup in one file",
     "logs" to "Errors, servers, indexing, crashes, caches", "folders" to "Search the phone, SD card and Downloads for music and videos",
     "assoc" to "Which media files and radio links open with this app",
-    "helpers" to "Short explanations when you change a setting, page by page")
+    "helpers" to "Short explanations when you change a setting, page by page",
+    "perms" to "Every permission the app uses, with what Android allows now")
 
 /** The main Settings page's links, in the chosen order (new groups added at the end). */
 fun orderedGroups(order: List<String>): List<Pair<String, String>> {
@@ -99,6 +101,8 @@ fun openSettingsGroup(nav: Navigator, id: String) = when (id) {
     "alarm" -> nav.go(Screen.AlarmSettings)
     "backup" -> nav.go(Screen.Backup)
     "folders" -> nav.go(Screen.MediaFolders)
+    // VPN merged into Network, NAS and VPN (2026-11-29 settings review): old links land there.
+    "vpn" -> nav.go(Screen.SettingsGroup("network"))
     else -> nav.go(Screen.SettingsGroup(id))
 }
 
@@ -157,59 +161,20 @@ fun SettingsScreen(nav: Navigator) {
             CardBox {
                 SettingsLink("Launch the setup wizard", "Permissions and the important settings, page by page") { nav.go(Screen.Wizard()) }
             }
-            // Text size of the settings pages, the wizard, the help guide and the helper pop-ups (only a slider).
-            val helpersOnM = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.helpers
-            var sizeHelp by remember { mutableStateOf(false) }
             CardBox {
-                Column(Modifier.explain("Text size").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Text size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Text size").weight(1f))
-                        Text("${s.settingsTextPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
-                    }
-                    ThinSlider(s.settingsTextPct.toFloat(), { v -> set(s.copy(settingsTextPct = (Math.round(v / 5f) * 5).coerceIn(70, 160))) }, valueRange = 70f..160f,
-                        onHoldStill = { if (helpersOnM && AutoHelp.ok("look", "sizeHelp")) sizeHelp = true })
-                }
+                SettingsLink("Text size and spacing", "Text size, page titles size and vertical spacing: in Look → Sizes and spacing") { SettingsAnchor.go("look", "Text size", "Sizes and spacing"); nav.go(Screen.SettingsGroup("look")) }
             }
-            // Page titles size (18:05): one size for every page title in the app.
-            CardBox {
-                Column(Modifier.explain("Page titles size").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Page titles size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Page titles size").weight(1f))
-                        Text("${s.pageTitlePct} %", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(pageTitlePct = 100)) }) { Text("Reset") }
-                    }
-                    ThinSlider(s.pageTitlePct.toFloat(), { v -> set(s.copy(pageTitlePct = (Math.round(v / 5f) * 5).coerceIn(60, 180))) }, valueRange = 60f..180f)
-                }
-            }
-            var gapHelp by remember { mutableStateOf(false) }
-            CardBox {
-                Column(Modifier.explain("Vertical spacing").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Vertical spacing", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Vertical spacing").weight(1f))
-                        Text("${s.settingsGapPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
-                    }
-                    ThinSlider(s.settingsGapPct.toFloat(), { v -> set(s.copy(settingsGapPct = (Math.round(v / 5f) * 5).coerceIn(40, 160))) }, valueRange = 40f..160f,
-                        onHoldStill = { if (helpersOnM && AutoHelp.ok("look", "gapHelp")) gapHelp = true })
-                }
-            }
-            if (gapHelp) HelperDialog("Vertical spacing", SettingHelp.text("Vertical spacing", ""), extra = {
-                Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)) {
-                    listOf("Sample setting" to "The line under it", "Another setting" to "Its explanation").forEachIndexed { i, (t, h) ->
-                        if (i > 0) Divider()
-                        Column(Modifier.fillMaxWidth().heightIn(min = (48 * s.settingsGapPct / 100f).dp).padding(horizontal = 14.dp, vertical = (5 * s.settingsGapPct / 100f).dp)) {
-                            Text(t, color = C.text, fontSize = 15.sp); Text(h, color = C.muted, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }) { gapHelp = false }
-            if (sizeHelp) HelperDialog("Text size", SettingHelp.text("Text size", ""), extra = {
-                Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card).padding(12.dp)) {
-                    Text("Sample setting", color = C.text, modifier = Modifier.anchor("Sample setting"), fontSize = 15.sp)
-                    Text("The line under a setting looks like this, at ${s.settingsTextPct} %.", color = C.muted, fontSize = 13.sp)
-                }
-            }) { sizeHelp = false }
             Text("Long-press any setting for an explanation", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("vlc interface ${App.VERSION} · playback by libVLC (LGPL)", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = (16 * sg()).dp))
+            // About and licences (2026-11-29 settings review): the version and the bundled libraries.
+            SectionTitle("About and licences")
+            CardBox {
+                ValueRow("vlc interface", "Version ${App.VERSION}", "") {}
+                Divider()
+                ValueRow("Playback", "libVLC — LGPL", "") {}
+                Divider()
+                ValueRow("MP3 encoder", "LAME ${app.vlcinterface.sources.Mp3Encoder.version} — LGPL, bundled unchanged as libmp3lame.so (lame.sourceforge.io); saves radio songs as MP3", "") {}
+            }
+            Box(Modifier.height((16 * sg()).dp))
         }
     }
 }
@@ -250,20 +215,26 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             SectionTitle("Playback")
             CardBox {
                 ToggleRow("Resume where I left off", "Videos only, per file — songs always start from the beginning", s.resume) { set(s.copy(resume = it)) }; Divider()
-                ToggleRow("Keep audio in background", "Notification controls", s.backgroundAudio) { set(s.copy(backgroundAudio = it)) }; Divider()
+                ToggleRow("Keep playing when the app is in the background", "Music, radio and a video's sound go on, with the notification controls", s.backgroundAudio) { set(s.copy(backgroundAudio = it)) }; Divider()
                 // Re-checked each time the page is shown (the answer is given in Android's own window).
                 val bctx = androidx.compose.ui.platform.LocalContext.current
+                @Suppress("UNUSED_VARIABLE") val back = resumeTick()
                 val free = Battery.unrestricted(bctx)
-                ToggleRow("Background playback", if (free) "Battery: Unrestricted — playlists go on while you use other apps"
+                ToggleRow("Android lets the app run in the background (battery)", if (free) "Battery: Unrestricted — playlists go on while you use other apps"
                     else "Battery saver may stop playback between songs in the background", free) { Battery.ask(bctx) }
             }
                 }
                 "audio" -> {
             SoundSettings(s, ::set)
+            // Sound check lives in Logs; linked here too (2026-11-29 settings review).
+            CardBox {
+                ValueRow("Sound check", "Measures what really happens to the song playing on this phone — in Logs", "Open") { SettingsAnchor.go("logs", "Sound check", null); nav.go(Screen.SettingsGroup("logs")) }
+            }
                 }
                 "video" -> {
-            SectionTitle("Horizontal autoscroll")
-            ScrollSpeedCard("Video lists autoscroll", "Long video names in the phone and network folder lists", "videos")
+            CardBox {
+                ValueRow("Scrolling names", "Autoscroll speed of long names: now in Look → Scrolling names", "Open") { SettingsAnchor.go("look", null, "Scrolling names"); nav.go(Screen.SettingsGroup("look")) }
+            }
             // On-screen buttons size (2026-11-21 17:13): the video player's buttons (side columns sideways, under the
             // picture upright) — bigger or smaller together, always against the edges and touching each other.
             SectionTitle("On-screen buttons")
@@ -315,7 +286,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                                 .clickable { clockColour = true }.padding(horizontal = 10.dp, vertical = (4 * sg()).dp))
                         STextButton({ set(s.copy(videoClockColor = 0xFFFFFFFFL)) }) { Text("White") }
                     }
-                    if (clockColour) ColorPickDialog(s.videoClockColor, onDismiss = { clockColour = false }) { c ->
+                    if (clockColour) ColorPickDialog(s.videoClockColor, onDismiss = { clockColour = false }, title = "Colour of the clock on the video") { c ->
                         set(s.copy(videoClockColor = c)); clockColour = false; if (helpersV && AutoHelp.ok("video", "Clock on the video")) vidHelp = "Clock on the video" }
                 }
                 if (s.videoClock) ToggleRow("Clock shadow", "A grey shadow under the digits", s.videoClockShadow) { v ->
@@ -425,14 +396,16 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 }
             }
             SectionTitle("Rotation")
+            // Auto-rotate is set once, in Look → Sizes and spacing (2026-11-29 settings review).
             CardBox {
-                ToggleRow("Auto-rotate", "On: the app turns with the phone · Off: stays upright (videos still turn with the rotate button)", s.autoRotate) { set(s.copy(autoRotate = it)) }
+                ValueRow("Auto-rotate", if (s.autoRotate) "On: the app turns with the phone — set in Look" else "Off: stays upright (videos still turn with the rotate button) — set in Look",
+                    "Open") { SettingsAnchor.go("look", null, "Scrolling names"); nav.go(Screen.SettingsGroup("look")) }
             }
                 }
                 "radio" -> {
-            SectionTitle("Horizontal autoscroll")
-            ScrollSpeedCard("Favourite stations autoscroll", "Long station names in the favourites (radio player and Library → Radio)", "radioFav")
-            ScrollSpeedCard("Find stations autoscroll", "Long station names in the search results and station lists", "radioFind")
+            CardBox {
+                ValueRow("Scrolling names", "Autoscroll speed of long names: now in Look → Scrolling names", "Open") { SettingsAnchor.go("look", null, "Scrolling names"); nav.go(Screen.SettingsGroup("look")) }
+            }
             // Radio songs saved from the player (station menu → Save this song).
             SectionTitle("Saved songs")
             CardBox {
@@ -452,7 +425,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     "Saved radio songs go into two folders here: ${rootShown}raw (as the station sends them) and ${rootShown}mp3 (re-encoded, LAME V0). " +
                         if (chosen) "Chosen by you." else "Now the root of your phone music library, found from where its songs are.",
                     "Change") { pickSave.launch(null) }
-                if (chosen) { Divider(); ValueRow("Use the library root again", "Back to ${root.ifEmpty { "the library root" }.trimEnd('/')}/", "Reset") { set(s.copy(saveFolder = "")) } }
+                if (chosen) { Divider(); ValueRow("Use the library root again", "Forget the chosen folder: saved radio songs go to ${root.ifEmpty { "the library root" }.trimEnd('/')}/ again", "Reset") { set(s.copy(saveFolder = "")) } }
                 Divider()
                 ValueRow("Format", if (s.saveFormat == "original") "As the station sends it (MP3 as is, AAC as .m4a)" else "Re-encoded, best VBR quality",
                     if (s.saveFormat == "original") "Original" else "MP3 V0") { set(s.copy(saveFormat = if (s.saveFormat == "original") "mp3" else "original")) }
@@ -490,12 +463,17 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 ValueRow("Saved songs", "Play or delete the songs saved from the radio", "Open") { savedList = true }
                 Divider()
                 ValueRow("Saved songs log", "Each song saved, or why not", "Open") { nav.go(Screen.LogPage("saved-songs")) }
-                Divider()
-                ValueRow("MP3 encoder", "LAME ${app.vlcinterface.sources.Mp3Encoder.version} — LGPL, bundled unchanged as libmp3lame.so (lame.sourceforge.io)", "") {}
+                // MP3 encoder: now under About and licences on the main Settings page (2026-11-29 settings review).
             }
                 }
                 "look" -> {
-            SectionTitle("Look")
+            // Look in subsections (2026-11-29 15:40 settings review): sizes, players, floating button, pop-ups and menus,
+            // colours, alarm rows, scrolling names, order of the Settings links.
+            val helpersOn = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.helpers
+            var lookHelp by remember { mutableStateOf("") }
+            var swEdit by remember { mutableStateOf("") }
+            val accArgb = accent().toArgb().toLong() and 0xFFFFFFFFL
+            SectionTitle("Sizes and spacing")
             CardBox {
                 ToggleRow("Auto-rotate", "On: the app turns with the phone · Off: stays upright (videos still turn with the rotate button)", s.autoRotate) { set(s.copy(autoRotate = it)) }
                 Divider()
@@ -516,66 +494,75 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     Text("75 % = 25 % smaller than standard (default) · 100 % = standard Android size", color = C.muted, fontSize = 13.sp)
                 }
             }
-            ScrollSpeedCard("Up next autoscroll", "Long names in the players' Up next lists and the queue", "upnext")
-            ScrollSpeedCard("Player titles autoscroll", "Long song, station and video titles on the players (one line)", "player")
+            // Text size of the settings pages, the wizard, the help guide and the helper pop-ups (only a slider).
+            var sizeHelp by remember { mutableStateOf(false) }
+            CardBox {
+                Column(Modifier.explain("Text size").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Text size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Text size").weight(1f))
+                        Text("${s.settingsTextPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
+                    }
+                    ThinSlider(s.settingsTextPct.toFloat(), { v -> set(s.copy(settingsTextPct = (Math.round(v / 5f) * 5).coerceIn(70, 160))) }, valueRange = 70f..160f,
+                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "sizeHelp")) sizeHelp = true })
+                }
+            }
+            // Page titles size (18:05): one size for every page title in the app.
+            CardBox {
+                Column(Modifier.explain("Page titles size").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Page titles size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Page titles size").weight(1f))
+                        Text("${s.pageTitlePct} %", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(pageTitlePct = 100)) }) { Text("Reset") }
+                    }
+                    ThinSlider(s.pageTitlePct.toFloat(), { v -> set(s.copy(pageTitlePct = (Math.round(v / 5f) * 5).coerceIn(60, 180))) }, valueRange = 60f..180f)
+                }
+            }
+            var gapHelp by remember { mutableStateOf(false) }
+            CardBox {
+                Column(Modifier.explain("Vertical spacing").padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Vertical spacing", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Vertical spacing").weight(1f))
+                        Text("${s.settingsGapPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
+                    }
+                    ThinSlider(s.settingsGapPct.toFloat(), { v -> set(s.copy(settingsGapPct = (Math.round(v / 5f) * 5).coerceIn(40, 160))) }, valueRange = 40f..160f,
+                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "gapHelp")) gapHelp = true })
+                }
+            }
+            if (gapHelp) HelperDialog("Vertical spacing", SettingHelp.text("Vertical spacing", ""), extra = {
+                Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)) {
+                    listOf("Sample setting" to "The line under it", "Another setting" to "Its explanation").forEachIndexed { i, (t, h) ->
+                        if (i > 0) Divider()
+                        Column(Modifier.fillMaxWidth().heightIn(min = (48 * s.settingsGapPct / 100f).dp).padding(horizontal = 14.dp, vertical = (5 * s.settingsGapPct / 100f).dp)) {
+                            Text(t, color = C.text, fontSize = 15.sp); Text(h, color = C.muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }) { gapHelp = false }
+            if (sizeHelp) HelperDialog("Text size", SettingHelp.text("Text size", ""), extra = {
+                Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card).padding(12.dp)) {
+                    Text("Sample setting", color = C.text, modifier = Modifier.anchor("Sample setting"), fontSize = 15.sp)
+                    Text("The line under a setting looks like this, at ${s.settingsTextPct} %.", color = C.muted, fontSize = 13.sp)
+                }
+            }) { sizeHelp = false }
+            CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    // One spacing for every list and queue (2026-11-22 09:12).
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("List row spacing", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("List row spacing").weight(1f).explain("List row spacing"))
+                        Text("${s.listRowPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(listRowPct = 70)) }) { Text("Reset") }
+                    }
+                    ThinSlider(s.listRowPct.toFloat(), { v -> set(s.copy(listRowPct = (Math.round(v / 5f) * 5).coerceIn(5, 160))) }, valueRange = 5f..160f,
+                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "List row spacing")) lookHelp = "List row spacing" })
+                    Text("Every list and queue: queue, Up next (songs and videos), playlists, folders, Songs, Videos, radio stations", color = C.muted, fontSize = 12.sp)
+                }
+            }
+            SectionTitle("Players")
             CardBox {
                 ValueSlider("Up next songs on the player", "", "${s.upNextCount}", s.upNextCount, 0..20) { set(s.copy(upNextCount = it)) }
             }
             CardBox {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pop-up opacity", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Pop-up opacity").weight(1f).explain("Pop-up opacity"))
-                        Text("${s.popupOpacity}%", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(popupOpacity = 90)) }) { Text("Reset") }
-                    }
-                    OpacityPreview(s.popupOpacity / 100f, "Pop-up window", 15)
-                    ThinSlider(s.popupOpacity.toFloat(), { v -> set(s.copy(popupOpacity = (Math.round(v / 5f) * 5).coerceIn(50, 100))) }, valueRange = 50f..100f)
-                    // Floating play / pause on the players (shown when their buttons are scrolled away).
-                    var floatHelp by remember { mutableStateOf(false) }
-                    if (floatHelp) HelperDialog("Floating play / pause button", SettingHelp.text("Floating play / pause button", "")) { floatHelp = false }
-                    Text("Floating play / pause button", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating play / pause button").padding(top = 8.dp).explain("Floating play / pause button"))
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                        listOf("always" to "Always", "scroll" to "When the buttons scroll away", "off" to "Off").forEach { (m, l) ->
-                            Pill(l, selected = s.floatBtnMode == m) {
-                                set(s.copy(floatBtnMode = m))
-                                if (AutoHelp.ok("look", "floatHelp")) floatHelp = true
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Floating button size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button size").weight(1f).explain("Floating button size"))
-                        Text("${s.floatBtnSize} dp", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(floatBtnSize = 64)) }) { Text("Reset") }
-                    }
-                    ThinSlider(s.floatBtnSize.toFloat(), { v -> set(s.copy(floatBtnSize = (Math.round(v / 4f) * 4).coerceIn(40, 112))) }, valueRange = 40f..112f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Floating button transparency", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button transparency").weight(1f).explain("Floating button transparency"))
-                        Text("${100 - s.floatBtnAlpha}%", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(floatBtnAlpha = 85)) }) { Text("Reset") }
-                    }
-                    ThinSlider((100 - s.floatBtnAlpha).toFloat(), { v -> set(s.copy(floatBtnAlpha = 100 - (Math.round(v / 5f) * 5).coerceIn(0, 70))) }, valueRange = 0f..70f)
-                    // Helpers (Settings → Helpers): explanation, with a preview where useful, after a change.
-                    val helpersOn = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.helpers
-                    var lookHelp by remember { mutableStateOf("") }
-                    // Alarm rows under the clock: height (50 % = half the old rows). Hidden while the alarm system is off.
-                    val alarmSysOn = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.systemOn
-                    if (alarmSysOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Alarm rows under the clock", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Alarm rows under the clock").weight(1f).explain("Alarm rows under the clock"))
-                        Text("${s.alarmRowPct}%", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(alarmRowPct = 50)) }) { Text("Reset") }
-                    }
-                    if (alarmSysOn) ThinSlider(s.alarmRowPct.toFloat(), { v -> set(s.copy(alarmRowPct = (Math.round(v / 5f) * 5).coerceIn(50, 100))) }, valueRange = 50f..100f,
-                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "Alarm rows under the clock")) lookHelp = "Alarm rows under the clock" })
-                    // How many alarm rows the box under the clock shows (2026-11-28 request 37); more scroll inside it.
-                    if (alarmSysOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Alarms shown under the clock", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Alarms shown under the clock").weight(1f).explain("Alarms shown under the clock"))
-                        Text("${s.alarmRowsShown}", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(alarmRowsShown = 5)) }) { Text("Reset") }
-                    }
-                    if (alarmSysOn) ThinSlider(s.alarmRowsShown.toFloat(), { v ->
-                        val n = Math.round(v).coerceIn(1, 10)
-                        if (n != s.alarmRowsShown) { set(s.copy(alarmRowsShown = n)); if (helpersOn && AutoHelp.ok("look", "Alarms shown under the clock")) lookHelp = "Alarms shown under the clock" }
-                    }, valueRange = 1f..10f, steps = 8)
                     // Order of the player rows, songs and radio apart.
                     // Songs / Radio / Both ("Both": one order for the rows the two players share).
                     var rowsMode by rememberKept("look.rowsMode", "song")
@@ -610,15 +597,6 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     }
                     ThinSlider(s.playerGap.toFloat(), { v -> set(s.copy(playerGap = Math.round(v).coerceIn(0, 16))) }, valueRange = 0f..16f, steps = 15,
                         onHoldStill = { if (helpersOn && AutoHelp.ok("look", "Player rows spacing")) lookHelp = "Player rows spacing" })
-                    // One spacing for every list and queue (2026-11-22 09:12).
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("List row spacing", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("List row spacing").weight(1f).explain("List row spacing"))
-                        Text("${s.listRowPct} %", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(listRowPct = 70)) }) { Text("Reset") }
-                    }
-                    ThinSlider(s.listRowPct.toFloat(), { v -> set(s.copy(listRowPct = (Math.round(v / 5f) * 5).coerceIn(5, 160))) }, valueRange = 5f..160f,
-                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "List row spacing")) lookHelp = "List row spacing" })
-                    Text("Every list and queue: queue, Up next (songs and videos), playlists, folders, Songs, Videos, radio stations", color = C.muted, fontSize = 12.sp)
                     // Upright player: the clock / album picture hide while scrolling (on) or not (off: clock pinned), and for how long.
                     // Clock / Picture / Both ("Both": one switch and one time for the two).
                     var hideMode by rememberKept("look.hideMode", "clock")
@@ -644,6 +622,64 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     ThinSlider(hideSecV.toFloat(), { v -> val n = Math.round(v).coerceIn(3, 60)
                         set(when (hideMode) { "clock" -> s.copy(clockHideSec = n); "cover" -> s.copy(coverHideSec = n); else -> s.copy(clockHideSec = n, coverHideSec = n) }) },
                         valueRange = 3f..60f, onHoldStill = { if (helpersOn && AutoHelp.ok("look", "hide-" + hideMode)) lookHelp = if (hideMode == "cover") "Cover hidden for" else "Clock hidden for" })
+                    // Players: faint shadow on buttons and slider knobs (knobs ringed in grey).
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { set(s.copy(controlShadow = !s.controlShadow)) },
+                        onLongClick = { explainNow("Shadow on player buttons", "") })) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Shadow on player buttons", color = C.text, modifier = Modifier.anchor("Shadow on player buttons"), fontSize = 15.sp)
+                            Text("Audio and radio players: faint grey shadow on buttons and slider knobs, knobs ringed in grey", color = C.muted, fontSize = 13.sp)
+                        }
+                        AppSwitch(s.controlShadow, { set(s.copy(controlShadow = it)) })
+                    }
+                }
+            }
+            SectionTitle("Floating button")
+            CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    // Floating play / pause on the players (shown when their buttons are scrolled away).
+                    var floatHelp by remember { mutableStateOf(false) }
+                    if (floatHelp) HelperDialog("Floating play / pause button", SettingHelp.text("Floating play / pause button", "")) { floatHelp = false }
+                    Text("Floating play / pause button", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating play / pause button").padding(top = 8.dp).explain("Floating play / pause button"))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+                        listOf("always" to "Always", "scroll" to "When the buttons scroll away", "off" to "Off").forEach { (m, l) ->
+                            Pill(l, selected = s.floatBtnMode == m) {
+                                set(s.copy(floatBtnMode = m))
+                                if (AutoHelp.ok("look", "floatHelp")) floatHelp = true
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Floating button size", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button size").weight(1f).explain("Floating button size"))
+                        Text("${s.floatBtnSize} dp", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(floatBtnSize = 64)) }) { Text("Reset") }
+                    }
+                    ThinSlider(s.floatBtnSize.toFloat(), { v -> set(s.copy(floatBtnSize = (Math.round(v / 4f) * 4).coerceIn(40, 112))) }, valueRange = 40f..112f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Floating button transparency", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button transparency").weight(1f).explain("Floating button transparency"))
+                        Text("${100 - s.floatBtnAlpha}%", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(floatBtnAlpha = 85)) }) { Text("Reset") }
+                    }
+                    ThinSlider((100 - s.floatBtnAlpha).toFloat(), { v -> set(s.copy(floatBtnAlpha = 100 - (Math.round(v / 5f) * 5).coerceIn(0, 70))) }, valueRange = 0f..70f)
+                    // Floating play / pause: its own colour.
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Text("Floating button colour", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button colour").weight(1f).explain("Floating button colour"))
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(Color(if (s.floatBtnColor != 0L) s.floatBtnColor else accArgb)))
+                        Text("+ Create", color = WIZ_GREEN, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, WIZ_GREEN, RoundedCornerShape(10.dp))
+                                .clickable { swEdit = "float" }.padding(horizontal = 10.dp, vertical = (4 * sg()).dp))
+                    }
+                }
+            }
+            SectionTitle("Pop-ups and menus")
+            CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pop-up opacity", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Pop-up opacity").weight(1f).explain("Pop-up opacity"))
+                        Text("${s.popupOpacity}%", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(popupOpacity = 90)) }) { Text("Reset") }
+                    }
+                    OpacityPreview(s.popupOpacity / 100f, "Pop-up window", 15)
+                    ThinSlider(s.popupOpacity.toFloat(), { v -> set(s.copy(popupOpacity = (Math.round(v / 5f) * 5).coerceIn(50, 100))) }, valueRange = 50f..100f)
                     // Short, self-closing pop-ups: how long they stay.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Short pop-ups stay for", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Short pop-ups stay for").weight(1f).explain("Short pop-ups stay for"))
@@ -652,9 +688,45 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     }
                     ThinSlider(s.shortPopupSec.toFloat(), { v -> set(s.copy(shortPopupSec = Math.round(v).coerceIn(1, 20))) }, valueRange = 1f..20f, steps = 18,
                         onHoldStill = { if (helpersOn && AutoHelp.ok("look", "Short pop-ups stay for")) lookHelp = "Short pop-ups stay for" })
-                    // Switch colours: only the current colour and a colour creation button for each.
-                    var swEdit by remember { mutableStateOf("") }
-                    val accArgb = accent().toArgb().toLong() and 0xFFFFFFFFL
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Menu opacity (menus and search results, own setting)", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Menu opacity"))
+                        Text("${s.menuOpacity}%", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(menuOpacity = 90)) }) { Text("Reset") }
+                    }
+                    OpacityPreview(s.menuOpacity / 100f, "Menu entry", s.menuTextSp)
+                    ThinSlider(s.menuOpacity.toFloat(), { v -> set(s.copy(menuOpacity = (Math.round(v / 5f) * 5).coerceIn(30, 100))) }, valueRange = 30f..100f)
+                    // Long-press menus (2026-11-28 14:59): text size, font, row height and vertical spacing, with a preview of
+                    // three rows as they'll look in every long-press menu (and the search results).
+                    Text("Long-press menus", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.anchor("Long-press menus").padding(top = 6.dp).explain("Long-press menus"))
+                    Column(Modifier.padding(vertical = (4 * sg()).dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF14171C).copy(alpha = s.menuOpacity / 100f))) {
+                        listOf("▶  Play now", "Add to queue", "Open song folder").forEach { t ->
+                            Box(Modifier.fillMaxWidth().heightIn(min = s.menuRowDp.dp).padding(horizontal = 16.dp, vertical = s.menuGap.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(t, color = C.text, fontSize = s.menuTextSp.sp, lineHeight = (s.menuTextSp + 4).sp, fontFamily = UiPrefs.faceOf(s.menuFace))
+                            }
+                        }
+                    }
+                    // Choice buttons, no sliders (15:00).
+                    @Composable fun choices(label: String, opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
+                        Text(label, color = C.text, fontSize = 15.sp, modifier = Modifier.anchor(label).padding(top = 4.dp).explain(label))
+                        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            opts.forEach { (k, l) -> Pill(l, selected = cur == k, filled = cur == k) { pick(k) } }
+                        }
+                    }
+                    choices("Menu text size", listOf("13" to "Small", "15" to "Medium", "18" to "Large", "21" to "Extra large", "24" to "Huge"), s.menuTextSp.toString()) {
+                        set(s.copy(menuTextSp = it.toInt())) }
+                    choices("Menu font", UiPrefs.faces, s.menuFace) { set(s.copy(menuFace = it)) }
+                    choices("Menu row height", listOf("0" to "Auto", "36" to "Compact", "48" to "Normal", "60" to "Tall", "72" to "Extra tall"), s.menuRowDp.toString()) {
+                        set(s.copy(menuRowDp = it.toInt())) }
+                    choices("Menu vertical spacing", listOf("0" to "None", "3" to "Small", "6" to "Medium", "10" to "Large", "16" to "Extra large"), s.menuGap.toString()) {
+                        set(s.copy(menuGap = it.toInt())) }
+                    STextButton({ set(s.copy(menuTextSp = 15, menuFace = "default", menuRowDp = 0, menuGap = 6)) }) { Text("Reset menus") }
+                }
+            }
+            SectionTitle("Colours")
+            CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
                     // On / Off / Both ("Both": the same colour for the two positions).
                     var swMode by rememberKept("look.swMode", "on")
                     Text("Switch colour", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Switch colour").padding(top = 10.dp).explain("Switch colour"))
@@ -667,17 +739,128 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, WIZ_GREEN, RoundedCornerShape(10.dp))
                                 .clickable { swEdit = swMode }.padding(horizontal = 10.dp, vertical = (4 * sg()).dp))
                     }
-                    // Floating play / pause: its own colour.
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                        Text("Floating button colour", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Floating button colour").weight(1f).explain("Floating button colour"))
-                        Box(Modifier.size(22.dp).clip(CircleShape).background(Color(if (s.floatBtnColor != 0L) s.floatBtnColor else accArgb)))
-                        Text("+ Create", color = WIZ_GREEN, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, WIZ_GREEN, RoundedCornerShape(10.dp))
-                                .clickable { swEdit = "float" }.padding(horizontal = 10.dp, vertical = (4 * sg()).dp))
+                }
+            }
+            CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+            // Separate colours for local / LAN files and for radio: choose which one the circles below set.
+            // Files / Radio / Both ("Both": the same colour for files and radio).
+            var accMode by rememberKept("look.accMode", "files")
+            val forRadio = accMode == "radio"
+            val cur = if (forRadio) (s.radioAccent.takeIf { it != 0L } ?: s.accent) else s.accent
+            fun pick(c: Long) = set(when (accMode) { "radio" -> s.copy(radioAccent = c); "both" -> s.copy(accent = c, radioAccent = c); else -> s.copy(accent = c) })
+            Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Colour for", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Colour for").explain("Colour for"))
+                listOf("files" to "Files", "radio" to "Radio", "both" to "All").forEach { (m, l) -> Pill(l, selected = accMode == m, filled = accMode == m) { accMode = m } }
+            }
+            // Custom colours: up to 5 slots; tap uses one, long-press edits it. "+" adds while a slot is free.
+            var editSlot by remember { mutableStateOf(-1) }      // -1 closed, 0..2 edit that slot, 3 new
+            Row(Modifier.padding(vertical = (6 * sg()).dp), horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(0xFFFF8A3D).forEach { c ->
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c))
+                        .border(if (cur == c) 3.dp else 0.dp, Color.White, CircleShape).clickable { pick(c) })
+                }
+                s.customAccents.forEachIndexed { i, c ->
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c))
+                        .border(if (cur == c) 3.dp else 0.dp, Color.White, CircleShape)
+                        .combinedClickable(onClick = { pick(c) }, onLongClick = { editSlot = i }))
+                }
+                Box(Modifier.size(34.dp).clip(CircleShape).border(2.dp, C.muted, CircleShape).clickable { editSlot = 3 }, contentAlignment = Alignment.Center) {
+                        Text("+", color = C.text, fontSize = 22.sp)
                     }
+            }
+            var replacing by remember { mutableStateOf<Long?>(null) }   // new colour waiting for a slot (all 5 used)
+            if (editSlot >= 0) {
+                val slot = editSlot
+                val existing = slot < s.customAccents.size
+                ColorPickDialog(s.customAccents.getOrNull(slot) ?: cur, onDismiss = { editSlot = -1 },
+                    title = when (accMode) { "radio" -> "Accent colour – radio"; "both" -> "Accent colour – files and radio"; else -> "Accent colour – files" },
+                    onRemove = if (existing) ({
+                        editSlot = -1
+                        val gone = s.customAccents[slot]
+                        set(s.copy(customAccents = s.customAccents.filterIndexed { i, _ -> i != slot },
+                            accent = if (s.accent == gone) 0xFFFF8A3D else s.accent, radioAccent = if (s.radioAccent == gone) 0L else s.radioAccent))
+                    }) else null) { c ->
+                    editSlot = -1
+                    val list = s.customAccents.toMutableList()
+                    when {
+                        existing -> { list[slot] = c; set(s.copy(customAccents = list, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)) }
+                        list.size < 5 -> { list += c; set(s.copy(customAccents = list, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)) }
+                        else -> replacing = c
+                    }
+                }
+            }
+            // All 5 slots used: tap the one to overwrite, or drop one first.
+            replacing?.let { c ->
+                AlertDialog(onDismissRequest = { replacing = null }, containerColor = C.panel,
+                    title = { Text("Overwrite which?", color = C.text) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy((12 * sg()).dp)) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)))
+                        Row(horizontalArrangement = Arrangement.spacedBy((10 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+                            s.customAccents.forEachIndexed { i, old ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
+                                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(old)).border(2.dp, Color.White, CircleShape).clickable {
+                                        replacing = null
+                                        set(s.copy(customAccents = s.customAccents.toMutableList().also { it[i] = c }, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent))
+                                    })
+                                    Text("Drop", color = C.bad, fontSize = 12.sp, modifier = Modifier.clickable {
+                                        set(s.copy(customAccents = s.customAccents.filterIndexed { k, _ -> k != i } + c, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)); replacing = null
+                                    })
+                                }
+                            }
+                        }
+                        }
+                    },
+                    confirmButton = { STextButton({ replacing = null }) { Text("Cancel") } },
+                )
+            }
+                }
+            }
+            // Alarm rows under the clock: height (50 % = half the old rows). Hidden while the alarm system is off.
+            val alarmSysOn = app.vlcinterface.alarm.Alarms.state.collectAsState().value.global.systemOn
+            if (alarmSysOn) SectionTitle("Alarm rows")
+            if (alarmSysOn) CardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp)) {
+                    if (alarmSysOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Alarm rows under the clock", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Alarm rows under the clock").weight(1f).explain("Alarm rows under the clock"))
+                        Text("${s.alarmRowPct}%", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(alarmRowPct = 50)) }) { Text("Reset") }
+                    }
+                    if (alarmSysOn) ThinSlider(s.alarmRowPct.toFloat(), { v -> set(s.copy(alarmRowPct = (Math.round(v / 5f) * 5).coerceIn(50, 100))) }, valueRange = 50f..100f,
+                        onHoldStill = { if (helpersOn && AutoHelp.ok("look", "Alarm rows under the clock")) lookHelp = "Alarm rows under the clock" })
+                    // How many alarm rows the box under the clock shows (2026-11-28 request 37); more scroll inside it.
+                    if (alarmSysOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Alarms shown under the clock", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Alarms shown under the clock").weight(1f).explain("Alarms shown under the clock"))
+                        Text("${s.alarmRowsShown}", color = accent(), fontWeight = FontWeight.SemiBold)
+                        STextButton({ set(s.copy(alarmRowsShown = 5)) }) { Text("Reset") }
+                    }
+                    if (alarmSysOn) ThinSlider(s.alarmRowsShown.toFloat(), { v ->
+                        val n = Math.round(v).coerceIn(1, 10)
+                        if (n != s.alarmRowsShown) { set(s.copy(alarmRowsShown = n)); if (helpersOn && AutoHelp.ok("look", "Alarms shown under the clock")) lookHelp = "Alarms shown under the clock" }
+                    }, valueRange = 1f..10f, steps = 8)
+                }
+            }
+            SectionTitle("Scrolling names")
+            ScrollSpeedCard("Up next autoscroll", "Long names in the players' Up next lists and the queue", "upnext")
+            ScrollSpeedCard("Player titles autoscroll", "Long song, station and video titles on the players (one line)", "player")
+            ScrollSpeedCard("Songs list autoscroll", "Long rows in Library → Songs, playlists and saved radio songs", "songs")
+            ScrollSpeedCard("Folder lists autoscroll", "Long folder and song names in the phone and network folder lists", "folders")
+            ScrollSpeedCard("Video lists autoscroll", "Long video names in the phone and network folder lists", "videos")
+            ScrollSpeedCard("Favourite stations autoscroll", "Long station names in the favourites (radio player and Library → Radio)", "radioFav")
+            ScrollSpeedCard("Find stations autoscroll", "Long station names in the search results and station lists", "radioFind")
+            SectionTitle("Order of the Settings links")
+            CardBox {
+                val order = orderedGroups(s.settingsOrder).map { it.first }
+                // Drag (≡ or long press) to reorder (11:28). A list only for ordering has no ✕ (11:32).
+                DragOrderList(order, { SETTINGS_GROUPS.toMap()[it] ?: it },
+                    onOrder = { l -> set(s.copy(settingsOrder = l)) }, modifier = Modifier.explain("Order of the Settings links"))
+                Divider()
+                ValueRow("Reset order", "Back to the original order", "Reset") { set(s.copy(settingsOrder = emptyList(), settingsHidden = emptyList())) }
+            }
                     if (swEdit.isNotEmpty()) ColorPickDialog(when (swEdit) { "on" -> if (s.switchOn != 0L) s.switchOn else accArgb
                         "float" -> if (s.floatBtnColor != 0L) s.floatBtnColor else accArgb; else -> s.switchOff },
-                        onDismiss = { swEdit = "" }) { c ->
+                        onDismiss = { swEdit = "" }, title = when (swEdit) { "on" -> "Switch colour – on"; "off" -> "Switch colour – off"; "float" -> "Floating button colour"; else -> "Switch colour – on and off" }) { c ->
                         set(when (swEdit) { "on" -> s.copy(switchOn = c); "float" -> s.copy(floatBtnColor = c); "both" -> s.copy(switchOn = c, switchOff = c); else -> s.copy(switchOff = c) })
                         val l = when (swEdit) { "float" -> "Floating button colour"; else -> "Switch colour" }
                         swEdit = ""; if (helpersOn && AutoHelp.ok("look", l)) lookHelp = l
@@ -748,136 +931,11 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             else -> Unit
                         }
                     }) { lookHelp = "" }
-                    // Players: faint shadow on buttons and slider knobs (knobs ringed in grey).
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { set(s.copy(controlShadow = !s.controlShadow)) },
-                        onLongClick = { explainNow("Shadow on player buttons", "") })) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Shadow on player buttons", color = C.text, modifier = Modifier.anchor("Shadow on player buttons"), fontSize = 15.sp)
-                            Text("Audio and radio players: faint grey shadow on buttons and slider knobs, knobs ringed in grey", color = C.muted, fontSize = 13.sp)
-                        }
-                        AppSwitch(s.controlShadow, { set(s.copy(controlShadow = it)) })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Menu opacity (menus and search results, own setting)", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Menu opacity"))
-                        Text("${s.menuOpacity}%", color = accent(), fontWeight = FontWeight.SemiBold)
-                        STextButton({ set(s.copy(menuOpacity = 90)) }) { Text("Reset") }
-                    }
-                    OpacityPreview(s.menuOpacity / 100f, "Menu entry", s.menuTextSp)
-                    ThinSlider(s.menuOpacity.toFloat(), { v -> set(s.copy(menuOpacity = (Math.round(v / 5f) * 5).coerceIn(30, 100))) }, valueRange = 30f..100f)
-                    // Long-press menus (2026-11-28 14:59): text size, font, row height and vertical spacing, with a preview of
-                    // three rows as they'll look in every long-press menu (and the search results).
-                    Text("Long-press menus", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.anchor("Long-press menus").padding(top = 6.dp).explain("Long-press menus"))
-                    Column(Modifier.padding(vertical = (4 * sg()).dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF14171C).copy(alpha = s.menuOpacity / 100f))) {
-                        listOf("▶  Play now", "Add to queue", "Open song folder").forEach { t ->
-                            Box(Modifier.fillMaxWidth().heightIn(min = s.menuRowDp.dp).padding(horizontal = 16.dp, vertical = s.menuGap.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(t, color = C.text, fontSize = s.menuTextSp.sp, lineHeight = (s.menuTextSp + 4).sp, fontFamily = UiPrefs.faceOf(s.menuFace))
-                            }
-                        }
-                    }
-                    // Choice buttons, no sliders (15:00).
-                    @Composable fun choices(label: String, opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
-                        Text(label, color = C.text, fontSize = 15.sp, modifier = Modifier.anchor(label).padding(top = 4.dp).explain(label))
-                        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            opts.forEach { (k, l) -> Pill(l, selected = cur == k, filled = cur == k) { pick(k) } }
-                        }
-                    }
-                    choices("Menu text size", listOf("13" to "Small", "15" to "Medium", "18" to "Large", "21" to "Extra large", "24" to "Huge"), s.menuTextSp.toString()) {
-                        set(s.copy(menuTextSp = it.toInt())) }
-                    choices("Menu font", UiPrefs.faces, s.menuFace) { set(s.copy(menuFace = it)) }
-                    choices("Menu row height", listOf("0" to "Auto", "36" to "Compact", "48" to "Normal", "60" to "Tall", "72" to "Extra tall"), s.menuRowDp.toString()) {
-                        set(s.copy(menuRowDp = it.toInt())) }
-                    choices("Menu vertical spacing", listOf("0" to "None", "3" to "Small", "6" to "Medium", "10" to "Large", "16" to "Extra large"), s.menuGap.toString()) {
-                        set(s.copy(menuGap = it.toInt())) }
-                    STextButton({ set(s.copy(menuTextSp = 15, menuFace = "default", menuRowDp = 0, menuGap = 6)) }) { Text("Reset menus") }
-                }
-            }
-            // Separate colours for local / LAN files and for radio: choose which one the circles below set.
-            // Files / Radio / Both ("Both": the same colour for files and radio).
-            var accMode by rememberKept("look.accMode", "files")
-            val forRadio = accMode == "radio"
-            val cur = if (forRadio) (s.radioAccent.takeIf { it != 0L } ?: s.accent) else s.accent
-            fun pick(c: Long) = set(when (accMode) { "radio" -> s.copy(radioAccent = c); "both" -> s.copy(accent = c, radioAccent = c); else -> s.copy(accent = c) })
-            Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Colour for", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Colour for").explain("Colour for"))
-                listOf("files" to "Files", "radio" to "Radio", "both" to "All").forEach { (m, l) -> Pill(l, selected = accMode == m, filled = accMode == m) { accMode = m } }
-            }
-            // Custom colours: up to 5 slots; tap uses one, long-press edits it. "+" adds while a slot is free.
-            var editSlot by remember { mutableStateOf(-1) }      // -1 closed, 0..2 edit that slot, 3 new
-            Row(Modifier.padding(vertical = (6 * sg()).dp), horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(0xFFFF8A3D).forEach { c ->
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c))
-                        .border(if (cur == c) 3.dp else 0.dp, Color.White, CircleShape).clickable { pick(c) })
-                }
-                s.customAccents.forEachIndexed { i, c ->
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c))
-                        .border(if (cur == c) 3.dp else 0.dp, Color.White, CircleShape)
-                        .combinedClickable(onClick = { pick(c) }, onLongClick = { editSlot = i }))
-                }
-                Box(Modifier.size(34.dp).clip(CircleShape).border(2.dp, C.muted, CircleShape).clickable { editSlot = 3 }, contentAlignment = Alignment.Center) {
-                        Text("+", color = C.text, fontSize = 22.sp)
-                    }
-            }
-            var replacing by remember { mutableStateOf<Long?>(null) }   // new colour waiting for a slot (all 5 used)
-            if (editSlot >= 0) {
-                val slot = editSlot
-                val existing = slot < s.customAccents.size
-                ColorPickDialog(s.customAccents.getOrNull(slot) ?: cur, onDismiss = { editSlot = -1 },
-                    onRemove = if (existing) ({
-                        editSlot = -1
-                        val gone = s.customAccents[slot]
-                        set(s.copy(customAccents = s.customAccents.filterIndexed { i, _ -> i != slot },
-                            accent = if (s.accent == gone) 0xFFFF8A3D else s.accent, radioAccent = if (s.radioAccent == gone) 0L else s.radioAccent))
-                    }) else null) { c ->
-                    editSlot = -1
-                    val list = s.customAccents.toMutableList()
-                    when {
-                        existing -> { list[slot] = c; set(s.copy(customAccents = list, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)) }
-                        list.size < 5 -> { list += c; set(s.copy(customAccents = list, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)) }
-                        else -> replacing = c
-                    }
-                }
-            }
-            // All 5 slots used: tap the one to overwrite, or drop one first.
-            replacing?.let { c ->
-                AlertDialog(onDismissRequest = { replacing = null }, containerColor = C.panel,
-                    title = { Text("Overwrite which?", color = C.text) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy((12 * sg()).dp)) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)))
-                        Row(horizontalArrangement = Arrangement.spacedBy((10 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
-                            s.customAccents.forEachIndexed { i, old ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
-                                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(old)).border(2.dp, Color.White, CircleShape).clickable {
-                                        replacing = null
-                                        set(s.copy(customAccents = s.customAccents.toMutableList().also { it[i] = c }, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent))
-                                    })
-                                    Text("Drop", color = C.bad, fontSize = 12.sp, modifier = Modifier.clickable {
-                                        set(s.copy(customAccents = s.customAccents.filterIndexed { k, _ -> k != i } + c, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)); replacing = null
-                                    })
-                                }
-                            }
-                        }
-                        }
-                    },
-                    confirmButton = { STextButton({ replacing = null }) { Text("Cancel") } },
-                )
-            }
-            SectionTitle("Order of the Settings links")
-            CardBox {
-                val order = orderedGroups(s.settingsOrder).map { it.first }
-                // Drag (≡ or long press) to reorder (11:28). A list only for ordering has no ✕ (11:32).
-                DragOrderList(order, { SETTINGS_GROUPS.toMap()[it] ?: it },
-                    onOrder = { l -> set(s.copy(settingsOrder = l)) }, modifier = Modifier.explain("Order of the Settings links"))
-                Divider()
-                ValueRow("Reset order", "Back to the original order", "Reset") { set(s.copy(settingsOrder = emptyList(), settingsHidden = emptyList())) }
-            }
                 }
                 "library" -> {
-            SectionTitle("Horizontal autoscroll")
-            ScrollSpeedCard("Songs list autoscroll", "Long rows in Library → Songs, playlists and saved radio songs", "songs")
-            ScrollSpeedCard("Folder lists autoscroll", "Long folder and song names in the phone and network folder lists", "folders")
+            CardBox {
+                ValueRow("Scrolling names", "Autoscroll speed of long names: now in Look → Scrolling names", "Open") { SettingsAnchor.go("look", null, "Scrolling names"); nav.go(Screen.SettingsGroup("look")) }
+            }
             // All files access (2026-11-23 01:14): read the storage itself, like VLC, for what Android's media list leaves out.
             SectionTitle("Phone storage")
             CardBox {
@@ -926,8 +984,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             }
             SectionTitle("Library scanning")
             CardBox {
-                ToggleRow("Automatic scanning", "Off: only scans when you tap Rescan", s.autoScan) { set(s.copy(autoScan = it)) }; Divider()
-                ToggleRow("Watch folders for changes", "Off: no background file watching", s.watchFolders) { set(s.copy(watchFolders = it)) }; Divider()
+                // "Automatic scanning" / "Watch folders for changes" removed (2026-11-29 15:40): nothing used them.
                 ToggleRow("Album pictures from the internet", "For albums with no picture (MusicBrainz / Cover Art Archive); artist or band photo when the album has none (Wikimedia). Resized for the phone and saved in the album folder (cover.jpg / artist.jpg) when that folder holds one album; songs in folders mixing albums use the pictures folder below", s.coverDownload) { set(s.copy(coverDownload = it)) }
                 Divider()
                 ValueRow("Pictures folder", "For songs not in a one-album folder: each picture saved as <unique id>.jpg, tied to the song it was downloaded for (and its album / artist) in " +
@@ -960,57 +1017,18 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             }
                 }
                 "network" -> {
-            SectionTitle("Network")
+            // Your shares (2026-11-29 settings review): each opens its own card (address, login, Access SMB / SFTP / Auto).
+            SectionTitle("Shares")
             CardBox {
-                ToggleRow("Allow SMB1", "Old, unencrypted — fine on your home LAN, avoid over the internet", s.allowSmb1) { set(s.copy(allowSmb1 = it)) }
-                Divider()
-                // Song links: Spotify's own search with a free developer app (no Spotify login). Without it the
-                // links are found through MusicBrainz and a web search.
-                Column(Modifier.explain("Spotify links").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                    Text("Spotify links", color = C.text, modifier = Modifier.anchor("Spotify links"), fontSize = 15.sp)
-                    val on = s.spotifyId.isNotBlank() && s.spotifySecret.isNotBlank()
-                    Text(if (on) "On: song links include Spotify" else "Off: no Spotify anywhere until both keys are set", color = if (on) accent() else C.muted, fontSize = 12.sp)
-                    var help by remember { mutableStateOf(false) }
-                    var helped by remember { mutableStateOf(false) }
-                    Text("How to get them?", color = accent(), fontSize = 13.sp, modifier = Modifier.clickable { help = true })
-                    var id by remember { mutableStateOf(s.spotifyId) }
-                    var sec by remember { mutableStateOf(s.spotifySecret) }
-                    // The first tap on a box: the help.
-                    val firstTap = Modifier.onFocusChanged { if (it.isFocused && !helped && !on) { helped = true; help = true } }
-                    androidx.compose.material3.OutlinedTextField(id, { id = it.trim(); set(s.copy(spotifyId = id)) }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().then(firstTap), label = { Text("Client ID") })
-                    androidx.compose.material3.OutlinedTextField(sec, { sec = it.trim(); set(s.copy(spotifySecret = sec)) }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().then(firstTap), label = { Text("Client Secret") },
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                    if (help) AlertDialog(onDismissRequest = { help = false }, containerColor = C.panel,
-                        title = { Text("Spotify keys", color = C.text, modifier = Modifier.anchor("Spotify keys")) },
-                        text = {
-                            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                                Text("Free, a few minutes, any Spotify account (free accounts too). Best done on a computer.", color = C.text, fontSize = 14.sp)
-                                listOf(
-                                    "Open developer.spotify.com and log in with your Spotify account.",
-                                    "Accept the developer terms if asked.",
-                                    "Dashboard → Create app.",
-                                    "App name and description: anything (e.g. \"vlc interface\").",
-                                    "Redirect URI: https://localhost (it's not used), then Add.",
-                                    "Which API: tick Web API. Accept the terms → Save.",
-                                    "Open the app → Settings: copy the Client ID.",
-                                    "Click View client secret: copy the Client Secret.",
-                                    "Paste both here. Spotify links work at once.",
-                                ).forEachIndexed { i, t -> Text("${i + 1}. $t", color = C.text, fontSize = 13.sp) }
-                                Text("The keys stay on this phone and are only used to search Spotify's catalogue for song links — no access to your account.",
-                                    color = C.muted, fontSize = 13.sp)
-                            }
-                        },
-                        confirmButton = { STextButton({ help = false }) { Text("OK", color = accent()) } },
-                        dismissButton = { STextButton({
-                            help = false
-                            try { ctxV.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.spotify.com/dashboard"))) } catch (_: Exception) {}
-                        }) { Text("Open the site") } })
+                val lan = st.sources.filter { it.zone == Zone.LAN }
+                lan.forEachIndexed { n, src ->
+                    if (n > 0) Divider()
+                    ValueRow(src.name.ifBlank { src.host }, src.host + (if (src.vpnHost.isNotBlank()) " · VPN ${src.vpnHost}" else "") +
+                        " · access " + when (src.access) { "sftp" -> "SFTP"; "auto" -> "Auto"; else -> "SMB" }, "Open") { nav.go(Screen.EditSource(Zone.LAN, src.id)) }
                 }
+                if (lan.isNotEmpty()) Divider()
+                ValueRow("Add a share", "A home NAS or computer on the LAN", "Add") { nav.go(Screen.EditSource(Zone.LAN)) }
             }
-                }
-                "vpn" -> {
             // VPN: home NAS through ZeroTier / Tailscale … (their own app keeps the login: nothing to enter here).
             SectionTitle("VPN")
             CardBox {
@@ -1020,7 +1038,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 ToggleRow("VPN on", if (up) "A VPN is on (switched in the VPN app)" else "No VPN on (switched in the VPN app)", up) {}
                 if (up) vl.phoneVpnInfo().takeIf { it.isNotEmpty() }?.let { Text(it, color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
                 Divider()
-                ToggleRow("Home NAS through the VPN", "Away from home with the VPN on, your LAN servers are reached through it — at home, directly", s.vpnNas) { set(s.copy(vpnNas = it)) }
+                ToggleRow("Home NAS through the VPN", "Away from home with the VPN on, your LAN servers are reached through it — only playing (and album pictures on Wi-Fi); no indexing or ReplayGain scans. At home, directly", s.vpnNas) { set(s.copy(vpnNas = it)) }
                 Divider()
                 ToggleRow("Ask to start the VPN", "Away from home with the VPN off, when the phone isn't on the subnet of any address stored for a home server", s.vpnAskStart) { set(s.copy(vpnAskStart = it)) }
                 if (s.vpnAskStart) {
@@ -1072,9 +1090,64 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 Divider()
                 ValueRow("VPN log", "VPN on / off, servers found, LAN ↔ VPN switches", "Open") { nav.go(Screen.LogPage("vpn")) }
             }
+            SectionTitle("Network")
+            CardBox {
+                ToggleRow("Allow SMB1", "Old, unencrypted — fine on your home LAN, avoid over the internet", s.allowSmb1) { set(s.copy(allowSmb1 = it)) }
+            }
+            // Song links (Spotify) — the links shown in the song menus.
+            SectionTitle("Song links")
+            CardBox {
+                // Song links: Spotify's own search with a free developer app (no Spotify login). Without it the
+                // links are found through MusicBrainz and a web search.
+                Column(Modifier.explain("Spotify links").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+                    Text("Spotify links", color = C.text, modifier = Modifier.anchor("Spotify links"), fontSize = 15.sp)
+                    val on = s.spotifyId.isNotBlank() && s.spotifySecret.isNotBlank()
+                    Text(if (on) "On: song links include Spotify" else "Off: no Spotify anywhere until both keys are set", color = if (on) accent() else C.muted, fontSize = 12.sp)
+                    var help by remember { mutableStateOf(false) }
+                    var helped by remember { mutableStateOf(false) }
+                    Text("How to get them?", color = accent(), fontSize = 13.sp, modifier = Modifier.clickable { help = true })
+                    var id by remember { mutableStateOf(s.spotifyId) }
+                    var sec by remember { mutableStateOf(s.spotifySecret) }
+                    // The first tap on a box: the help.
+                    val firstTap = Modifier.onFocusChanged { if (it.isFocused && !helped && !on) { helped = true; help = true } }
+                    androidx.compose.material3.OutlinedTextField(id, { id = it.trim(); set(s.copy(spotifyId = id)) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().then(firstTap), label = { Text("Client ID") })
+                    androidx.compose.material3.OutlinedTextField(sec, { sec = it.trim(); set(s.copy(spotifySecret = sec)) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().then(firstTap), label = { Text("Client Secret") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    if (help) AlertDialog(onDismissRequest = { help = false }, containerColor = C.panel,
+                        title = { Text("Spotify keys", color = C.text, modifier = Modifier.anchor("Spotify keys")) },
+                        text = {
+                            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                                Text("Free, a few minutes, any Spotify account (free accounts too). Best done on a computer.", color = C.text, fontSize = 14.sp)
+                                listOf(
+                                    "Open developer.spotify.com and log in with your Spotify account.",
+                                    "Accept the developer terms if asked.",
+                                    "Dashboard → Create app.",
+                                    "App name and description: anything (e.g. \"vlc interface\").",
+                                    "Redirect URI: https://localhost (it's not used), then Add.",
+                                    "Which API: tick Web API. Accept the terms → Save.",
+                                    "Open the app → Settings: copy the Client ID.",
+                                    "Click View client secret: copy the Client Secret.",
+                                    "Paste both here. Spotify links work at once.",
+                                ).forEachIndexed { i, t -> Text("${i + 1}. $t", color = C.text, fontSize = 13.sp) }
+                                Text("The keys stay on this phone and are only used to search Spotify's catalogue for song links — no access to your account.",
+                                    color = C.muted, fontSize = 13.sp)
+                            }
+                        },
+                        confirmButton = { STextButton({ help = false }) { Text("OK", color = accent()) } },
+                        dismissButton = { STextButton({
+                            help = false
+                            try { ctxV.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.spotify.com/dashboard"))) } catch (_: Exception) {}
+                        }) { Text("Open the site") } })
+                }
+            }
                 }
                 "assoc" -> {
             AssociationSettings()
+                }
+                "perms" -> {
+            AndroidPermissionsBody()
                 }
                 "helpers" -> {
             // Helpers (2026-11-28 02:50): moved here from the alarm settings page — one switch for all, then one per page.
@@ -1160,7 +1233,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 ValueRow("Crashes", "App crashes, and why the app ended last time (from Android)", "Open") { nav.go(Screen.LogPage(app.vlcinterface.data.CrashLog.KEY)) }; Divider()
                 ValueRow("Sound engine", "The app's sound output: switches and problems", "Open") { nav.go(Screen.LogPage("sound-engine")) }; Divider()
                 ValueRow("Radio pictures", "Each song a station announced: picture found, or what was searched", "Open") { nav.go(Screen.LogPage("radio-pictures")) }; Divider()
-                ValueRow("Player", "Songs skipped (not found / not reachable)", "Open") { nav.go(Screen.LogPage("player")) }
+                ValueRow("Player", "Playback events: skips, output changes, volume resets, restarts", "Open") { nav.go(Screen.LogPage("player")) }
                 Divider()
                 // By hand: everything in the app's cache folder (radio buffer, songs being saved, radio pictures,
                 // temporary files). Settings, playlists, logs and ReplayGain values are not touched.
@@ -1376,7 +1449,7 @@ fun DeviceSoundControls(name: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp)) {
         Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Preamp", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(64.dp))
+            Text("Preamp – this device", color = C.muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
             ThinSlider(pre, { v ->
                 store.update { it.copy(devicePreamp = it.devicePreamp + (name to Math.round(v * 2) / 2f)) }; App.instance.player.applySoundChain()
             }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
@@ -1448,8 +1521,9 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
             Divider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Preamp (everything)", color = C.text, modifier = Modifier.anchor("Preamp (everything)"), fontSize = 15.sp)
-                    Text(if (s.preampDb > 0f) "Above 0 dB loud tracks may distort" else "Music, video and radio", color = C.muted, fontSize = 13.sp)
+                    Text("Preamp – all sound", color = C.text, modifier = Modifier.anchor("Preamp – all sound"), fontSize = 15.sp)
+                    Text((if (s.preampDb > 0f) "Above 0 dB loud tracks may distort · " else "Music, video and radio · ") +
+                        "adds to Preamp – this device (Per output device) and Preamp – this song / station (player menus)", color = C.muted, fontSize = 13.sp)
                 }
                 Text("%+.1f dB".format(s.preampDb), color = accent(), fontWeight = FontWeight.SemiBold)
                 STextButton({ set(s.copy(preampDb = 0f)); App.instance.player.applySoundChain() }) { Text("Reset") }
@@ -1515,7 +1589,7 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
         ToggleRow("Prevent clipping", "Uses the peak values in the tags", s.rgClipProtect) { set(s.copy(rgClipProtect = it)) }
         Divider()
         // 2026-11-21 12:01: a song without ReplayGain → its whole folder scanned silently, 5 s summary at the end.
-        ToggleRow("Automatic ReplayGain for folders", "Phone and home-network songs: a song without it → its whole folder is scanned silently (track gain per song, written into the files' tags); through the VPN you're asked instead",
+        ToggleRow("Automatic ReplayGain for folders", "Phone and home-network songs: a song without it → its whole folder is scanned silently (track gain per song, written into the files' tags); with the VPN on, nothing is scanned (done at home)",
             s.rgAutoFolder) { set(s.copy(rgAutoFolder = it)) }
         Divider()
         // Music folders the app may write ReplayGain into (22:57): Android's folder permission, given per folder.
@@ -1702,14 +1776,14 @@ fun SoundSettingsScreen(nav: Navigator) {
 
 /** Colour picker: hue, saturation and brightness sliders with a preview. */
 @Composable
-fun ColorPickDialog(start: Long, onDismiss: () -> Unit, onRemove: (() -> Unit)? = null, onPick: (Long) -> Unit) {
+fun ColorPickDialog(start: Long, onDismiss: () -> Unit, onRemove: (() -> Unit)? = null, title: String = "Custom colour", onPick: (Long) -> Unit) {
     val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(start.toInt(), it) } }
     var h by remember { mutableStateOf(hsv[0]) }
     var sat by remember { mutableStateOf(hsv[1]) }
     var v by remember { mutableStateOf(hsv[2]) }
     val argb = android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)).toLong() and 0xFFFFFFFFL
     AlertDialog(onDismissRequest = onDismiss, containerColor = C.panel,
-        title = { Text("Custom colour", color = C.text, modifier = Modifier.anchor("Custom colour")) },
+        title = { Text(title, color = C.text, modifier = Modifier.anchor("Custom colour")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
                 Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)))

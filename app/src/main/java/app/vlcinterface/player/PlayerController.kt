@@ -689,8 +689,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         val music = item?.isMusic == true; val radio = item?.isRadio == true
         val tone = set.toneSliders && (music || radio)
         // Level, step by step (what applySoundChain adds up).
-        r += "Preamp (Settings → Audio, all items)" to db(set.preampDb)
-        r += "Preamp of this output (\"$dev\")" to db(st.devicePreamp[dev] ?: 0f)
+        r += "Preamp – all sound (Settings → Audio)" to db(set.preampDb)
+        r += "Preamp – this device (\"$dev\")" to db(st.devicePreamp[dev] ?: 0f)
         if (music) {
             r += "ReplayGain mode" to set.rgMode + " · in use: " + (rgModeFor(s)) + (if (s.rgInfo.isNotEmpty()) " — ${s.rgInfo}" else "")
             r += "ReplayGain level used" to db(rgDb) + (if (s.noRgShownDb != 0f) " (no ReplayGain: \"Songs without ReplayGain\" ${db(set.noRgDb)})" else

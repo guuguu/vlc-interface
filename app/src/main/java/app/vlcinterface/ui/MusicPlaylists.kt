@@ -2181,7 +2181,8 @@ private fun ToneSliders() {
         // A song without ReplayGain (2026-11-28 10:58): the slider shows its Preamp together with the "Songs without
         // ReplayGain" correction (the real level); moving it changes only the song's own Preamp, the correction stays.
         val nr = if (p.item?.isMusic == true || p.item?.isRadio == true) p.noRgShownDb else 0f
-        row(if (nr != 0f) "Preamp (no RG %s)".format("%+.1f".format(java.util.Locale.US, nr).replace("-", "−")) else "Preamp",
+        row((if (p.item?.isRadio == true) "Preamp – this station" else "Preamp – this song") +
+            (if (nr != 0f) " (no RG %s)".format("%+.1f".format(java.util.Locale.US, nr).replace("-", "−")) else ""),
             (p.radioPreDb + nr).coerceIn(-12f, 12f), -12f..12f, recall = false) { x, done -> player.setRadioPre(x - nr, done) }
     }
 }
@@ -2240,7 +2241,7 @@ fun StationDetailsDialog(station: app.vlcinterface.data.Station, onDone: () -> U
         station.meta.takeIf { it.isNotBlank() }?.let { add("Saved details" to it) }
         stationQuality(station.meta).takeIf { it.isNotEmpty() }?.let { add("Bitrate / codec" to it) }
         station.favicon.takeIf { it.isNotBlank() }?.let { add("Logo" to it) }
-        add("Preamp" to ((app.vlcinterface.player.ToneStore.getPre(station.url) ?: 0f).let { if (it == 0f) "0 dB (none)" else "%.1f dB".format(java.util.Locale.US, it) }))
+        add("Preamp – this station" to ((app.vlcinterface.player.ToneStore.getPre(station.url) ?: 0f).let { if (it == 0f) "0 dB (none)" else "%.1f dB".format(java.util.Locale.US, it) }))
         app.vlcinterface.player.ToneStore.get(app.vlcinterface.player.PlayItem(station.url, station.name, isRadio = true))?.let { (l, t) ->
             add("Loudness / treble" to "%+.1f / %+.1f dB".format(java.util.Locale.US, l, t)) }
         if (playing) add("Listening for" to fmtTime(p.time))

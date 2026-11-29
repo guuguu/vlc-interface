@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package app.vlcinterface.ui
 
 import android.Manifest
@@ -12,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -316,4 +318,84 @@ private fun HeaderPill(t: String, filled: Boolean, onClick: () -> Unit) {
 private fun LinkRow(t: String, onClick: () -> Unit) {
     Text("› $t", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = (6 * sg()).dp))
+}
+
+/**
+ * Settings → Android permissions (2026-11-29 15:40): every permission the app uses on one page, each with a switch that
+ * shows what Android allows now (read again when you come back) and works like its row elsewhere — a permission Android
+ * can ask for is asked; otherwise (or once given) Android's own page for it opens. The rows also stay where they were.
+ */
+@Composable
+fun AndroidPermissionsBody() {
+    val ctx = LocalContext.current
+    val tick = resumeTick()
+    var bump by remember { mutableIntStateOf(0) }
+    var askFor by remember { mutableStateOf<Perm?>(null) }
+    val req = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        bump++
+        val p = askFor; askFor = null
+        if (p != null && r.values.any { !it }) appDetails(ctx)   // refused for good: Android's app page instead
+    }
+    val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: Exception) {}
+        bump++
+    }
+    val allFiles = Perm("All files access", "Reads the whole phone storage like VLC: media in folders Android leaves out of its list (\".nomedia\", some messaging apps) join the Library.",
+        "Only the songs and videos Android lists are found.", optional = true,
+        granted = { app.vlcinterface.sources.AllFiles.granted() }, open = { app.vlcinterface.sources.AllFiles.open(it) })
+    val saver = Perm("Screen saver", "The clock while the phone charges: \"vlc interface clock\" in Android's screen saver settings.",
+        "No clock while charging.", optional = true,
+        granted = { c -> app.vlcinterface.alarm.ClockDream.status(c).let { st -> if (!st.available) null else st.chosen == true && st.enabled != false && st.whileCharging != false } },
+        open = { app.vlcinterface.alarm.ClockDream.open(it) })
+    val list = remember { perms().filter { it.name != "Screen saver" }.toMutableList().apply { add(2, allFiles); add(saver) } }
+    @Suppress("UNUSED_VARIABLE") val t = tick + bump
+
+    SectionTitle("Asked by the app")
+    CardBox {
+        list.forEachIndexed { i, p ->
+            if (i > 0) Divider()
+            val g = p.granted(ctx)
+            fun act() { if (g != true && p.runtime.isNotEmpty()) { askFor = p; req.launch(p.runtime) } else p.open(ctx) }
+            PermRow(p.name, p.role, g == true) { act() }
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (8 * sg()).dp)) {
+                when (g) {
+                    true -> NowLine("granted ✓")
+                    false -> NowLine("not granted" + if (p.without.isNotEmpty()) " — ${p.without}" else "", bad = !p.optional)
+                    null -> NowLine("not on this phone")
+                }
+            }
+        }
+        Divider()
+        val write = app.vlcinterface.sources.CoverArt.phoneAccessGranted(ctx)
+        PermRow("Phone music folders", "Folders you allowed the app to write in: album pictures saved next to the songs, ReplayGain tags written into the files.", write) { tree.launch(null) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (8 * sg()).dp)) {
+            NowLine(if (write) "granted ✓" else "no folder allowed yet — pick Music (or the album folders) once")
+        }
+    }
+    SectionTitle("Granted at install")
+    CardBox {
+        Column(Modifier.padding(14.dp)) {
+            Text("Internet, network state, Wi-Fi state, finding the NAS on the home network (multicast), keeping the phone awake while playing, " +
+                "playback and download services, vibration, starting again after a reboot.", color = C.muted, fontSize = 13.sp)
+            NowLine("granted ✓")
+        }
+    }
+    Text("The same switches stay on their own pages too (Playback & gestures, Library & files, Alarm clock). A tap opens Android's page " +
+        "when Android doesn't ask by itself; the switch follows when you come back.", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** One permission: name, what it's for, and a switch with Android's state (a tap anywhere on the row acts). */
+@Composable
+private fun PermRow(name: String, role: String, on: Boolean, act: () -> Unit) {
+    val ex = LocalExplain.current
+    Row(Modifier.anchor(name).fillMaxWidth().combinedClickable(onClick = act, onLongClick = { ex(name, role) })
+        .padding(start = 16.dp, end = 16.dp, top = (10 * sg()).dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(role, color = C.muted, fontSize = 13.sp)
+        }
+        AppSwitch(on, { act() })
+    }
 }

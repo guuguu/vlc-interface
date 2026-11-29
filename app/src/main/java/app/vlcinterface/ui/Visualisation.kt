@@ -1217,9 +1217,9 @@ fun VisualisationSettings() {
         // Full-screen brightness: the phone's own, or a level of its own (also set by swiping on the full screen).
         run {
             var fbHelp by remember { mutableStateOf(false) }
-            if (fbHelp) HelperDialog("Full-screen brightness", SettingHelp.text("Full-screen brightness", "")) { fbHelp = false }
+            if (fbHelp) HelperDialog("Visualisation full-screen brightness", SettingHelp.text("Visualisation full-screen brightness", "")) { fbHelp = false }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Full-screen brightness", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Full-screen brightness").weight(1f).explain("Full-screen brightness"))
+                Text("Visualisation full-screen brightness", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Visualisation full-screen brightness").weight(1f).explain("Visualisation full-screen brightness"))
                 Pill("Phone's own", selected = v.fsBright <= 0f, filled = v.fsBright <= 0f) {
                     set(v.copy(fsBright = if (v.fsBright <= 0f) 0.6f else -1f)); if (AutoHelp.ok("vis", "fbHelp")) fbHelp = true }
             }

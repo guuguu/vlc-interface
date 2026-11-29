@@ -19,10 +19,10 @@ object SettingHelp {
         "Resume where I left off" to "A video opened again starts where you stopped it last time; the position is kept per file, on the phone, together with its audio and subtitle choices.\n\n" +
             "Songs always start from their beginning (an album or playlist keeps its own place instead). Off: every video starts from 0.\n\n" +
             "Positions can be exported with the setup (Resume positions). Default: on.",
-        "Keep audio in background" to "Music, radio and a video's sound go on when you leave the app or lock the screen, with Play / Pause / Next in the notification and on the lock screen.\n\n" +
+        "Keep playing when the app is in the background" to "Music, radio and a video's sound go on when you leave the app or lock the screen, with Play / Pause / Next in the notification and on the lock screen.\n\n" +
             "Off: leaving the app pauses playback. Background playback uses a little battery for the sound and, for network songs, the Wi-Fi or mobile data that streams them.\n\n" +
             "Default: on.",
-        "Background playback" to "Android may stop apps in the background to save battery, which can cut a playlist, a radio recording or an alarm preparation while you use other apps or the screen is off.\n\n" +
+        "Android lets the app run in the background (battery)" to "Android may stop apps in the background to save battery, which can cut a playlist, a radio recording or an alarm preparation while you use other apps or the screen is off.\n\n" +
             "'Unrestricted' tells Android to leave the app running. The app only works in the background while it plays, records or prepares an alarm, so the cost is small.\n\n" +
             "Tap it to open Android's battery page for the app.",
         // ---------------------------------------------------------------- Audio
@@ -199,7 +199,7 @@ object SettingHelp {
             "Small: the bars stay near a steady height and only ripple with the music; big: they swing from almost nothing up to the " +
             "full frame on every beat. In Lava flow it's the bars' amplitude (the lava has its own slider). Sensitivity then lifts the whole movement higher or lower. From ×0.4 to ×2.5; default ×1. " +
             "The preview shows it live while you hold the slider still.",
-        "Full-screen brightness" to "How bright the screen is while the visualisation fills the screen. " +
+        "Visualisation full-screen brightness" to "How bright the screen is while the visualisation fills the screen. " +
             "Phone's own: the phone's usual brightness. Otherwise the level set here, from 1 % (a dim night light) to 100 %. " +
             "Sliding up or down on the left half of the full-screen visualisation changes it too, and that level is kept for next time (the right half sets the sound volume). " +
             "Leaving full screen always gives the phone its own brightness back. Default: Phone's own.",

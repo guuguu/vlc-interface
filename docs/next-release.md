@@ -1977,3 +1977,20 @@
 ## Library / Playlists header and tab order (requested 2026-11-29 15:31)
 - Header row: the Settings symbol first on the left, a little bigger; then back (when there's a page behind), the output, the page's own buttons (▶ Audio / Video, +, ⋮); the power (Exit) always last on the right — on Playlists too. (The players already end with it.)
 - Library tabs in this order: Internal · Songs · Radio · LAN · Internet — the same with the Video switch (Songs becomes Videos).
+
+## Permission switches that act, and an Android permissions page (requested 2026-11-29 15:40)
+- **Battery unrestricted** (Alarm clock → System) and **Android lets the app run in the background** (Playback & gestures): once the app is already unrestricted, Android ignores its own question, so the tap did nothing. Now the tap opens the app's page in Android (battery there), where it can be set back; when not unrestricted it still asks. Exact alarms and Full-screen alarm fall back to the app's page where Android has no page of their own. The switches read Android's state again when you come back.
+- **Settings → Android permissions** (new page, in the main list and in the links order): every permission the app uses — Notifications, Music and videos, All files access, Nearby devices (Bluetooth), Alarms and reminders, Full-screen notifications, Battery unrestricted, Calendar, Location, Screen saver, Phone music folders — each with what it's for, a switch showing Android's state now and the same action as its row elsewhere (asks, or opens Android's page); what's missing without it; and the permissions granted at install. The rows also stay where they were. In the settings search.
+
+## Settings pages reorganised (settings review, applied 2026-11-29 15:40)
+- Removed "Automatic scanning" and "Watch folders for changes" (nothing used them).
+- Auto-rotate set once, in Look → Sizes and spacing; Video → Rotation shows it and opens Look.
+- Renamed: "Keep playing when the app is in the background"; "Android lets the app run in the background (battery)".
+- Preamps named by what they cover: "Preamp – all sound" (Audio, says it adds to the others), "Preamp – this device" (per output), "Preamp – this song" / "Preamp – this station" (player menus); also in the sound details.
+- "Visualisation full-screen brightness" and "Clock full-screen brightness" (one search entry each).
+- Each colour picker is titled with what it colours (accent – files / radio, switch on / off, floating button, clock on the video, scrolling name).
+- About and licences on the main Settings page: version, libVLC, the MP3 encoder (moved from Radio).
+- "Use the library root again" says it forgets the chosen folder.
+- One page **Network, NAS and VPN**: your shares (each opens its card; Add a share), VPN, SMB1, Song links (Spotify). Old VPN links open it.
+- **Look** in subsections: Sizes and spacing (Auto-rotate, scroll bar, button size, plus Text size / Page titles size / Vertical spacing moved from the main page, list row spacing), Players, Floating button, Pop-ups and menus, Colours, Alarm rows, Scrolling names (all 7 autoscroll speeds; Video, Radio and Library link there), Order of the Settings links. The main page keeps Touch guard, the wizard and a link to the sizes.
+- Audio links to Sound check (in Logs). Logs → Player: "Playback events: skips, output changes, volume resets, restarts". Automatic ReplayGain: "with the VPN on, nothing is scanned (done at home)". Home NAS through the VPN: only playing (and album pictures on Wi-Fi).

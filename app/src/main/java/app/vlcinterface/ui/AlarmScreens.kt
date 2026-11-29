@@ -536,17 +536,21 @@ fun ColumnScope.AlarmSettingsBody(nav: Navigator) {
             SectionTitle("System")
             CardBox {
                 HToggleRow("Next alarm in a notification", "", g.nextInNotif) { set(g.copy(nextInNotif = it)) }; Divider()
+                // Read again each time the app comes back from Android's page (the switches didn't follow before).
+                @Suppress("UNUSED_VARIABLE") val back = resumeTick()
                 val exact = AlarmScheduler.canExact(ctx)
                 // On / off states as switches (2026-11-28 10:33): the switch shows what Android allows now; a tap opens
                 // Android's page for it (the state is read again when you come back).
                 HToggleRow("Exact alarms", if (exact) "Allowed: alarms ring on the minute, also in battery saving" else "Not allowed: alarms may be late", exact) {
-                    try { ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) {}
+                    try { ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))) }
+                    catch (_: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) {} }
                 }
                 if (Build.VERSION.SDK_INT >= 34) {
                     Divider()
                     val fs = ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
                     HToggleRow("Full-screen alarm", if (fs) "The ringing screen shows over the lock screen" else "Not allowed: only a notification", fs) {
-                        try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) {}
+                        try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.packageName))) }
+                        catch (_: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) {} }
                     }
                 }
                 Divider()
@@ -638,11 +642,11 @@ fun ClockAspectScreen(nav: Navigator) {
             fun fsHint(k: String) { if (fsHelpers && fsShown.add(k) && AutoHelp.ok("clock", k)) fsHelp(k) }
             CardBox {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Full-screen brightness", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Full-screen clock brightness").weight(1f).helpOn("Full-screen clock brightness"))
-                    Pill("Phone's own", selected = a.fsBright <= 0f, filled = a.fsBright <= 0f) { set(a.copy(fsBright = if (a.fsBright <= 0f) 0.6f else -1f)); fsHint("Full-screen clock brightness") }
+                    Text("Clock full-screen brightness", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Clock full-screen brightness").weight(1f).helpOn("Clock full-screen brightness"))
+                    Pill("Phone's own", selected = a.fsBright <= 0f, filled = a.fsBright <= 0f) { set(a.copy(fsBright = if (a.fsBright <= 0f) 0.6f else -1f)); fsHint("Clock full-screen brightness") }
                 }
-                if (a.fsBright > 0f) SliderRow("Full-screen clock brightness", a.fsBright, 0.01f..1f, "${(a.fsBright * 100).toInt()} %") {
-                    set(a.copy(fsBright = (Math.round(it * 100f) / 100f).coerceIn(0.01f, 1f))); fsHint("Full-screen clock brightness") }
+                if (a.fsBright > 0f) SliderRow("Clock full-screen brightness", a.fsBright, 0.01f..1f, "${(a.fsBright * 100).toInt()} %") {
+                    set(a.copy(fsBright = (Math.round(it * 100f) / 100f).coerceIn(0.01f, 1f))); fsHint("Clock full-screen brightness") }
                 Text("The screen stays on while the clock is full screen. There, slide up / down on the left half for the brightness (kept here), on the right half for the sound volume.",
                     color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
                 Divider()
@@ -655,7 +659,7 @@ fun ClockAspectScreen(nav: Navigator) {
                     STextButton({ tickColour = true }) { Text("Change") }
                     STextButton({ set(a.copy(tickerColor = 0xFFFFFFFFL, tickerSp = 36)) }) { Text("Reset") }
                 }
-                if (tickColour) ColorPickDialog(a.tickerColor, onDismiss = { tickColour = false }) { c -> set(a.copy(tickerColor = c)); tickColour = false; fsHint("Scrolling name") }
+                if (tickColour) ColorPickDialog(a.tickerColor, onDismiss = { tickColour = false }, title = "Colour of the scrolling name") { c -> set(a.copy(tickerColor = c)); tickColour = false; fsHint("Scrolling name") }
                 // Preview of the name at its size and colour.
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text("Artist – Title", color = Color(a.tickerColor), fontSize = a.tickerSp.sp, maxLines = 1, softWrap = false)
@@ -715,7 +719,7 @@ private val LocalHelp = androidx.compose.runtime.staticCompositionLocalOf<(Strin
 internal val HELP: Map<String, String> = mapOf(
     "Scrolling name size" to "The letter size of the name of what's playing gliding along the full-screen clock — the same upright and sideways (16–96 sp, default 36). Its colour is set just under it; Reset puts back white and 36 sp.",
     "Scrolling name" to "The name of what's playing gliding along the full-screen clock (double tap on the clock in the song or radio player): \"Scrolling name size\" is its letter size, the same upright and sideways (16–96 sp, default 36), and \"Scrolling name colour\" its colour (any colour from the colour editor; default white). No frame and no background. Upright it runs along the bottom under the clock; sideways in the space beside the clock, which keeps its full size. Reset puts back white and 36 sp.",
-    "Full-screen clock brightness" to "The full-screen clock: a double tap on the clock in the song or radio player opens it (a double tap there goes back; a long press on the clock opens Clock aspect). It turns with the phone, keeps the screen on, carries the play / pause button and the name of what's playing, and closes by itself when an alarm rings; the night dimming dims all of it. Slide up / down on its left half for the brightness, on its right half for the sound volume.\n\nFull-screen brightness: the screen's brightness while the clock is full screen. \"Phone's own\" keeps the phone's brightness; otherwise a level of its own, 1–100 %. The screen stays on while the full-screen clock is shown, and the clock turns with the phone. Sliding up or down on the left half of the full screen changes it too, and is kept here (the right half sets the sound volume). Leaving gives the phone its own brightness back.",
+    "Clock full-screen brightness" to "The full-screen clock: a double tap on the clock in the song or radio player opens it (a double tap there goes back; a long press on the clock opens Clock aspect). It turns with the phone, keeps the screen on, carries the play / pause button and the name of what's playing, and closes by itself when an alarm rings; the night dimming dims all of it. Slide up / down on its left half for the brightness, on its right half for the sound volume.\n\nFull-screen brightness: the screen's brightness while the clock is full screen. \"Phone's own\" keeps the phone's brightness; otherwise a level of its own, 1–100 %. The screen stays on while the full-screen clock is shown, and the clock turns with the phone. Sliding up or down on the left half of the full screen changes it too, and is kept here (the right half sets the sound volume). Leaving gives the phone its own brightness back.",
     "Under the city" to "The small line under the city's name on the clock. All: the time zone (e.g. UTC+1) and the temperature at the " +
         "city now > 6 hours later (e.g. 15°>18°), changing every 5 seconds. Time zone or Temperatures: always that one. " +
         "The temperature now is measured at the nearest airport weather station (within 35 km; else the forecast for the city), the one in 6 hours is the forecast; refreshed every 15 min. Until they're known the time zone is shown.",
