@@ -28,6 +28,13 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Exit switches the playback and ReplayGain services off for Android (see exitApp, 2026-11-29 12:32); any start of
+        // the app — opened, an alarm, the phone starting — switches them on again before anything can need them.
+        for (c in listOf(app.vlcinterface.player.PlaybackService::class.java, app.vlcinterface.sources.RgScanService::class.java)) try {
+            val cn = android.content.ComponentName(this, c)
+            if (packageManager.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP)
+        } catch (_: Exception) {}
         store = Store(this)
         ServerLog.init(this)
         app.vlcinterface.data.CrashLog.init(this)        // crashes now, and why the app ended last time

@@ -1897,3 +1897,10 @@
 - On mobile data, the song player and the video player now show the same red line as the radio player: "On mobile data · this song 12.4 MB · songs total 85 MB" ("this video … · videos total …"), live, every second.
 - Where: song player under the artist / album (by the VPN-NAS button); video player upright under the title, sideways in the top bar under its buttons (when it's pulled down). The radio player keeps its line.
 - Each player keeps its own total for the app run (radio, songs, videos); what an item used is added when the next one starts. Counted the same way as the radio: everything the app receives while that item plays.
+
+# After 1.124.0
+
+## Android 12: the app woken again after Exit (error logs 2026-11-29 11:04 / 11:09, the Android 12 phone on 1.117.0)
+- **Seen:** Exit at 11:07:09 (process ended); a new process at 11:07:14 — 5 s later, nothing opened — ended 2 s after by 1.117's guard (the playback service started again by Android, with nothing to do). So 1.117 closes it again, but it is still woken for a moment.
+- **Why:** on Android 10–14, when a process ends while a start of its service hasn't finished (the screen's thread busy at Exit), Android counts the service as "to be restarted" and starts it — and the app — again a few seconds later. Android 15+ (the Android 17 phone) doesn't.
+- **Now:** Exit switches the playback and ReplayGain services off for Android before the process ends. Android then drops every start or restart of them that is pending, and nothing can start them until the app starts again for any reason (opened, an alarm, the phone starting), which switches them back on first. Alarms are unaffected (their service is kept as it was). If Android still starts the service, the Player log (in "Collect error logs") now says so at once.

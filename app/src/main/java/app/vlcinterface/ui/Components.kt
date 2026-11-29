@@ -1071,6 +1071,15 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
     // 18:20: the alarm side ends too (wake check, guard timer, service) — nothing of the app keeps running or comes back by
     // itself; only an alarm or a snooze due later starts it again at its time.
     if (!restart) try { app.vlcinterface.alarm.AlarmEngine.onExit(a) } catch (_: Exception) {}
+    // Android 12 woke the app again a few seconds after Exit (2026-11-29 11:07, error log: a new process started 5 s after
+    // Exit, ended by the 1.117 guard 2 s later). A start of the playback service that hadn't finished when the process
+    // ended makes Android 10–14 start the service again — and so the app. The playback and ReplayGain services are now
+    // switched off for Android before the process ends: Android drops every start or restart of them pending, and nothing
+    // can start them until the app itself starts again (App.onCreate switches them back on).
+    if (!restart) for (c in listOf(app.vlcinterface.player.PlaybackService::class.java, app.vlcinterface.sources.RgScanService::class.java)) try {
+        a.packageManager.setComponentEnabledSetting(android.content.ComponentName(a, c),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+    } catch (_: Exception) {}
     try { a.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putLong("exitAt", System.currentTimeMillis()).commit() } catch (_: Exception) {}
     // The app's clock as the phone's screen saver (2026-11-28 10:12): Android starts the app whenever the screen saver
     // starts (charging, docked) — the process seen again after Exit. On Exit it is switched off for Android until the
