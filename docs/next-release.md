@@ -2020,3 +2020,6 @@
 
 ## Select all and Add all to queue in a song's menu (requested 2026-11-29 18:53)
 - Inside a folder (phone or network), the long-press menu of a song or video has two more choices under Select…: **Select all** (every song, video and subfolder of the folder selected, with the usual selection bar: Play selected, + Queue …) and **Add all to queue (N)** (every song / video of the folder, in the list's order, added to the queue; the item playing goes on; a note says how many were added and how many were already in it).
+
+## ReplayGain scan menu defaults (requested 2026-11-29 18:56)
+- The "ReplayGain scan…" window now opens with: **All files** in the folder (when the song's folder has others; else just the file), **Per file (track gain only)**, and **Re-scan files that already have tags** ticked. Each can still be changed before starting.

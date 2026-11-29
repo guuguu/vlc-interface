@@ -163,3 +163,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 111. **2026-11-29 18:50 — Settings sliders: name and value on top, slider full width under them, each in its own area.** Not built yet.
 112. **2026-11-29 18:52 — Slider areas slimmer.** Not built yet.
 113. **2026-11-29 18:53 — Song menu inside a folder: Select all, Add all to queue.** Not built yet.
+114. **2026-11-29 18:56 — ReplayGain scan defaults: all files, per file, re-scan files with tags.** Not built yet.

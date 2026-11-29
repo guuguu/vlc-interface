@@ -73,13 +73,14 @@ import app.vlcinterface.sources.RgTarget
 fun RgScanDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, initialMode: RgMode = RgMode.ALBUMS_BY_TAGS, title: String = "ReplayGain scan", onDone: () -> Unit) {
     val ctx = LocalContext.current
     var items by remember { mutableStateOf<List<PlayItem>?>(null) }
-    var mode by remember { mutableStateOf(initialMode) }
+    // Defaults (2026-11-29 18:56): all files, per file (track gain), re-scan files that already have tags.
+    var mode by remember { mutableStateOf(RgMode.TRACK) }
     var target by remember { mutableStateOf(RgTarget.FILES) }
-    var rescan by remember { mutableStateOf(false) }
+    var rescan by remember { mutableStateOf(true) }
     // One file picked: scan just it, or every song in its folder.
     var single by remember { mutableStateOf<PlayItem?>(null) }
     var folder by remember { mutableStateOf<List<PlayItem>?>(null) }
-    var wholeFolder by remember { mutableStateOf(false) }
+    var wholeFolder by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         val l = collect().filter { it.isMusic }
         items = l
@@ -100,12 +101,12 @@ fun RgScanDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, initialM
                 if (single != null) {
                     Text("Files", color = C.text, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth().clickable { wholeFolder = false }, verticalAlignment = Alignment.CenterVertically) {
-                        SRadioButton(!wholeFolder, { wholeFolder = false })
+                        SRadioButton(!wholeFolder || folder == null, { wholeFolder = false })
                         Text("Just the selected file", color = C.text, fontSize = 14.sp)
                     }
                     val f = folder
                     Row(Modifier.fillMaxWidth().clickable(enabled = f != null) { wholeFolder = true }, verticalAlignment = Alignment.CenterVertically) {
-                        SRadioButton(wholeFolder, { if (f != null) wholeFolder = true }, enabled = f != null)
+                        SRadioButton(wholeFolder && f != null, { if (f != null) wholeFolder = true }, enabled = f != null)
                         Text(if (f != null) "All files in its folder (${f.size})" else "All files in its folder (none other found)",
                             color = if (f != null) C.text else C.muted, fontSize = 14.sp)
                     }
