@@ -2043,3 +2043,10 @@
 
 ## Pop-ups never under the hand (reported 2026-11-29 19:14)
 - A pop-up or helper opened by a touch gets at most the room on the larger side of the touch: above it whenever it fits there, else under it; when it's taller than that room it shrinks and its text scrolls — it no longer falls back to the middle of the screen, under the finger.
+
+# After 1.133.0
+
+## Android 12: started again after Exit when the connection changed (reported 2026-11-29 19:28)
+- **Cause:** going from Wi-Fi to mobile data (or between any networks), the mobile network sets the phone's time / time zone, and Android tells every app that listens for that — the app listened (to set its alarms for the new time), so Android started it again after Exit.
+- **Now:** the time / time-zone listener is its own part of the app. On Exit it's switched off for Android when no alarm needs it (no alarm on, no short alarm on), so a connection change can't start the app; opening the app switches it on again. With alarms on it stays (they must follow a new time zone), but a start by it with nothing open or playing sets the alarms and closes the app again within 1.5 s.
+- Checked for every other way a connection change could start the app: nothing else listens for network changes from outside the app (the network watchers live only while the app runs).

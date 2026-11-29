@@ -35,6 +35,7 @@ class App : Application() {
             if (packageManager.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
                 packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP)
         } catch (_: Exception) {}
+        app.vlcinterface.alarm.TimeChangeReceiver.set(this, true)
         store = Store(this)
         ServerLog.init(this)
         app.vlcinterface.data.CrashLog.init(this)        // crashes now, and why the app ended last time

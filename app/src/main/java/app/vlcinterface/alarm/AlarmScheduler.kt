@@ -220,3 +220,44 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * The phone's time or time zone changed (2026-11-29 19:28: on Android 12 the app was started again after Exit when the
+ * connection went from Wi-Fi to mobile data — the mobile network sets the time / zone and Android tells every app that
+ * listens). Alarms are set again for the new time. After Exit it's switched off when no alarm needs it (no alarm on,
+ * no short alarm on); a start by it with nothing else to do closes the app again at once.
+ */
+class TimeChangeReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val fresh = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis() < 5_000
+        app.vlcinterface.App.entered("the phone's time / time zone changed (" + (intent.action?.substringAfterLast('.') ?: "?") + ")")
+        try { AlarmScheduler.reschedule(ctx, checkMissed = false) } catch (_: Exception) {}
+        try { ShortAlarms.scheduleAll(ctx) } catch (_: Exception) {}
+        // Started only for this (nothing open, nothing playing): closed again right away.
+        if (fresh && app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null) {
+            val pending = try { goAsync() } catch (_: Exception) { null }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try { pending?.finish() } catch (_: Exception) {}
+                if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null)
+                    android.os.Process.killProcess(android.os.Process.myPid())
+            }, 1_500)
+        }
+    }
+
+    companion object {
+        /** Exit: off for Android when no alarm needs the new time; App.onCreate switches it on again. */
+        fun onExit(ctx: Context) {
+            val needed = try {
+                val d = Alarms.current
+                if (ShortAlarms.list.value.isEmpty()) ShortAlarms.load(ctx)
+                (d.global.systemOn && d.alarms.any { it.on }) || ShortAlarms.list.value.any { it.on }
+            } catch (_: Exception) { true }
+            if (!needed) set(ctx, false)
+        }
+        fun set(ctx: Context, on: Boolean) = try {
+            ctx.packageManager.setComponentEnabledSetting(android.content.ComponentName(ctx, TimeChangeReceiver::class.java),
+                if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP)
+        } catch (_: Exception) {}
+    }
+}

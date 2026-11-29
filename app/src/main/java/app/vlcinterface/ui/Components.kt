@@ -1199,6 +1199,8 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
     } catch (_: Exception) {}
     try { a.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putLong("exitAt", System.currentTimeMillis()).commit() } catch (_: Exception) {}
+    // The phone's time / zone set by the network on a connection change woke the app after Exit (2026-11-29 19:28).
+    if (!restart) app.vlcinterface.alarm.TimeChangeReceiver.onExit(a)
     // The app's clock as the phone's screen saver (2026-11-28 10:12): Android starts the app whenever the screen saver
     // starts (charging, docked) — the process seen again after Exit. On Exit it is switched off for Android until the
     // app is opened again (then it's back as before; meanwhile the phone shows its own screen saver or none).
