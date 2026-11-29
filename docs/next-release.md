@@ -2061,3 +2061,6 @@
 - **Now:** the swipe starts from the phone's level now and counts on the phone slider's own scale (Android's curve), so the % shown is the phone's %.
   - With **Modify system settings** allowed (new row on Settings → Android permissions): the swipe sets the phone's own brightness — nothing locked, the phone's slider moves with it and keeps it (auto-brightness is switched to manual when the swipe is used).
   - Without it: the swipe brightens only the app's window, and that's dropped as soon as the phone's brightness is changed (the phone wins) and when the video player closes; a hint says once how to allow it.
+
+## Back from a video: the start volume (requested 2026-11-29 19:40)
+- Going from the video player to the song or radio player (the player buttons, or anything that starts a song / station after a video), the volume goes back to Settings → Audio → Start volume on the output in use (on an output picked in the app, through the app's own volume). Not while an alarm rings. Written to the Player log.

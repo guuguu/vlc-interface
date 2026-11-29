@@ -1164,6 +1164,28 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
     }
 
+    /**
+     * Back from the video player to songs or radio (2026-11-29 19:40): the volume goes back to the app's start volume
+     * (Settings → Audio → Start volume) on the output in use — a film is often watched louder. Not while an alarm rings.
+     */
+    private var lastKindStarted = ""
+    private fun volumeAfterVideo(item: PlayItem) {
+        val kind = if (item.isRadio) "radio" else if (item.isMusic) "songs" else "video"
+        val was = lastKindStarted; lastKindStarted = kind
+        if (was != "video" || kind == "video") return
+        if (app.vlcinterface.alarm.AlarmEngine.ui.value.phase != "idle") return
+        val start = store.current.settings.startVolume.coerceIn(0, 100)
+        val out = app.vlcinterface.App.instance.output
+        if (out.overriding) {
+            val streamPct = try { out.volumePercent() } catch (_: Exception) { 100 }
+            setAppVolume(if (streamPct <= 0) 1f else start / streamPct.toFloat())
+        } else {
+            try { app.vlcinterface.App.instance.applyStartVolume() } catch (_: Exception) {}
+            setAppVolume(1f)
+        }
+        ServerLog.log("player", "volume", "", "", true, "Back from a video to ${if (kind == "radio") "the radio" else "songs"}: start volume ($start %) set")
+    }
+
     // ---------- volume on a device the app picked itself ----------
 
     /** App volume 0…2 (1 = as the device is set), used only while [OutputRouter.overriding]. */
@@ -2618,6 +2640,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // last moment isn't played at the start volume (2026-11-23 01:04).
         am.requestAudioFocus(focusRequest)
         volumeAfterIdle()
+        volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
         endHandled = false; lastTick = 0L
         mp.play()
