@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -442,6 +444,9 @@ fun AndroidPermissionsBody() {
     }
     val list = remember { allPerms() }
     @Suppress("UNUSED_VARIABLE") val t = tick + bump
+    // Double tap anywhere on the page (16:01): back to the top, where "not granted" goes on to the next one.
+    Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures(onDoubleTap = { PermsPage.toTop++ }) },
+        verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
     // Count on top (2026-11-29 15:59): "N granted / M not granted"; rows not used on this Android version aren't counted.
     val states = list.map { it.granted(ctx) }
     val yes = states.count { it == true }; val no = states.count { it == false }; val na = states.count { it == null }
@@ -450,11 +455,16 @@ fun AndroidPermissionsBody() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$yes granted", color = WIZ_GREEN, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("  /  ", color = C.muted, fontSize = 20.sp)
-                // A tap on "not granted" (16:00): the page scrolls to the first permission not granted and lights it.
-                val firstNo = list.firstOrNull { it.granted(ctx) == false }?.name
+                // A tap on "not granted" (16:00): the page scrolls to the next permission not granted (the first one the
+                // first time, 16:01: then the one after the last shown, round) and lights it; a double tap goes back up.
+                val noIdx = states.indices.filter { states[it] == false }
                 Text("$no not granted", color = if (no > 0) C.bad else C.muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = firstNo != null) {
-                        firstNo?.let { SettingsAnchor.go("perms", it, null) } }.padding(horizontal = 4.dp, vertical = 2.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(enabled = noIdx.isNotEmpty(),
+                        onDoubleClick = { PermsPage.toTop++ }, onClick = {
+                            val k = noIdx.firstOrNull { it >= PermsPage.nextFrom } ?: noIdx.first()
+                            PermsPage.nextFrom = k + 1
+                            SettingsAnchor.go("perms", list[k].name, null)
+                        }).padding(horizontal = 4.dp, vertical = 2.dp))
             }
             if (na > 0) Text("$na not used on this Android version", color = C.muted, fontSize = 12.sp)
         }
@@ -485,13 +495,20 @@ fun AndroidPermissionsBody() {
     Text("Every permission the app uses, one row each. The same switches stay on their own pages too (Playback & gestures, " +
         "Library & files, Alarm clock). A tap asks, or opens Android's page; the switch follows when you come back.",
         color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Android permissions page: double tap → back to the top; where "not granted" goes next. */
+object PermsPage {
+    var toTop by mutableIntStateOf(0)
+    var nextFrom = 0
 }
 
 /** One permission: name, what it's for, and a switch with Android's state (a tap anywhere on the row acts). */
 @Composable
 private fun PermRow(name: String, role: String, on: Boolean, act: () -> Unit) {
     val ex = LocalExplain.current
-    Row(Modifier.anchor(name).fillMaxWidth().combinedClickable(onClick = act, onLongClick = { ex(name, role) })
+    Row(Modifier.anchor(name).fillMaxWidth().combinedClickable(onClick = act, onLongClick = { ex(name, role) }, onDoubleClick = { PermsPage.toTop++ })
         .padding(start = 16.dp, end = 16.dp, top = (10 * sg()).dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

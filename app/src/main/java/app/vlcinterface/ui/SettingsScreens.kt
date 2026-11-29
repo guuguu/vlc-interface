@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -185,6 +186,12 @@ fun SettingsGroupScreen(nav: Navigator, id: String) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         BackHeader(SETTINGS_GROUPS.toMap()[id] ?: "Settings", nav)
+        // Android permissions: a double tap on the page scrolls back to the top (2026-11-29 16:01).
+        if (id == "perms") {
+            val up = PermsPage.toTop
+            LaunchedEffect(up) { if (up > 0) scroll.animateScrollTo(0) }
+            DisposableEffect(Unit) { PermsPage.nextFrom = 0; onDispose { } }
+        }
         Column(Modifier.weight(1f).anchorViewport(scroll, id).scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             SettingsGroupBody(nav, id)
             Box(Modifier.height(24.dp))
