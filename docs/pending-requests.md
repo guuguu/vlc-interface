@@ -154,3 +154,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 102. **2026-11-29 15:31 — Library/Playlists header: Settings first (bigger), power last; tabs Internal · Songs · Radio · LAN · Internet (also Video).** Not built yet.
 103. **2026-11-29 15:40 — Battery unrestricted switch acts again (opens Android's page once unrestricted); Settings → Android permissions page with every permission (rows kept where they were); all settings-review proposals applied.** Not built yet.
 104. **2026-11-29 15:52 — Android permissions page: every permission on its own row (no "granted at install" group), each with "If not granted: …" under it.** Not built yet.
+105. **2026-11-29 15:59 — Android permissions page: "N granted / M not granted" count on top.** Not built yet.

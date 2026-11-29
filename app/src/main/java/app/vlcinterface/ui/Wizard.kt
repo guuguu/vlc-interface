@@ -442,6 +442,19 @@ fun AndroidPermissionsBody() {
     }
     val list = remember { allPerms() }
     @Suppress("UNUSED_VARIABLE") val t = tick + bump
+    // Count on top (2026-11-29 15:59): "N granted / M not granted"; rows not used on this Android version aren't counted.
+    val states = list.map { it.granted(ctx) }
+    val yes = states.count { it == true }; val no = states.count { it == false }; val na = states.count { it == null }
+    CardBox {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = (12 * sg()).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$yes granted", color = WIZ_GREEN, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("  /  ", color = C.muted, fontSize = 20.sp)
+                Text("$no not granted", color = if (no > 0) C.bad else C.muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            if (na > 0) Text("$na not used on this Android version", color = C.muted, fontSize = 12.sp)
+        }
+    }
     CardBox {
         list.forEachIndexed { i, p ->
             if (i > 0) Divider()
