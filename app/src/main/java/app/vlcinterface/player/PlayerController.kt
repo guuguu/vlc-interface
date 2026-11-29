@@ -443,6 +443,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     fun applySoundChain() {
+        app.vlcinterface.ui.VisSync.apply(currentOutputName)
         val st = store.current
         val dev = currentOutputName
         val rg = (if (NativeAudio.active && _state.value.item?.isMusic == true) rgDb else 0f) +

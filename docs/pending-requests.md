@@ -176,3 +176,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 124. **2026-11-29 19:39 — Video brightness swipe in step with the phone (phone scale, phone wins, sets the phone brightness when allowed).** In 1.134.0.
 125. **2026-11-29 19:40 — From video back to songs / radio: start volume set.** In 1.134.0.
 126. **2026-11-29 19:42 — Short alarms pause every player; sound made sure (fallbacks, logged).** In 1.134.0.
+127. **2026-11-29 20:40 — Visualisation ahead of the sound (swipe / slider, per output device, sound untouched).** Not built yet.

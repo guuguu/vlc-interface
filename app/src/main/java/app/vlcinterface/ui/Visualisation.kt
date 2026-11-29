@@ -2,6 +2,7 @@
 
 package app.vlcinterface.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
@@ -380,7 +381,27 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
 @Composable
 fun VisArea(modifier: Modifier) {
     val v = Alarms.state.collectAsState().value.vis
-    VisCanvas(v, modifier, live = true)
+    // A sideways swipe moves the pictures ahead of the sound (right = further ahead), kept for the output in use (20:40).
+    var dragging by remember { mutableStateOf(false) }
+    var acc by remember { mutableStateOf(0f) }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier.pointerInput(Unit) {
+        detectHorizontalDragGestures(onDragStart = { dragging = true; acc = VisSync.shown.toFloat() },
+            onDragEnd = { dragging = false }, onDragCancel = { dragging = false }) { ch, dx ->
+            ch.consume()
+            acc = (acc + with(dens) { dx.toDp().value } * 4f).coerceIn(0f, VisSync.MAX.toFloat())
+            VisSync.set((Math.round(acc / 10f) * 10))
+        }
+    }) {
+        VisCanvas(v, Modifier.fillMaxSize(), live = true)
+        if (dragging) {
+            val avail = app.vlcinterface.player.NativeAudio.visAheadMax()
+            Text("Pictures ahead: ${VisSync.shown} ms" + if (avail > 0) " · sound queued: $avail ms" else "",
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color(0x99000000), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp))
+        }
+    }
 }
 
 /** The visualisation itself (full screen or a preview). */
@@ -1168,6 +1189,24 @@ fun VisualisationSettings() {
             }
         }
     }
+    // Pictures ahead of the sound (2026-11-29 20:37 / 20:40): per output device; only the pictures move.
+    run {
+        var avail by remember { mutableStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { avail = app.vlcinterface.player.NativeAudio.visAheadMax(); kotlinx.coroutines.delay(1000) } }
+        var syncHelp by remember { mutableStateOf(false) }
+        if (syncHelp) HelperDialog("Pictures ahead of the sound", SettingHelp.text("Pictures ahead of the sound", "")) { syncHelp = false }
+        CardBox {
+            Column(Modifier.padding(horizontal = 4.dp, vertical = (6 * sg()).dp)) {
+                SliderArea("Pictures ahead of the sound", "${VisSync.shown} ms", Modifier.padding(horizontal = 8.dp), labelMod = Modifier.explain("Pictures ahead of the sound")) {
+                    ThinSlider(VisSync.shown.toFloat(), { VisSync.set(Math.round(it / 10f) * 10) }, valueRange = 0f..VisSync.MAX.toFloat(),
+                        onHoldStill = { if (AutoHelp.ok("vis", "syncHelp")) syncHelp = true })
+                }
+                Text("For ${VisSync.deviceName()} · also: swipe sideways on the visualisation in the player's picture place" +
+                    if (avail > 0) " · sound queued now: $avail ms (the most the pictures can be ahead)" else "",
+                    color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            }
+        }
+    }
     CardBox {
         Text("Pattern", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Pattern").padding(start = 16.dp, top = 10.dp))
         Box {
@@ -1476,4 +1515,27 @@ private fun DrawScope.drawEpicycles(m: VisMotion, a: Float, col: (Float) -> Colo
         drawCircle(Color.White.copy(alpha = 0.10f * a), r, Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
         x += r * cos(q[0] * now); y += r * sin(q[0] * now) * ky.coerceIn(0.6f, 1.8f)
     }
+}
+
+/**
+ * Visualisation in step with the music (2026-11-29 20:37 / 20:40): the pictures can be moved AHEAD of the sound (never
+ * behind) by reading the sound already queued in the engine for the coming moments — only the pictures move, the sound
+ * isn't touched. Kept per output device (Bluetooth delays differ); set with a sideways swipe on the visualisation in
+ * the player's picture place, or the slider on Settings → Visualisation.
+ */
+object VisSync {
+    private fun prefs() = app.vlcinterface.App.instance.getSharedPreferences("vissync", android.content.Context.MODE_PRIVATE)
+    var shown by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    private var device = ""
+    fun ms(dev: String): Int = try { prefs().getInt("d:$dev", 0) } catch (_: Exception) { 0 }
+    fun apply(dev: String) { device = dev; shown = ms(dev); app.vlcinterface.player.NativeAudio.visAhead(shown) }
+    fun set(v: Int) {
+        val c = v.coerceIn(0, MAX)
+        shown = c
+        try { prefs().edit().putInt("d:$device", c).apply() } catch (_: Exception) {}
+        app.vlcinterface.player.NativeAudio.visAhead(c)
+    }
+    fun deviceName() = device.ifEmpty { "this output" }
+    const val MAX = 3000
 }

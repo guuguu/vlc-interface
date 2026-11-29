@@ -46,6 +46,12 @@ object NativeAudio {
     fun trebleBand(peak: Boolean, hz: Float, width: Float) { if (active) try { setTrebleBand(if (peak) 1 else 0, hz, width) } catch (_: Throwable) {} }
     private external fun setDeep(on: Boolean)
     private external fun setPreferredRate(hz: Int)
+    private external fun setVisAhead(ms: Int)
+    private external fun visAheadAvail(): Int
+    /** Visualisation pictures ahead of the sound by [ms] (only what they read; the sound isn't touched). */
+    fun visAhead(ms: Int) { if (loaded) try { setVisAhead(ms) } catch (_: Throwable) {} }
+    /** How far ahead of what's heard the queued sound reaches now, in ms (0 when nothing plays through the engine). */
+    fun visAheadMax(): Int = if (active) try { visAheadAvail() } catch (_: Throwable) { 0 } else 0
 
     /** Music: biggest output buffer (steady Bluetooth); video: normal buffer (picture and sound in step). */
     fun deepBuffer(on: Boolean) { if (active) try { setDeep(on) } catch (_: Throwable) {} }

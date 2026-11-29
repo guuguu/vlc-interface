@@ -336,7 +336,7 @@ object ExportExtras {
         "tone.bin" to ExportCat.TONE,                 // Loudness / Treble / Preamp kept per song and station (01:12)
     )
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
-    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon")
+    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync")
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending",
         "rgpatch", "subtitles-undo", "subtitles/", "tags.json")
 

@@ -127,6 +127,10 @@ static inline float sbp_run(sbp_t *q, float x) {
 /* projectM: the song's samples (stereo, before the volume) kept with their play time, read by the projectM bridge
    (projectmjni.c) for the part being heard now. Filled only while a projectM picture is shown. */
 static int64_t now_us(void);
+/* Visualisation ahead of the sound (2026-11-29 20:40): the pictures read the sound that will be heard this many µs from
+ * now — already in the engine's queue — so they can be brought in step with the music. The sound itself isn't touched. */
+static _Atomic int64_t g_visAhead = 0;
+static int64_t vis_now(void) { return now_us() + atomic_load(&g_visAhead); }
 #define PCM_N 65536                                  /* frames (stereo pairs), power of two */
 #define PCM_BLK 128
 static float g_pcm[PCM_N * 2];
@@ -140,7 +144,7 @@ __attribute__((visibility("default"))) void vlci_pcm_enable(int on) { atomic_sto
 
 /* Copies the frames heard since [*cursor] (up to max, the newest ones) into out (interleaved stereo); returns frames. */
 __attribute__((visibility("default"))) int vlci_pcm_read(float *out, int max, unsigned *cursor) {
-    int64_t now = now_us();
+    int64_t now = vis_now();
     unsigned bw = atomic_load(&g_pcmBlkW);
     unsigned end = *cursor;
     bool found = false;
@@ -163,6 +167,7 @@ __attribute__((visibility("default"))) int vlci_pcm_read(float *out, int max, un
     *cursor = end;
     return n;
 }
+
 
 static void vbq_design(vbq_t *q, bool high, float f, float fs) {
     if (f > fs * 0.45f) f = fs * 0.45f;
@@ -810,7 +815,7 @@ JNIEXPORT void JNICALL
 Java_app_vlcinterface_player_NativeAudio_readPeaks(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float pl = 0.f, pr = 0.f;
-    int64_t now = now_us();
+    int64_t now = vis_now();
     unsigned r = atomic_load(&g_r), w = atomic_load(&g_w);
     if (w - r > RING) r = w - RING;
     while (r != w && g_ring[r % RING].pts <= now) {
@@ -924,7 +929,7 @@ JNIEXPORT void JNICALL
 Java_app_vlcinterface_player_NativeAudio_readBands(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float a = 0.f, b = 0.f;
-    int64_t now = now_us();
+    int64_t now = vis_now();
     unsigned r = atomic_load(&g_r2), w = atomic_load(&g_w);
     if (w - r > RING) r = w - RING;
     while (r != w && g_ring[r % RING].pts <= now) {
@@ -942,7 +947,7 @@ JNIEXPORT void JNICALL
 Java_app_vlcinterface_player_NativeAudio_readSpectrum(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float v[SPEC_N] = { 0 };
-    int64_t now = now_us();
+    int64_t now = vis_now();
     unsigned r = atomic_load(&g_r3), w = atomic_load(&g_w);
     if (w - r > RING) r = w - RING;
     while (r != w && g_ring[r % RING].pts <= now) {
@@ -1018,4 +1023,20 @@ Java_app_vlcinterface_player_NativeAudio_captureRead(JNIEnv *env, jobject thiz, 
     if (g_capOut) (*env)->SetFloatArrayRegion(env, out, 0, no < g_capOutN * 2 ? no : (jsize)(g_capOutN * 2), g_capOut);
     cap_free();
     pthread_mutex_unlock(&g_lock);
+}
+
+/* Visualisation ahead of the sound: set (ms), and how far ahead the queued sound reaches now (ms). */
+JNIEXPORT void JNICALL
+Java_app_vlcinterface_player_NativeAudio_setVisAhead(JNIEnv *env, jobject thiz, jint ms) {
+    (void)env; (void)thiz;
+    atomic_store(&g_visAhead, (int64_t)(ms < 0 ? 0 : ms) * 1000);
+}
+
+JNIEXPORT jint JNICALL
+Java_app_vlcinterface_player_NativeAudio_visAheadAvail(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    unsigned w = atomic_load(&g_w);
+    if (w == 0) return 0;
+    int64_t d = g_ring[(w - 1) % RING].pts - now_us();
+    return d > 0 ? (jint)(d / 1000) : 0;
 }

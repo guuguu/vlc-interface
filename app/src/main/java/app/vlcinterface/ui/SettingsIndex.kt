@@ -156,6 +156,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("vis", "Visualisation", "", "", "", true),
     E("vis", "Visualisation", "Visualisation", "Visualisation", "", true),
     E("vis", "Visualisation", "Visualisation", "Visualisation instead of album pictures", "", true),
+    E("vis", "Visualisation", "Visualisation", "Pictures ahead of the sound", "", true),
     E("vis", "Visualisation", "Visualisation", "Pattern", "", true),
     E("vis", "Visualisation", "Visualisation", "Colours", "", true),
     E("vis", "Visualisation", "Visualisation", "Visualisation full-screen brightness", "", true),

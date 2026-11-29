@@ -199,6 +199,7 @@ object SettingHelp {
             "Small: the bars stay near a steady height and only ripple with the music; big: they swing from almost nothing up to the " +
             "full frame on every beat. In Lava flow it's the bars' amplitude (the lava has its own slider). Sensitivity then lifts the whole movement higher or lower. From ×0.4 to ×2.5; default ×1. " +
             "The preview shows it live while you hold the slider still.",
+        "Pictures ahead of the sound" to "The visualisation shows the music that will be heard this many milliseconds from now, to bring the pictures in step with what you hear (on Bluetooth the sound comes later than the phone sends it). Only the pictures move — the sound isn't touched. The pictures can be ahead only by as much sound as is already queued in the app's sound engine (shown under the slider); more than that makes no further difference. Kept per output device. Set here or with a sideways swipe on the visualisation in the player's picture place (right = further ahead). App's own sound output only.",
         "Visualisation full-screen brightness" to "How bright the screen is while the visualisation fills the screen. " +
             "Phone's own: the phone's usual brightness. Otherwise the level set here, from 1 % (a dim night light) to 100 %. " +
             "Sliding up or down on the left half of the full-screen visualisation changes it too, and that level is kept for next time (the right half sets the sound volume). " +

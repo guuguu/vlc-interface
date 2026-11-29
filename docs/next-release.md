@@ -2068,3 +2068,10 @@
 ## Short alarms: players paused, sound made sure (reported 2026-11-29 19:42)
 - While a short alarm sounds, every player is paused: the app's own (it goes on where it was when the sound ends) and other apps' (Android's "pause for a moment" instead of "play lower").
 - The sound: the music no longer plays over it; the player's volume is full; if Android's media player can't play the chosen sound, the default notification / alarm sounds are tried, then Android's own ringtone player on the alarm stream. Every ring is written to the Alarm log with the sound used and the phone's alarm volume ("… of …"), or why nothing could be played — an alarm volume at 0 is said there too.
+
+# After 1.134.0
+
+## Visualisation ahead of the sound (requested 2026-11-29 20:37 / 20:40: forward only)
+- The visualisation can be moved ahead of the sound, to bring the pictures in step with what's heard (on Bluetooth the sound comes later than the phone sends it): it reads the sound queued in the app's sound engine for the coming moments. Only the pictures move (spectrum / analysers, lava, MilkDrop, the level meters); the sound isn't touched.
+- Set with a sideways swipe on the visualisation in the player's picture place (right = further ahead; a note shows the value and how much sound is queued now), or Settings → Visualisation → "Pictures ahead of the sound" (0 – 3000 ms, 10 ms steps; same value). Kept per output device. Helper on a hold.
+- The most it can be ahead is the sound already queued (shown under the slider — on music the largest output buffer the phone allows); beyond that it makes no further difference. App's own sound output only.
