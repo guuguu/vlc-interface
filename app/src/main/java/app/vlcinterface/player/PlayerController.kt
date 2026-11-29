@@ -3358,7 +3358,10 @@ class PlayerController(private val context: Context, private val store: Store) {
                     nasSeenAt = lastTick; try { app.vlcinterface.sources.NetIndex.sawWorking(it0) } catch (_: Exception) {}
                 }
             }
-            MediaPlayer.Event.LengthChanged -> _state.value = s.copy(length = ev.lengthChanged)
+            MediaPlayer.Event.LengthChanged -> {
+                _state.value = s.copy(length = ev.lengthChanged)
+                s.item?.let { if (it.endMs <= 0) QueueLength.noteLength(it.uri, ev.lengthChanged) }
+            }
             MediaPlayer.Event.Buffering -> _state.value = s.copy(buffering = ev.buffering)
             MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> refreshTracks()
             MediaPlayer.Event.Vout -> {

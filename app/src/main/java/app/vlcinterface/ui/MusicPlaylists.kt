@@ -851,22 +851,29 @@ internal fun queueWindow(q: List<PlayItem>, index: Int, count: Int, round: Boole
 internal fun Modifier.playingBand(on: Boolean): Modifier = if (!on) this else
     this.clip(RoundedCornerShape(8.dp)).background(accent().copy(alpha = 0.22f)).border(1.dp, accent(), RoundedCornerShape(8.dp))
 
-/** "Queue › 1h 23m 45s": time still to play in what's playing now (rest of this song + all after it), every second. */
+/**
+ * "Queue › 3h 12m 05s": the length of the whole queue, every item (2026-11-29 15:17: always the whole queue's length,
+ * song and video players). Lengths not known yet are looked up in the background ([QueueLength]); meanwhile "≥" is
+ * shown before the sum of those known.
+ */
 @Composable
 internal fun QueueTimeLeft(item: PlayItem, onClick: () -> Unit) {
     val full = App.instance.player.state.collectAsState()
-    val p by remember { derivedStateOf { full.value } }
-    val after = remember(p.queue, p.index) { p.queue.drop(p.index + 1).sumOf { q -> (if (q.endMs > 0) q.endMs - q.startMs else q.durationMs).coerceAtLeast(0) } }
-    val curLen = if (item.endMs > 0) item.endMs - item.startMs else p.length
-    val curLeft = (curLen - (p.time - maxOf(item.startMs, 0L))).coerceAtLeast(0)
-    val tl = (curLeft + after) / 1000
+    val queue by remember { derivedStateOf { full.value.queue } }
+    val bump by app.vlcinterface.player.QueueLength.changed.collectAsState()
+    val (sum, missing) = remember(queue, bump) {
+        var t = 0L; var miss = 0
+        for (q in queue) { val l = app.vlcinterface.player.QueueLength.of(q); if (l < 0) miss++ else t += l }
+        t to miss
+    }
+    val tl = sum / 1000
     // e.g. 1h 23m 45s · 23m 05s · 45s
     val leftTxt = when {
         tl >= 3600 -> "%dh %02dm %02ds".format(tl / 3600, tl / 60 % 60, tl % 60)
         tl >= 60 -> "%dm %02ds".format(tl / 60, tl % 60)
         else -> "${tl}s"
     }
-    Text("Queue ›  $leftTxt", color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
+    Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
 }
 
 @Composable

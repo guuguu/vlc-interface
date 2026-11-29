@@ -1960,3 +1960,7 @@
 
 ## libVLC measuring for phone songs too (asked 2026-11-29 15:06)
 - The libVLC fallback opened a phone song (content://) by its address, which libVLC can't always read. Now a phone song is opened through Android first and libVLC reads the open file (as the player does); file paths are given as paths. Network songs and copies as before.
+
+## "Queue ›" shows the whole queue's length (requested 2026-11-29 15:17, song and video players)
+- Next to Up next, "Queue › 3h 12m 05s" is now always the length of the whole queue (every item), not the time left — which showed "9 s" because most queued songs had no length noted.
+- Each item's length: its own (folder listing / playlist), the tag cache, the player (once it played), else looked up in the background, one at a time — phone songs from Android's media library, network songs by libVLC reading their header (at home only; over the VPN nothing but playing). Found lengths are added to the tag cache. While some are still unknown, "≥" is shown before the total, which grows as they're found.
