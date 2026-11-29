@@ -877,6 +877,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         // Long press on the title: the video's details, with "YouTube" to search the same name (2026-11-21 21:04).
         MarqueeText(p.item?.title ?: "", C.text, Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }),
             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, list = "player")
+        MobileDataLine(modifier = Modifier.fillMaxWidth())
         }
         // Playing: previous / −10 / play-pause / +10 / next, centred.
         val rowPlaying: @Composable () -> Unit = {
@@ -1820,6 +1821,7 @@ private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean
             // Any touch on the bar keeps it a little longer.
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); TopBarUi.show() } }
             .padding(horizontal = 8.dp, vertical = 2.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             FitRow(Modifier.fillMaxWidth(), minGap = 6.dp) {
                 SymButton({ nav.back() }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 HomeButton(nav, Color.White)
@@ -1830,6 +1832,8 @@ private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean
                 BackgroundWorkButton()
                 ScreenOnSign(Color.White)
                 ExitButton(Color.White)
+            }
+            MobileDataLine(compact = true)
             }
         }
     }

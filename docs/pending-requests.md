@@ -137,3 +137,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 85. **2026-11-29 01:09 — Second analysis of the SFTP play path without a new log: every possible login tried in order, 20 s SSH connect.** Fixed after 1.120.0, not built yet.
 86. **2026-11-29 01:20 — SFTP songs at the Samba entry's LAN address (192.168.5.1) over the VPN; not responding on tapping a song (SFTP client lock).** Fixed after 1.121.0, not built yet.
 87. **2026-11-29 01:33 — Constant buffering over the VPN: the song playing downloaded whole as fast as the link allows, played from the phone.** Done after 1.122.0, not built yet.
+88. **2026-11-29 01:51 — Mobile data use shown on every player (songs, videos) like the radio.** Done after 1.123.0, not built yet.

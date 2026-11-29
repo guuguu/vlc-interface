@@ -351,6 +351,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // Why a song didn't play (shown here too, not only on the video player); the queue goes on by itself.
                 if (p.error.isNotEmpty()) Text(p.error, color = C.bad, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 UseNasButton()
+                MobileDataLine()
                 if (rgAlbum) {
                     val songs = p.queue.filter { it.isMusic && it.album.equals(albumName, true) && (it.folderKey == item.folderKey || item.folderKey.isEmpty()) }
                         .ifEmpty { p.queue.filter { it.isMusic && it.album.equals(albumName, true) } }.ifEmpty { listOf(item) }
@@ -2497,3 +2498,24 @@ fun SaveQueueButton() {
     }
 }
 
+/**
+ * On mobile data, what the item playing has used so far and its player's total in this app run, live — on every
+ * player (2026-11-29 01:51), like the radio's line.
+ */
+@Composable
+fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier) {
+    val cell by app.vlcinterface.player.NetGuard.cellular.collectAsState()
+    val p by App.instance.player.state.collectAsState()
+    val item = p.item ?: return
+    if (!cell) return
+    var used by remember { mutableStateOf(0L) }
+    var total by remember { mutableStateOf(0L) }
+    val kind = app.vlcinterface.player.NetGuard.kindOf(item)
+    LaunchedEffect(item.uri) { while (true) { used = app.vlcinterface.player.NetGuard.itemBytes().coerceAtLeast(0)
+        total = app.vlcinterface.player.NetGuard.mobileTotal(kind); kotlinx.coroutines.delay(1000) } }
+    val what = when (kind) { "songs" -> "this song"; "video" -> "this video"; else -> "this station" }
+    val all = when (kind) { "songs" -> "songs total"; "video" -> "videos total"; else -> "radio total" }
+    Text("On mobile data · $what ${app.vlcinterface.player.NetGuard.fmt(used)} · $all ${app.vlcinterface.player.NetGuard.fmt(total)}",
+        color = C.bad, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}

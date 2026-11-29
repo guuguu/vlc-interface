@@ -233,19 +233,31 @@ object NetGuard {
     /** "Stay stopped": the pop-up closes, nothing over mobile data. */
     fun stayStopped() { ask.value = false }
 
-    /** Data used by the playing station since it started on mobile data (bytes), or -1 when not on mobile data. */
-    fun stationBytes(): Long {
-        val s = App.instance.player.state.value
-        val item = s.item
+    /**
+     * Data used on mobile data since the item playing started (bytes), any player (2026-11-29 01:51: songs and videos
+     * show it like the radio), or -1 when not on mobile data. What each item used is added to its player's total.
+     */
+    @Volatile private var startKind = ""
+    private val kindTotals = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun kindOf(item: PlayItem) = if (item.isRadio) "radio" else if (item.isMusic) "songs" else "video"
+
+    @Synchronized fun itemBytes(): Long {
+        val item = App.instance.player.state.value.item
         val now = TrafficStats.getUidRxBytes(android.os.Process.myUid()).takeIf { it >= 0 } ?: return -1
-        if (!cellular.value || item?.isRadio != true) {
-            if (startBytes >= 0) radioTotal += now - startBytes          // what the last station used is kept in the total
-            startBytes = -1; startKey = ""; return -1
-        }
-        val key = item.uri
-        if (key != startKey || startBytes < 0) { if (startBytes >= 0) radioTotal += now - startBytes; startKey = key; startBytes = now }
+        fun close() { if (startBytes >= 0 && startKind.isNotEmpty()) kindTotals.merge(startKind, (now - startBytes).coerceAtLeast(0)) { a, b -> a + b }; startBytes = -1; startKey = ""; startKind = "" }
+        if (!cellular.value || item == null) { close(); return -1 }
+        if (item.uri != startKey || startBytes < 0) { close(); startKey = item.uri; startKind = kindOf(item); startBytes = now }
         return now - startBytes
     }
+
+    /** All that [kind] ("radio", "songs", "video") used on mobile data in this app run, the item playing included. */
+    fun mobileTotal(kind: String): Long {
+        val cur = itemBytes().coerceAtLeast(0)
+        return (kindTotals[kind] ?: 0L) + if (startKind == kind) cur else 0L
+    }
+
+    /** Data used by the playing station since it started on mobile data (bytes), or -1 when not a station / not on mobile data. */
+    fun stationBytes(): Long { val b = itemBytes(); return if (App.instance.player.state.value.item?.isRadio == true) b else -1 }
 
     /** Radio started on mobile data: told once at the beginning of the play session (3 s note). */
     val radioMobileNotice = MutableStateFlow("")
@@ -262,8 +274,7 @@ object NetGuard {
     }
 
     /** Radio over mobile data since the app started (all stations, the playing one included). */
-    @Volatile private var radioTotal = 0L
-    fun radioMobileTotal(): Long = radioTotal + stationBytes().coerceAtLeast(0)
+    fun radioMobileTotal(): Long = mobileTotal("radio")
 
     /** "1.2 MB" style. */
     fun fmt(b: Long): String = when {

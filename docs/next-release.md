@@ -1892,3 +1892,8 @@
 ## Constant buffering over the VPN (reported 2026-11-29 01:33)
 - **Why:** libVLC read an SFTP song only as fast as it played it (pausing reads when its buffer was full), and each piece was asked of the NAS just when needed, a few requests at a time — over ZeroTier on mobile data every slow moment of the link became a pause in the music.
 - **Now:** the song playing is downloaded whole into a file on the phone as fast as the link allows (64 SFTP requests in flight instead of 16), from the moment it's chosen; libVLC plays from that file and only waits while the download is behind it. A jump past what's downloaded is read straight from the NAS. Only the song playing (and the one before, briefly) — nothing downloaded ahead, so the "over the VPN only playing" rule holds. Leftovers are deleted at the next start; it needs 600 MB free, else it streams as before.
+
+## Mobile data used, on every player (requested 2026-11-29 01:51)
+- On mobile data, the song player and the video player now show the same red line as the radio player: "On mobile data · this song 12.4 MB · songs total 85 MB" ("this video … · videos total …"), live, every second.
+- Where: song player under the artist / album (by the VPN-NAS button); video player upright under the title, sideways in the top bar under its buttons (when it's pulled down). The radio player keeps its line.
+- Each player keeps its own total for the app run (radio, songs, videos); what an item used is added when the next one starts. Counted the same way as the radio: everything the app receives while that item plays.
