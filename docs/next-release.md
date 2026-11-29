@@ -1868,3 +1868,9 @@
 ## "NAS not found — which network to search?" asked again (screenshot 2026-11-29 01:05, 1.120.0, mobile data + VPN)
 - **Likely why:** the VPN search goes through every saved Samba location, also the old one at 192.168.192.114 that the logs show never answering ("not found on the VPN, its host name isn't known yet" since 23 Nov). Any such entry not answering brought the question up, every search.
 - **Now:** asked only for a NAS chosen with "Use NAS" that doesn't answer at any of its addresses (Samba or SFTP, its other entries included), and at most once per app session. Others are just written to the VPN log ("not found — not asked").
+
+## The share could be browsed, its songs wouldn't play (asked 2026-11-29 01:06)
+- **Found:** the NAS is saved twice — Samba (Transcend, 192.168.5.1) and SFTP (192.168.192.40, its ZeroTier address). Browsing goes through the SFTP entry with its own login. A song, though, could carry the id of the Samba entry (both entries share the address), and then:
+  - its availability was judged by the **Samba** check (port 445 — which over the VPN didn't answer: "Transcend … off line"), so the queue treated it as NAS offline;
+  - when it was opened, the **Samba user and password** were sent to the SSH server — refused, and the bridge said nothing (fixed in 1.120 to log it).
+- **Now:** an SFTP song always belongs to the SFTP entry of its server (the one with one of its addresses — in use, LAN or VPN): checked on the SSH port, logged in with the SFTP user, the same way browsing does. Playing, the queue checks, ReplayGain reading and the server log all follow it.

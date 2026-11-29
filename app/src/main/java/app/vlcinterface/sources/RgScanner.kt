@@ -586,8 +586,8 @@ object RgScanner {
                 uri.startsWith("smb://") -> { ds = SmbSource(SmbFile(VpnLink.route(Uri.decode(uri)), SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 // SFTP (2026-11-29 00:35: "this kind of source can't be read"): read through the app's SFTP bridge.
                 uri.startsWith("sftp://") -> {
-                    val src = App.instance.store.current.sources.firstOrNull { it.id == item.sourceId }
-                    ex.setDataSource(Sftp.urlFor(uri, item.user.ifEmpty { src?.user ?: "" }, item.password.ifEmpty { src?.password ?: "" }), emptyMap())
+                    val (u, pw) = Sftp.credsFor(item)
+                    ex.setDataSource(Sftp.urlFor(uri, u, pw), emptyMap())
                 }
                 uri.startsWith("http://") || uri.startsWith("https://") -> ex.setDataSource(uri,
                     if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())

@@ -133,3 +133,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 81. **2026-11-29 00:53 — Refined: over the VPN on Wi-Fi, NAS folder pictures are read for showing; ReplayGain and indexing still never.** Done after 1.119.0, not built yet.
 82. **2026-11-29 00:57 — Final rule: LAN without VPN everything; VPN + Wi-Fi play and covers; VPN + mobile play only** (the 00:55 "at home with VPN counts as LAN" dropped). Done after 1.119.0, not built yet.
 83. **2026-11-29 01:05 — "NAS not found" question still asked (1.120.0): only for a NAS chosen with Use NAS, at most once per session.** Fixed after 1.120.0, not built yet.
+84. **2026-11-29 01:06 — SFTP share browsable but songs wouldn't play (songs tied to the Samba entry: Samba check and Samba login used).** Fixed after 1.120.0, not built yet.

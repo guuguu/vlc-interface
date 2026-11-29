@@ -2656,8 +2656,8 @@ class PlayerController(private val context: Context, private val store: Store) {
             cached != null -> Media(libVlc, cached.absolutePath)
             // SFTP: streamed by the app's own SFTP client (libVLC's SSH library is too old for many servers).
             item.uri.startsWith("sftp://") -> {
-                val src = store.current.sources.firstOrNull { it.id == item.sourceId }
-                Media(libVlc, Uri.parse(app.vlcinterface.sources.Sftp.urlFor(item.uri, item.user.ifEmpty { src?.user ?: "" }, item.password.ifEmpty { src?.password ?: "" })))
+                val (u, pw) = app.vlcinterface.sources.Sftp.credsFor(item)
+                Media(libVlc, Uri.parse(app.vlcinterface.sources.Sftp.urlFor(item.uri, u, pw)))
             }
             // LAN servers: their VPN address while away from home with the VPN on.
             else -> Media(libVlc, Uri.parse(app.vlcinterface.sources.VpnLink.route(item.uri)))

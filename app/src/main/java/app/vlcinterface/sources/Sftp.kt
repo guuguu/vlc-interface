@@ -118,6 +118,18 @@ object Sftp {
         }
     }
 
+    /**
+     * User and password for an SFTP song (2026-11-29 01:06: the share could be browsed but its songs didn't play). A
+     * song can carry the id of the NAS's Samba entry (the same server saved twice: Samba and SFTP), and its Samba login
+     * was then sent to the SSH server — refused, without a word. The SFTP entry of that server is used: the song's own
+     * when it is SFTP, else the SFTP entry with one of the song's addresses (in use, LAN or VPN).
+     */
+    fun credsFor(item: app.vlcinterface.data.PlayItem): Pair<String, String> {
+        val src = try { MusicLibrary.sourceOf(item) } catch (_: Exception) { null }
+        return if (src != null && src.proto == "sftp") src.user to src.password
+            else item.user.ifEmpty { src?.user ?: "" } to item.password.ifEmpty { src?.password ?: "" }
+    }
+
     // ---------------------------------------------------------------- streaming bridge
 
     private val targets = ConcurrentHashMap<String, Target>()

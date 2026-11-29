@@ -76,6 +76,18 @@ object MusicLibrary {
     /** The saved location a song belongs to: by its id, else by the server in its address. */
     fun sourceOf(item: PlayItem): Source? {
         val sources = App.instance.store.current.sources
+        // An SFTP song carrying the id of the same NAS's Samba entry (2026-11-29 01:06: browsed fine, wouldn't play):
+        // its SFTP entry is the one it's reached through — checked on its SSH port, logged in with its user.
+        if (item.uri.startsWith("sftp://")) {
+            val own = sources.firstOrNull { it.id == item.sourceId }
+            if (own == null || own.proto != "sftp") {
+                fun hosts(x: Source) = (listOf(x.host, x.vpnHost) + x.altHosts).map { Urls.hostOnly(it).substringAfter('@').substringBefore(':').lowercase() }.filter { it.isNotBlank() }.toSet()
+                val h = (android.net.Uri.parse(item.uri).host ?: "").lowercase()
+                val wanted = setOf(h, VpnLink.routeHost(h).lowercase(), (android.net.Uri.parse(VpnLink.unroute(item.uri)).host ?: "").lowercase())
+                sources.firstOrNull { it.proto == "sftp" && hosts(it).any { a -> a in wanted } }?.let { return it }
+                if (own != null) sources.firstOrNull { it.proto == "sftp" && hosts(it).any { a -> a in hosts(own) } }?.let { return it }
+            }
+        }
         sources.firstOrNull { it.id == item.sourceId }?.let { return it }
         if (!item.uri.contains("://") || item.uri.startsWith("content://")) return null
         val host = item.uri.substringAfter("://").substringBefore('/').substringAfter('@').substringBefore(':')
