@@ -35,6 +35,10 @@ import app.vlcinterface.player.PlayItem
  */
 class FileMenuExtras(
     val onSelect: (() -> Unit)? = null,
+    /** Inside a folder (2026-11-29 18:53): select every item of it / add all its songs (or videos) to the queue. */
+    val onSelectAll: (() -> Unit)? = null,
+    val onQueueAll: (() -> Unit)? = null,
+    val queueAllLabel: String = "Add all to queue",
     val onMoveUp: (() -> Unit)? = null,
     val onMoveDown: (() -> Unit)? = null,
     val removeLabel: String = "Remove from lists (never re-added)",
@@ -66,6 +70,8 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
         } })
         SMenuItem({ Text("Add to playlist…") }, { close { FileDialogs.addTo = listOf(item) } })
         x.onSelect?.let { f -> SMenuItem({ Text("Select…") }, { close(f) }) }
+        x.onSelectAll?.let { f -> SMenuItem({ Text("Select all") }, { close(f) }) }
+        x.onQueueAll?.let { f -> SMenuItem({ Text(x.queueAllLabel) }, { close(f) }) }
         x.onMoveUp?.let { f -> SMenuItem({ Text("Move up") }, { close(f) }) }
         x.onMoveDown?.let { f -> SMenuItem({ Text("Move down") }, { close(f) }) }
         if (!item.isRadio) SMenuItem({ Text("Open song folder") }, { close { openItemFolder(nav, item) } })

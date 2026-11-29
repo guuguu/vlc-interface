@@ -2017,3 +2017,6 @@
 - Where: each output device's Preamp, Loudness, Treble, Loudness flat from and Balance (Settings → Audio → Per output device, and the Sound output sheet; Balance's L and R under the slider's ends, a tap on its value centres it), the Sound output sheet's Volume, the alarm pages' sliders, the Visualisation page's sliders (brightness, amplitude, lava amplitude, sensitivity, bar thickness and the pattern sliders), and the subtitle Font size (Bold now on its own row).
 - Unchanged: the sliders on the players (tone sliders, Hue/Sat over the video) and settings already laid out with the name above the slider.
 - Slimmer (18:52): 4 dp above the name, the slider 24 dp tall (was 30), tight line spacing, 2–3 dp between the areas.
+
+## Select all and Add all to queue in a song's menu (requested 2026-11-29 18:53)
+- Inside a folder (phone or network), the long-press menu of a song or video has two more choices under Select…: **Select all** (every song, video and subfolder of the folder selected, with the usual selection bar: Play selected, + Queue …) and **Add all to queue (N)** (every song / video of the folder, in the list's order, added to the queue; the item playing goes on; a note says how many were added and how many were already in it).

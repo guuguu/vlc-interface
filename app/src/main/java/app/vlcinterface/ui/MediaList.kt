@@ -244,6 +244,18 @@ fun MediaList(
         })
     }
 
+    // A song's / video's menu inside the folder (2026-11-29 18:53): Select all, and every song / video of the folder
+    // (in the list's order) added to the queue — the item playing goes on.
+    fun selectAll() { selected = list.filter { it.isDir || it.isAudio || it.isVideo }.map { it.uri }.toSet() }
+    fun filesHere() = rows.mapNotNull { r -> when (r) { is Row0.Song -> r.e; is Row0.Video -> r.e; else -> null } }
+    fun queueAllLabel() = "Add all to queue (${filesHere().size})"
+    fun queueAll() {
+        val its = filesHere().map { MusicLibrary.toPlayItem(it, source, folderKey) }
+        val n = App.instance.player.addToQueue(its)
+        android.widget.Toast.makeText(ctx, "$n added to the queue" + if (its.size > n) " (${its.size - n} already in it)" else "",
+            android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     /** Long-press while selecting (like the Songs list): play time of the selection + new playlist. */
     fun quickFromSelection() {
         val chosen = list.filter { it.uri in selected }
@@ -364,6 +376,8 @@ fun MediaList(
                             // The common file menu (same on every page) + Select, Remove from this list, Delete file.
                             Box { if (menuFor == e) FileMenu(nav, MusicLibrary.toPlayItem(e, source, folderKey), true, { menuFor = null }, FileMenuExtras(
                                 onSelect = { toggle(e) },
+                                onSelectAll = { selectAll() },
+                                onQueueAll = { queueAll() }, queueAllLabel = queueAllLabel(),
                                 onRemove = { HiddenFiles.hide(e.uri) })) }   // deleting files: only from Settings
                         }
                     }
@@ -393,6 +407,8 @@ fun MediaList(
                             // The common file menu (same on every page) + Select, Remove from this list, Delete file.
                             Box { if (menuFor == e) FileMenu(nav, MusicLibrary.toPlayItem(e, source, folderKey), true, { menuFor = null }, FileMenuExtras(
                                 onSelect = { toggle(e) },
+                                onSelectAll = { selectAll() },
+                                onQueueAll = { queueAll() }, queueAllLabel = queueAllLabel(),
                                 onRemove = { HiddenFiles.hide(e.uri) })) }   // deleting files: only from Settings
                         }
                     }
