@@ -298,7 +298,9 @@ object Sftp {
             val f = Fill(uri, java.io.File(dir, "f" + System.nanoTime()))
             try { f.file.createNewFile() } catch (_: Exception) { return null }      // there before any reader opens it
             fills[uri] = f
-            while (fills.size > 3) {
+            // Only the song playing is downloaded (2026-11-29 check): a song skipped before its download ended stops at
+            // once — no data spent in the background on songs no longer playing (mobile data over the VPN).
+            while (fills.size > 1) {
                 val old = fills.entries.first(); fills.remove(old.key)
                 old.value.stop = true; old.value.poke()
                 thread(isDaemon = true) { Thread.sleep(3_000); old.value.file.delete() }
@@ -353,7 +355,11 @@ object Sftp {
                 var login = t.user to t.pass
                 for (c in listOf(t.user to t.pass) + t.alts) {
                     val ok = try { val (h, p, _) = parts(t.uri); session(h, p, c.first, c.second); true }
-                        catch (e: Exception) { if (!(e.message ?: "").contains("Auth", true)) { login = c; break }; false }
+                        catch (e: Exception) {
+                            // Not a refused login (the server doesn't answer): said once, no second 20 s wait here.
+                            if (!(e.message ?: "").contains("Auth", true)) { logFail(t, e); return@use }
+                            false
+                        }
                     if (ok) { login = c; if (c != (t.user to t.pass)) targets[token] = Target(t.uri, c.first, c.second, t.alts); break }
                 }
                 try { withChannel(t.uri, login.first, login.second) { ch, path0 ->

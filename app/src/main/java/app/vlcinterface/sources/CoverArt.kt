@@ -199,8 +199,8 @@ object CoverArt {
     private fun readFolder(ctx: Context, pl: Place): ByteArray? = try {
         // Over the VPN (2026-11-29 00:42 / 00:53): the NAS folders' pictures are read for showing only while the phone is
         // on Wi-Fi; on mobile data none (nothing but playing). Never saved into the NAS folders over the VPN.
-        if (pl !is Phone && VpnLink.overVpn(pl.key) && app.vlcinterface.player.NetGuard.link.value != "wifi") null else
-        when (pl) {
+        if (pl !is Phone && VpnLink.overVpn(pl.key) && app.vlcinterface.player.NetGuard.link.value != "wifi") null
+        else when (pl) {
             is Phone -> phoneDoc(ctx, pl)?.let { (tree, folderId) ->
                 names.firstNotNullOfOrNull { n ->
                     try { ctx.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, "$folderId/$n"))?.use { it.readBytes() } } catch (_: Exception) { null }
@@ -225,8 +225,8 @@ object CoverArt {
 
     /** "" when saved, otherwise why not. */
     private fun saveFolder(ctx: Context, pl: Place, name: String, jpeg: ByteArray): String = try {
-        if (pl !is Phone && VpnLink.overVpn(pl.key)) "not saved into the folder — over the VPN only playback (kept in the app)" else
-        when (pl) {
+        if (pl !is Phone && VpnLink.overVpn(pl.key)) "not saved into the folder — over the VPN only playback (kept in the app)"
+        else when (pl) {
             is Phone -> {
                 val (tree, folderId) = phoneDoc(ctx, pl) ?: return "not saved — allow phone folders in Settings → Library scanning"
                 val folderUri = DocumentsContract.buildDocumentUriUsingTree(tree, folderId)
