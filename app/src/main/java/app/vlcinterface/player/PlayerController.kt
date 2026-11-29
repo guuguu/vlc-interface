@@ -287,6 +287,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         if (!item.isMusic || set.rgMode == "off") return
         askRgWriteAccess(item)
+        rgLookAhead()
         if (!NativeAudio.active) {
             // libVLC's own output applies ReplayGain itself; the line still shows the song's value from its tags.
             val m = rgModeFor(s)
@@ -1652,6 +1653,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun isVideo(i: PlayItem?) = i != null && !i.isMusic
 
     fun setShuffle(on: Boolean) {
+        queueTouched()
         if (on != store.current.settings.shuffle) store.update { it.copy(settings = it.settings.copy(shuffle = on)) }
         val s = _state.value
         val cur = s.queue.getOrNull(s.index)
@@ -1946,6 +1948,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     fun addAlbumToQueue(item: PlayItem) {
+        queueTouched()
         bg.launch {
             val album = try { app.vlcinterface.sources.MusicLibrary.folderOf(context, item) } catch (_: Exception) { emptyList() }
                 .filter { it.isMusic && readable(it) && !nasOff(it) }
@@ -1970,6 +1973,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     fun playNext(items0: List<PlayItem>) {
+        queueTouched()
         // Unreadable files never go into the queue (01:08).
         if (items0.any { !readable(it) }) {
             if (items0.all { !readable(it) }) encryptedNote() else playNext(items0.filter { readable(it) })
@@ -2013,6 +2017,35 @@ class PlayerController(private val context: Context, private val store: Store) {
             } ?: return@launch
             if (fa.declinedFor(f) || !rgWriteAsked.add(f)) return@launch
             if (fa.ask.value == null) fa.ask.value = app.vlcinterface.sources.MusicFolderAccess.Ask(f, null) else rgWriteAsked.remove(f)   // another question open: next song
+        }
+    }
+
+    /**
+     * ReplayGain ahead (2026-11-29 19:01): while a queue plays, the next song is checked in advance; when it has no
+     * ReplayGain, the automatic scan of its folder (the album, disc folders included) starts in the background now, before
+     * it's reached. After the queue was changed by hand it waits until 20 s after the last change. Only with "Automatic
+     * ReplayGain for folders" on; over the VPN nothing (only playing).
+     */
+    @Volatile private var queueTouchedAt = 0L
+    private var rgAheadJob: kotlinx.coroutines.Job? = null
+    private fun queueTouched() { queueTouchedAt = android.os.SystemClock.uptimeMillis(); rgLookAhead() }
+    private fun rgLookAhead() {
+        if (!store.current.settings.rgAutoFolder || store.current.settings.rgMode == "off") return
+        rgAheadJob?.cancel()
+        rgAheadJob = bg.launch {
+            val wait = maxOf(3_000L, queueTouchedAt + 20_000L - android.os.SystemClock.uptimeMillis())
+            kotlinx.coroutines.delay(wait)
+            val s = _state.value
+            if (s.queue.size < 2 || s.index !in s.queue.indices) return@launch
+            val next = s.queue[(s.index + 1) % s.queue.size]
+            if (!next.isMusic || next.uri == s.item?.uri) return@launch
+            if (app.vlcinterface.sources.VpnLink.overVpn(next.uri)) return@launch
+            val rg = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rgFor(next) } } catch (_: Exception) { null }
+            if (rg?.trackGain == null && rg?.albumGain == null) {
+                app.vlcinterface.data.ServerLog.log(app.vlcinterface.data.ServerLog.REPLAYGAIN, "replaygain", "", "", true,
+                    "Next in the queue has no ReplayGain — its folder is scanned ahead: ${next.title}", next.uri)
+                askRgScan(next)
+            }
         }
     }
 
@@ -2144,6 +2177,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** Adds to the end of the queue; returns how many were new (songs already in the queue aren't added twice). */
     fun addToQueue(items0: List<PlayItem>): Int {
+        queueTouched()
         // Unreadable files never go into the queue (01:08).
         if (items0.any { !readable(it) }) {
             if (items0.all { !readable(it) }) { encryptedNote(); return 0 }
@@ -2177,6 +2211,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     fun removeFromQueue(i: Int) {
+        queueTouched()
         val s = _state.value
         if (i == s.index || i !in s.queue.indices) return
         val q = s.queue.toMutableList(); val gone = q.removeAt(i)
@@ -2214,6 +2249,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** Moves a queue entry one place up (-1) or down (+1); the playing song keeps playing. */
     fun moveInQueue(i: Int, dir: Int) {
+        queueTouched()
         val s = _state.value
         val j = i + dir
         if (i !in s.queue.indices || j !in s.queue.indices) return
@@ -2718,12 +2754,15 @@ class PlayerController(private val context: Context, private val store: Store) {
         pictureFilterOn = !item.isMusic && !item.isRadio && (!pictureNeutral(ps.pictureHue, ps.pictureSat) || ps.pictureHighlights > 0.01f)
         // Rotate button: the picture itself turned (90° steps) for a video filmed / stored the wrong way, kept per file.
         videoRot = if (isVideo) (VideoAuto.int(item.uri, "rot") ?: 0).let { ((it % 360) + 360) % 360 } else 0
-        val filters = buildList { if (pictureFilterOn) add("adjust"); if (videoRot != 0) add("transform") }
+        // 2026-11-29 19:07 (a phone video: Rotate did nothing): libVLC's own turning filter isn't used any more — the video
+        // view itself is turned (drawn in a TextureView, which can be turned; the normal SurfaceView can't).
+        rotNow.value = videoRot
+        attachedLayout?.let { l -> if (textureMode != (videoRot != 0)) attachMode(l) }
+        val filters = buildList { if (pictureFilterOn) add("adjust") }
         if (filters.isNotEmpty()) {
             media.addOption(":no-mediacodec-dr")
             media.addOption(":video-filter=" + filters.joinToString(":"))
         }
-        if (videoRot != 0) media.addOption(":transform-type=$videoRot")
         if (pictureFilterOn) {
             val (c, b, g) = highlightTone(ps.pictureHighlights)
             media.addOption(":hue=${ps.pictureHue}")
@@ -3101,61 +3140,57 @@ class PlayerController(private val context: Context, private val store: Store) {
     var audioSyncFrom: String = ""
         private set
 
-    /** Puts the right sync value on the playing video (start, or the sound device changed). */
+    /**
+     * Puts the right sync value on the playing video (start, or the sound device changed). 2026-11-29 19:08: on a
+     * Bluetooth device its own value is used for every video, kept across restarts until changed by hand again on that
+     * device (no per-video values over it). Other outputs: the old per-file / per-device value, else 0.
+     */
     fun applyAudioSync() {
         val item = _state.value.item ?: return
         if (item.isMusic || item.isRadio) return
         val st = store.current
-        val own = st.audioOffsets[syncKey(item.uri)]
-        val sess = sessionSync[currentOutputName]
-        val prof = if (onBluetooth()) st.audioOffsets[profileKey(currentOutputName)] else null
-        val old = st.audioOffsets["file:${item.uri}"] ?: st.audioOffsets["device:$currentOutputName"]
-        val v = own ?: sess ?: prof ?: old ?: 0L
-        audioSyncFrom = when { own != null -> "this video on this device"; sess != null -> "this session"
-            prof != null -> "this Bluetooth device's profile"; old != null -> "saved earlier"; else -> "" }
+        val bt = onBluetooth() && currentOutputName.isNotEmpty()
+        val prof = if (bt) st.audioOffsets[profileKey(currentOutputName)] else null
+        val old = if (bt) null else st.audioOffsets[syncKey(item.uri)] ?: st.audioOffsets["file:${item.uri}"] ?: st.audioOffsets["device:$currentOutputName"]
+        val v = prof ?: old ?: 0L
+        audioSyncFrom = when { prof != null -> "this Bluetooth device (kept until changed)"; old != null -> "saved earlier"; else -> "" }
         setAudioDelay(v)
-        // Carried over from the session (2026-11-21 12:21): if the video runs fine with it — not changed after 30 s of
-        // playing, or played to its end before that — the value is kept for this video on this device too.
-        if (own == null && (sess != null || prof != null)) {
-            adoptSync = Triple(item.uri, currentOutputName, v)
-            main.postDelayed({ adoptSessionSync() }, 30_000)
-        } else adoptSync = null
+        adoptSync = null
     }
 
-    /** The session value a video started with, waiting to be kept for it: uri, device, value. */
+    /** Not used since 19:08 (the device's value is kept for every video); kept so older calls still compile. */
     @Volatile private var adoptSync: Triple<String, String, Long>? = null
 
-    /** Keeps the session value for the video that ran fine with it (same video, same device, value not changed). */
-    private fun adoptSessionSync() {
-        val (uri, dev, v) = adoptSync ?: return
-        val s = _state.value
-        if (s.item?.uri != uri || currentOutputName != dev || s.audioDelayMs != v) { if (s.item?.uri != uri) adoptSync = null; return }
-        adoptSync = null
-        val key = "dev:$dev|file:$uri"
-        if (store.current.audioOffsets[key] == null) store.update { st -> st.copy(audioOffsets = st.audioOffsets + (key to v)) }
-        audioSyncFrom = "this video on this device"
-    }
-
-    /** Sets the sync of the playing video and keeps it for this device + this video, and for this session. */
+    /** Sets the sync of the playing video; saved for the Bluetooth device in use (every video on it), else for this file. */
     fun setAudioSync(ms: Long, save: Boolean) {
         val item = _state.value.item ?: return
         setAudioDelay(ms)
-        adoptSync = null                                   // changed by hand: its own value is saved below
         if (!save) return
         sessionSync[currentOutputName] = ms
-        audioSyncFrom = "this video on this device"
-        val key = syncKey(item.uri)
-        val prof = if (!item.isMusic && !item.isRadio && onBluetooth() && currentOutputName.isNotEmpty()) profileKey(currentOutputName) else null
-        store.update { st -> st.copy(audioOffsets = st.audioOffsets + (key to ms) + (if (prof != null) mapOf(prof to ms) else emptyMap())) }
+        val bt = !item.isMusic && !item.isRadio && onBluetooth() && currentOutputName.isNotEmpty()
+        audioSyncFrom = if (bt) "this Bluetooth device (kept until changed)" else "saved for this file"
+        val key = if (bt) profileKey(currentOutputName) else syncKey(item.uri)
+        store.update { st -> st.copy(audioOffsets = st.audioOffsets + (key to ms)) }
     }
 
     // ---------- views ----------
+
+    /** How far the video view is turned now (Rotate button): the player screen turns its frame by it. */
+    val rotNow = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** The video is drawn in a TextureView (only while turned with Rotate). */
+    private var textureMode = false
+    private fun attachMode(layout: VLCVideoLayout) {
+        try { mp.detachViews() } catch (_: Throwable) {}
+        textureMode = videoRot != 0
+        mp.attachViews(layout, null, true, textureMode)
+    }
 
     fun attach(layout: VLCVideoLayout) {
         if (attachedLayout === layout) return
         if (attachedLayout != null) mp.detachViews()
         attachedLayout = layout
-        mp.attachViews(layout, null, true, false)
+        textureMode = videoRot != 0
+        mp.attachViews(layout, null, true, textureMode)
         refreshSurface()
         checkPicture("view attached")
     }
@@ -3164,7 +3199,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun reattach(layout: VLCVideoLayout) {
         if (attachedLayout !== layout) return
         main.post {
-            try { mp.detachViews(); mp.attachViews(layout, null, true, false) } catch (_: Throwable) {}
+            try { mp.detachViews(); mp.attachViews(layout, null, true, textureMode) } catch (_: Throwable) {}
             refreshSurface()
             checkPicture("view back on screen")
         }
@@ -3348,7 +3383,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 // go on with the next one instead of halting the queue.
                 if (!endHandled && !stopping && s.item != null && !s.item.isRadio) handleEnd(s)
             }
-            MediaPlayer.Event.EndReached -> { adoptSessionSync(); handleEnd(s) }
+            MediaPlayer.Event.EndReached -> { handleEnd(s) }
             MediaPlayer.Event.TimeChanged -> {
                 lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ev.timeChanged)
                 if (s.isPlaying) { toneTick(lastTick); if (NativeAudio.active) clipTick(lastTick) }

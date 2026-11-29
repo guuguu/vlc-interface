@@ -155,9 +155,16 @@ class MainActivity : ComponentActivity() {
                 return
             }
             val name = app.vlcinterface.sources.fileNameOf(this, data.toString())
-            val item = PlayItem(data.toString(), name.ifEmpty { data.lastPathSegment ?: "Video" }, fileName = name)
-            App.instance.player.play(item)
-            nav.go(if (item.isMusic) Screen.Music else Screen.Player)
+            val given = PlayItem(data.toString(), name.ifEmpty { data.lastPathSegment ?: "Video" }, fileName = name)
+            // What the players had before stays theirs (2026-11-29 19:06): the song queue is kept for the Songs button.
+            app.vlcinterface.ui.PlayerSwitch.keepNow()
+            lifecycleScope.launch(CrashLog.guard) {
+                // The same file as Android's media list knows it: browsable folder, per-file choices (19:06 / 19:07).
+                val item = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.vlcinterface.sources.ExternalOpen.resolve(this@MainActivity, data, given.fileName) } ?: given
+                App.instance.player.play(item)
+                nav.go(if (item.isMusic) Screen.Music else Screen.Player)
+            }
         }
     }
 

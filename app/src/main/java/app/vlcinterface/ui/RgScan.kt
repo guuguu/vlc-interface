@@ -379,38 +379,20 @@ fun RgFailureReport(nav: Navigator) {
     }
     if (!s.reportPending || !s.finished) return
     val fails = s.results.filter { !it.ok }
-    // Quick scan (playlist): confirmation of what was done, failures listed under it.
-    if (s.confirmTitle.isNotEmpty()) {
-        AutoInfoDialog(onDismissRequest = { RgScanner.reportSeen() }, containerColor = C.panel,
-            title = { Text("ReplayGain done — ${s.confirmTitle}", color = C.text) },
-            text = {
-                // No scrolling of its own: the dialog already scrolls its text (a second scroll inside it crashed the app).
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("✓ Scanned and saved per song: ${s.saved}", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Already had ReplayGain, left as they were: ${s.skipped}", color = C.text, fontSize = 13.sp)
-                    if (fails.isNotEmpty()) Text("Problems: ${fails.size}", color = C.bad, fontSize = 13.sp)
-                    fails.forEach { r ->
-                        Column {
-                            Text(r.name, color = C.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(r.status, color = C.bad, fontSize = 12.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = { STextButton({ RgScanner.reportSeen() }) { Text("OK", color = accent()) } },
-        )
-        return
-    }
+    // The report after a scan (2026-11-29 18:58): every item of the scan, each with its result — measured values and where
+    // they went in the accent colour, problems in red — not only the problems (or the last item).
+    val head = s.confirmTitle.ifEmpty { "${s.results.size} item${if (s.results.size == 1) "" else "s"}" }
     AutoInfoDialog(onDismissRequest = { RgScanner.reportSeen() }, containerColor = C.panel,
-        title = { Text("ReplayGain scan: ${fails.size} problem${if (fails.size == 1) "" else "s"}", color = C.text) },
+        title = { Text("ReplayGain done — $head", color = C.text) },
         text = {
             // No scrolling of its own: the dialog already scrolls its text (a second scroll inside it crashed the app).
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Saved ${s.saved} · skipped ${s.skipped}", color = C.muted, fontSize = 13.sp)
-                fails.forEach { r ->
+                Text("✓ Measured and saved: ${s.saved} · already had ReplayGain, left as they were: ${s.skipped}" +
+                    if (fails.isNotEmpty()) " · problems: ${fails.size}" else "", color = if (fails.isEmpty()) accent() else C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                s.results.forEach { r ->
                     Column {
                         Text(r.name, color = C.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(r.status, color = C.bad, fontSize = 12.sp)
+                        Text(r.status, color = if (r.ok) accent() else C.bad, fontSize = 12.sp)
                     }
                 }
             }

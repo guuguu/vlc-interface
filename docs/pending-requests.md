@@ -160,7 +160,14 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 108. **2026-11-29 16:19 — Buttons everywhere as tall as their text plus a small padding; tile rows share one text size.** In 1.132.0.
 109. **2026-11-29 16:23 — Pop-ups, helpers and menus open above the item pressed, under it only without room.** In 1.132.0.
 110. **2026-11-29 16:25 — Buttons on one row; long press shows the whole text when no helper.** In 1.132.0.
-111. **2026-11-29 18:50 — Settings sliders: name and value on top, slider full width under them, each in its own area.** Not built yet.
-112. **2026-11-29 18:52 — Slider areas slimmer.** Not built yet.
-113. **2026-11-29 18:53 — Song menu inside a folder: Select all, Add all to queue.** Not built yet.
-114. **2026-11-29 18:56 — ReplayGain scan defaults: all files, per file, re-scan files with tags.** Not built yet.
+111. **2026-11-29 18:50 — Settings sliders: name and value on top, slider full width under them, each in its own area.** In 1.133.0.
+112. **2026-11-29 18:52 — Slider areas slimmer.** In 1.133.0.
+113. **2026-11-29 18:53 — Song menu inside a folder: Select all, Add all to queue.** In 1.133.0.
+114. **2026-11-29 18:56 — ReplayGain scan defaults: all files, per file, re-scan files with tags.** In 1.133.0.
+115. **2026-11-29 18:58 — ReplayGain report: every item of the scan listed.** In 1.133.0.
+116. **2026-11-29 19:01 — Next song's folder scanned for ReplayGain ahead (20 s after manual queue changes).** In 1.133.0.
+117. **2026-11-29 19:03 — Places row: the place being browsed lit.** In 1.133.0.
+118. **2026-11-29 19:06 — File opened from another app: browsable, song queue kept and brought back.** In 1.133.0.
+119. **2026-11-29 19:07 — Rotate on a phone video: the video view turned.** In 1.133.0.
+120. **2026-11-29 19:08 — Audio sync kept per Bluetooth device for every video until changed.** In 1.133.0.
+121. **2026-11-29 19:14 — Pop-ups on the larger side of the touch, never under the hand.** In 1.133.0.

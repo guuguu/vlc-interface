@@ -2023,3 +2023,23 @@
 
 ## ReplayGain scan menu defaults (requested 2026-11-29 18:56)
 - The "ReplayGain scan…" window now opens with: **All files** in the folder (when the song's folder has others; else just the file), **Per file (track gain only)**, and **Re-scan files that already have tags** ticked. Each can still be changed before starting.
+
+## ReplayGain report lists every item (requested 2026-11-29 18:58)
+- After every scan started by hand, the report pop-up opens and lists every item of the scan with its result — the value measured and where it went (written to the file / kept in the app) in the accent colour, items already tagged and left as they were, problems in red — not only the problems. "Open scan page" stays.
+
+## ReplayGain of the next song, ahead (requested 2026-11-29 19:01)
+- While a queue plays, the next song is checked a few seconds after each song starts; when it has no ReplayGain, the automatic scan of its folder (the album, disc folders included) starts in the background before it's reached. After the queue was changed by hand (added, removed, moved, Play next, album added, Random / Sequential), the check waits until 20 s after the last change. Only with "Automatic ReplayGain for folders" on; over the VPN nothing (only playing). Each such start is in the ReplayGain log.
+
+## The place being browsed is lit (requested 2026-11-29 19:03)
+- On the Places row above folder lists, the place being browsed — 📱 Phone, 💾 SD card or the network location actually in use — is always lit in the accent colour (tinted, framed, bold).
+
+## A file opened from another app (reported 2026-11-29 19:06 / 19:07)
+- It's looked up in Android's media list (by its path, or its name and size) and played as the phone file it is: 📂 Browse opens its folder, and its per-file choices work.
+- The song queue isn't lost: what the players had is kept first, and the Songs (Radio / Video) button brings back that player's whole kept queue — playlist, place and order, also after an Exit — and plays on.
+- Rotate on a phone video now turns the picture: the video view itself is turned (drawn in a TextureView while turned, which can be turned; the normal view can't), laid out with width and height swapped so the turned picture fills the area. libVLC's turning filter isn't used any more.
+
+## Audio sync per Bluetooth device (requested 2026-11-29 19:08)
+- The value set with Audio/Sync on a Bluetooth device is that device's: every video played on it starts with it, kept across restarts, until it's changed by hand again on that device (no per-video values over it). Other outputs keep a value per file.
+
+## Pop-ups never under the hand (reported 2026-11-29 19:14)
+- A pop-up or helper opened by a touch gets at most the room on the larger side of the touch: above it whenever it fits there, else under it; when it's taller than that room it shrinks and its text scrolls — it no longer falls back to the middle of the screen, under the finger.

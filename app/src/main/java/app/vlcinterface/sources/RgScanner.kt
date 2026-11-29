@@ -243,7 +243,7 @@ object RgScanner {
                 results += RgResult("Scan", "stopped: ${e.message}", false)
             } finally { dropCopies() }
             _state.value = _state.value.copy(running = false, finished = true, current = "", phase = "Done", results = results.toList(),
-                reportPending = !silent && (results.any { !it.ok } || confirmTitle.isNotEmpty()), confirmTitle = if (silent) "" else confirmTitle)
+                reportPending = !silent, confirmTitle = if (silent) "" else confirmTitle)
             if (silent) {
                 // Songs that got a value now, then those that couldn't be measured (songs with ReplayGain in the file
                 // were skipped and aren't listed).

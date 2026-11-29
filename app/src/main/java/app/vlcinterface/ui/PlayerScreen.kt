@@ -170,6 +170,10 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             })
         }
     }
+    // The Rotate button turns this frame with the video view inside it (2026-11-29 19:07).
+    val videoFrame = remember { RotatingFrame(ctx).also { it.addView(videoView) } }
+    val rotNow by player.rotNow.collectAsState()
+    LaunchedEffect(rotNow) { videoFrame.rot = rotNow }
     DisposableEffect(Unit) { player.syncPicture(); onDispose { player.detach(videoView); player.syncPicture() } }
     // Battery at 10 % or less (not charging): the video no longer keeps the screen on either.
     val lowBat by app.vlcinterface.player.BatteryGuard.low.collectAsState()
@@ -269,8 +273,9 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             // with the picture's real proportions (see PlayerController.vlcScale).
             val viewMod = Modifier.fillMaxSize()
             AndroidView(factory = { _ ->
-                    (videoView.parent as? android.view.ViewGroup)?.removeView(videoView)
-                    videoView.also { player.attach(it) }
+                    (videoFrame.parent as? android.view.ViewGroup)?.removeView(videoFrame)
+                    player.attach(videoView)
+                    videoFrame
                 },
                 modifier = viewMod.align(Alignment.Center).onSizeChanged { player.refreshSurface() },
                 onRelease = { /* the same view is reused by the next layout; detached when the screen closes */ })
@@ -1068,8 +1073,8 @@ private fun BoxScope.AudioSyncBar(onClose: () -> Unit) {
             Text("sound forward →", color = Color(0xFFB8BCC4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Text("2.00 s", color = Color(0xFFB8BCC4), fontSize = 11.sp)
         }
-        Text("Sound comes after the lips? Push it forward until they match. Kept for this video on " + player.currentOutputName.ifEmpty { "this output" } +
-            "; also this Bluetooth device's profile — every other video on it starts from it." + player.audioSyncFrom.takeIf { it.isNotEmpty() }?.let { " Now: from $it." }.orEmpty(),
+        Text("Sound comes after the lips? Push it forward until they match. Kept for " + player.currentOutputName.ifEmpty { "this output" } +
+            ": every video on this Bluetooth device starts with it, until you change it here again." + player.audioSyncFrom.takeIf { it.isNotEmpty() }?.let { " Now: from $it." }.orEmpty(),
             color = Color(0xFFB8BCC4), fontSize = 11.sp)
     }
 }
@@ -1871,4 +1876,28 @@ private fun VideoClock(set: app.vlcinterface.data.Settings, modifier: Modifier) 
             }),
         // Bottom corners: above the position bar.
         modifier = modifier.padding(horizontal = 12.dp, vertical = if (bottom) 36.dp else 8.dp))
+}
+
+/**
+ * Holds the video view turned by the Rotate button (2026-11-29 19:07): turned 90° / 270°, the view is laid out with
+ * width and height swapped (libVLC fits the picture to it as recorded), then turned about its centre to fill this frame.
+ */
+class RotatingFrame(ctx: android.content.Context) : android.widget.FrameLayout(ctx) {
+    var rot = 0
+        set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
+        val swap = rot % 180 != 0
+        getChildAt(0)?.measure(MeasureSpec.makeMeasureSpec(if (swap) h else w, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(if (swap) w else h, MeasureSpec.EXACTLY))
+        setMeasuredDimension(w, h)
+    }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val c = getChildAt(0) ?: return
+        val cw = c.measuredWidth; val ch = c.measuredHeight
+        val left = (r - l - cw) / 2; val top = (b - t - ch) / 2
+        c.layout(left, top, left + cw, top + ch)
+        c.pivotX = cw / 2f; c.pivotY = ch / 2f
+        c.rotation = rot.toFloat()
+    }
 }

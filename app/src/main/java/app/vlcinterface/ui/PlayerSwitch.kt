@@ -50,6 +50,13 @@ object PlayerSwitch {
             player.playQueue(snap.queue, snap.index, snap.origin, startAt = snap.time, keepOrder = true)
             nav.replace(screen); return
         }
+        // The whole queue kept for that player (2026-11-29 19:06: after a video opened from another app the song player
+        // came back empty) — its playlist, place and order, as before Exit; then playing.
+        val qk = if (target == "songs") "audio" else target
+        if (app.vlcinterface.player.QueueKeeper.has(qk) && app.vlcinterface.player.QueueKeeper.restore(player, qk, force = true)) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { player.resume() }
+            nav.replace(screen); return
+        }
         val pr = prefs()
         pr.getString("$target.uri", null)?.let { uri ->
             val item = itemFor(uri, pr.getString("$target.title", "") ?: "", pr.getString("$target.src", "") ?: "", pr.getString("$target.file", "") ?: "", target == "radio")

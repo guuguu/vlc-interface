@@ -111,20 +111,18 @@ fun PressPlaced(content: @Composable () -> Unit) {
         val o = loc[1] + c.positionInWindow().y
         if (o != originY) originY = o
     }) { ms, cs ->
-        val ps = ms.map { it.measure(cs.copy(minWidth = 0, minHeight = 0)) }
         val w = cs.maxWidth; val h = cs.maxHeight
+        // 2026-11-29 19:14: never under the hand — the pop-up is given at most the room of the larger side of the touch
+        // (it shrinks and scrolls when it's taller), above whenever it fits there, else under.
+        val known = !press.isNaN() && !originY.isNaN()
+        val at = if (known) (press - originY) else 0f
+        val above = (at - gap).toInt().coerceAtLeast(0); val below = (h - at - gap).toInt().coerceAtLeast(0)
+        val room = if (known) maxOf(above, below).coerceAtLeast(minOf(h, 160)) else h
+        val ps = ms.map { it.measure(cs.copy(minWidth = 0, minHeight = 0, maxHeight = room.coerceAtMost(h))) }
         layout(w, h) {
             ps.forEach { p ->
                 val x = (w - p.width) / 2
-                val mid = (h - p.height) / 2
-                val y = if (press.isNaN() || originY.isNaN()) mid else {
-                    val at = press - originY
-                    when {
-                        at - gap - p.height >= 0 -> (at - gap - p.height).toInt()      // above the item: preferred
-                        at + gap + p.height <= h -> (at + gap).toInt()                  // under it: no room above
-                        else -> mid
-                    }
-                }
+                val y = if (!known) (h - p.height) / 2 else if (p.height <= above) (at - gap - p.height).toInt() else (at + gap).toInt()
                 p.place(x, y.coerceIn(0, maxOf(0, h - p.height)))
             }
         }

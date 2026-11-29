@@ -485,7 +485,8 @@ fun FolderScreen(nav: Navigator, folder: LocalFolder, highlight: String, video: 
             val pr = rel.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
             nav.replace(Screen.Folder(LocalFolder("${folder.volume}:$pr", pr.trimEnd('/').substringAfterLast('/').ifEmpty { title }, pr, 0, folder.volume), "", video))
         })
-        PlacesBar(nav, up, if (rel.contains('/')) rel.substringBeforeLast('/').substringAfterLast('/') else if (rel.isEmpty()) "" else "Top of the storage", video)
+        PlacesBar(nav, up, if (rel.contains('/')) rel.substringBeforeLast('/').substringAfterLast('/') else if (rel.isEmpty()) "" else "Top of the storage", video,
+            current = "vol:" + folder.volume)
         if (video) SubZipPickDialog(nav)
         Box(Modifier.weight(1f)) {
             MediaList(nav, files, "", folder.name.removeSuffix(" (SD card)"), null, "local:${folder.volume}:${folder.relativePath}",
@@ -557,7 +558,7 @@ fun SubZipPickDialog(nav: Navigator) {
  * phone, its SD card, and every LAN / Internet location that answers now (checked when the page opens).
  */
 @Composable
-fun PlacesBar(nav: Navigator, onUp: (() -> Unit)?, upName: String, video: Boolean) {
+fun PlacesBar(nav: Navigator, onUp: (() -> Unit)?, upName: String, video: Boolean, current: String = "") {
     val st by App.instance.store.state.collectAsState()
     val ctx = LocalContext.current
     val srcs = remember(st.sources) { st.sources.filter { it.proto != "m3u" && it.proto != "upnp" } }
@@ -581,16 +582,24 @@ fun PlacesBar(nav: Navigator, onUp: (() -> Unit)?, upName: String, video: Boolea
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun chip(label: String, on: Boolean, go: () -> Unit) =
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2).clickable(enabled = on) { go() }.padding(horizontal = 10.dp, vertical = 5.dp)) {
-                    Text(label, color = if (on) C.text else C.muted.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1)
+            // The place being browsed is always lit in the accent colour (2026-11-29 19:03): the phone / SD card, or the
+            // network location actually in use.
+            val a = accent()
+            @Composable fun chip(label: String, on: Boolean, here: Boolean = false, go: () -> Unit) =
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (here) a.copy(alpha = 0.22f) else C.card2)
+                    .border(1.dp, if (here) a else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable(enabled = on) { go() }.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                    Text(label, color = if (here) a else if (on) C.text else C.muted.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1,
+                        fontWeight = if (here) FontWeight.SemiBold else FontWeight.Normal)
                 }
-            chip("📱 Phone", true) { nav.replace(local(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY, "Phone")) }
-            sd?.let { v -> chip("💾 SD card", true) { nav.replace(local(v, "SD card")) } }
+            val primary = android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY
+            chip("📱 Phone", true, here = current == "vol:$primary") { nav.replace(local(primary, "Phone")) }
+            sd?.let { v -> chip("💾 SD card", true, here = current.startsWith("vol:") && current != "vol:$primary") { nav.replace(local(v, "SD card")) } }
             srcs.forEach { s ->
                 val ok = up[s.id]
-                // Only places that answer can be opened; still checking: shown dim.
-                if (ok != false) chip((if (s.zone == app.vlcinterface.data.Zone.LAN) "🏠 " else "🌐 ") + s.name.ifBlank { s.host }, ok == true) {
+                val here = current == "src:" + s.id
+                // Only places that answer can be opened; still checking: shown dim. The one being browsed is always shown.
+                if (ok != false || here) chip((if (s.zone == app.vlcinterface.data.Zone.LAN) "🏠 " else "🌐 ") + s.name.ifBlank { s.host }, ok == true || here, here) {
                     nav.replace(Screen.Browse(s.id, Urls.forSource(s), s.name.ifBlank { s.host }, "", video))
                 }
             }
@@ -954,7 +963,8 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
         val parent = if (hostEnd < 0 || b.uri.substring(hostEnd).trim('/').isEmpty()) null else Urls.parent(b.uri)
         val ctxS = LocalContext.current; val scopeS = rememberCoroutineScope()
         PlacesBar(nav, parent?.let { p -> { nav.replace(Screen.Browse(b.sourceId, p, Urls.nameOf(p).let { n -> if (p.substring(hostEnd).trim('/').isEmpty()) src?.name ?: n else n }, "", b.video)) } },
-            parent?.let { p -> if (p.substring(hostEnd).trim('/').isEmpty()) (src?.name ?: Urls.hostOnly(p)) + " (server)" else Urls.nameOf(p) } ?: "", b.video)
+            parent?.let { p -> if (p.substring(hostEnd).trim('/').isEmpty()) (src?.name ?: Urls.hostOnly(p)) + " (server)" else Urls.nameOf(p) } ?: "", b.video,
+            current = "src:" + b.sourceId)
         if (b.video) SubZipPickDialog(nav)
         Box(Modifier.weight(1f)) {
             MediaList(nav, entries, error, Urls.nameOf(b.uri), src, b.uri, Origin("folder", b.sourceId, b.uri, b.title),
