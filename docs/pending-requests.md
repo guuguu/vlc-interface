@@ -146,3 +146,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 94. **2026-11-29 14:07 — ReplayGain over Samba decoded 0 s of the song: short copies not reused (read from the server instead), full diagnosis in the message.** Not built yet.
 95. **2026-11-29 14:15 — ReplayGain scan multithreaded with a proper procedure: shared queue (ready songs first), adaptive decoder slots (Android take-backs lower them, steady runs raise them), downloads balanced ahead.** In 1.128.0.
 96. **2026-11-29 14:26 — Real cause of the ReplayGain 'read incomplete': Samsung FLAC decoder input buffers too small (reader said end after 4 frames) — 1 MB buffers, own read buffer; folder of the song playing not found → its noted folder / the song itself.** Not built yet.
+97. **2026-11-29 14:35 — ReplayGain: Android's reader stops after 3 frames on some FLAC files — measured through libVLC (decoded to WAV) instead.** Not built yet.

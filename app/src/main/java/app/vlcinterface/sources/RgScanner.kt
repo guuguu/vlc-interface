@@ -777,14 +777,109 @@ object RgScanner {
             // The decoder said "end" long before the input did: taken back by Android, not the song's end.
             if (eos && durUs > 0 && lastInUs < durUs * 9 / 10 && !inDone) throw DecoderTaken("the phone's decoder ended at ${lastInUs / 1_000_000} s of ${durUs / 1_000_000} s (taken back by Android)")
             if (durUs > 0 && rate > 0 && decodedFrames * 1_000_000L / rate < durUs * 97 / 100) {
-                usedCopy?.let { shortCopies += it.path }
-                throw java.io.IOException("read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded" +
+                val why = "read incomplete: ${decodedFrames / rate} s of ${durUs / 1_000_000} s decoded" +
                     " [read from: $readFrom; $codecName $mime ${rate} Hz ${ch} ch enc $enc; input $inSamples packets to ${lastInUs / 1_000_000} s; " +
-                    "output $outBufs buffers; ${if (eos) "end of stream" else ended}]")
+                    "output $outBufs buffers; ${if (eos) "end of stream" else ended}]"
+                // 2026-11-29 14:35 (1.129, still "input 3 packets … end of stream" with 8 MB buffers): Android's own file reader
+                // gives up on these files after the first frames, whatever the buffers. They're decoded instead by libVLC —
+                // the player's own decoder, which plays them fine — into a WAV file on the phone, and measured from that.
+                val vlcSrc = usedCopy ?: sftpCopy
+                return try { measureWithVlc(ctx, item, vlcSrc, durUs) } catch (e: Exception) {
+                    throw java.io.IOException("$why; libVLC: ${e.message ?: e.javaClass.simpleName}")
+                }
             }
             return meter ?: throw IllegalStateException("no audio decoded")
         } finally {
             ex.release(); ds?.close(); sftpCopy?.delete()
+        }
+    }
+
+    /**
+     * The song decoded by libVLC (the player's decoder) to a 16-bit WAV file in the phone's cache, as fast as it can, then
+     * measured from it (fallback when Android's reader stops early). [file]: a copy already on the phone, else the song
+     * is read from its server. Checked against [durUs]: under 97 % of the song decoded is a failure.
+     */
+    private fun measureWithVlc(ctx: Context, item: PlayItem, file: File?, durUs: Long): Loudness {
+        val out = File(ctx.cacheDir, "rgvlc-${System.nanoTime()}.wav")
+        val lib = App.instance.player.libVlc
+        val media = if (file != null && file.isFile) org.videolan.libvlc.Media(lib, file.path)
+            else org.videolan.libvlc.Media(lib, Uri.parse(VpnLink.route(item.uri)))
+        if (file == null && item.uri.startsWith("smb://")) {
+            if (item.user.isNotEmpty()) media.addOption(":smb-user=${item.user}")
+            if (item.password.isNotEmpty()) media.addOption(":smb-pwd=${item.password}")
+            if (item.domain.isNotEmpty()) media.addOption(":smb-domain=${item.domain}")
+        }
+        media.addOption(":sout=#transcode{acodec=s16l,channels=2,vcodec=none,scodec=none}:std{access=file,mux=wav,dst=${out.path}}")
+        media.addOption(":no-sout-video"); media.addOption(":no-video"); media.addOption(":no-spu")
+        val mp = org.videolan.libvlc.MediaPlayer(lib)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var failed = ""
+        mp.setEventListener { ev ->
+            when (ev.type) {
+                org.videolan.libvlc.MediaPlayer.Event.EndReached, org.videolan.libvlc.MediaPlayer.Event.Stopped -> done.countDown()
+                org.videolan.libvlc.MediaPlayer.Event.EncounteredError -> { failed = "libVLC could not open or decode it"; done.countDown() }
+            }
+        }
+        try {
+            mp.media = media; media.release()
+            mp.play()
+            // Faster than real time; at worst real time plus a margin.
+            val waitMs = maxOf(60_000L, durUs / 1000 + 30_000L)
+            val t0 = System.currentTimeMillis()
+            while (!done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (cancelled()) throw IllegalStateException("cancelled")
+                if (System.currentTimeMillis() - t0 > waitMs) throw java.io.IOException("libVLC took too long")
+            }
+            try { mp.stop() } catch (_: Exception) {}
+            if (failed.isNotEmpty()) throw java.io.IOException(failed)
+            return wavLoudness(out, durUs)
+        } finally {
+            try { mp.setEventListener(null) } catch (_: Exception) {}
+            try { mp.release() } catch (_: Exception) {}
+            out.delete()
+        }
+    }
+
+    /** A 16-bit PCM WAV file measured (its header read for rate and channels); under 97 % of [durUs] is a failure. */
+    private fun wavLoudness(f: File, durUs: Long): Loudness {
+        if (!f.isFile || f.length() < 44) throw java.io.IOException("libVLC wrote no sound")
+        java.io.RandomAccessFile(f, "r").use { raf ->
+            fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+            fun le32(b: ByteArray, o: Int) = le16(b, o) or (le16(b, o + 2) shl 16)
+            val hdr = ByteArray(12); raf.readFully(hdr)
+            if (String(hdr, 0, 4) != "RIFF" || String(hdr, 8, 4) != "WAVE") throw java.io.IOException("libVLC's WAV is not readable")
+            var rate = 0; var ch = 0; var bits = 0; var dataAt = -1L; var dataLen = 0L
+            val ck = ByteArray(8)
+            while (raf.filePointer + 8 <= raf.length()) {
+                raf.readFully(ck)
+                val id = String(ck, 0, 4); val len = le32(ck, 4).toLong() and 0xFFFFFFFFL
+                if (id == "fmt ") {
+                    val fm = ByteArray(minOf(len, 64L).toInt()); raf.readFully(fm)
+                    ch = le16(fm, 2); rate = le32(fm, 4); bits = le16(fm, 14)
+                    raf.seek(raf.filePointer - fm.size + len + (len and 1))
+                } else if (id == "data") {
+                    dataAt = raf.filePointer
+                    // libVLC may leave the size 0 / wrong while writing: the rest of the file is the sound.
+                    dataLen = (raf.length() - dataAt).let { rest -> if (len in 1..rest) len else rest }
+                    break
+                } else raf.seek(raf.filePointer + len + (len and 1))
+            }
+            if (dataAt < 0 || rate <= 0 || ch <= 0 || bits != 16) throw java.io.IOException("libVLC's WAV: no 16-bit sound ($rate Hz, $ch ch, $bits bit)")
+            val frames = dataLen / (2L * ch)
+            if (durUs > 0 && frames * 1_000_000L / rate < durUs * 97 / 100)
+                throw java.io.IOException("libVLC decoded ${frames / rate} s of ${durUs / 1_000_000} s")
+            val meter = Loudness(rate, ch)
+            raf.seek(dataAt)
+            val buf = ByteArray(65536 * ch * 2); val fb = FloatArray(65536 * ch)
+            var left = dataLen
+            while (left > 0) {
+                val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n <= 0) break
+                left -= n
+                val samples = n / 2
+                for (k in 0 until samples) fb[k] = ((buf[2 * k].toInt() and 0xFF) or (buf[2 * k + 1].toInt() shl 8)).toShort() / 32768f
+                meter.add(fb, samples / ch)
+            }
+            return meter
         }
     }
 

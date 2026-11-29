@@ -1949,3 +1949,9 @@
 
 ## Folder of the song playing not found (ReplayGain log 14:22: "Folder of Sinnerman: 0 songs found, folder muzica_flac/")
 - The folder worked out from the song's address didn't hold the song, so the automatic scan had nothing to measure. Now the song's noted folder is tried too, and the song itself is always measured; the log line also gives the song's address and noted folder.
+
+# After 1.129.0
+
+## ReplayGain: Android's file reader gives up on these files — libVLC measures them (scan result 2026-11-29 14:35)
+- With 8 MB buffers (1.129) it's still "input 3 packets to 0 s … end of stream": it isn't the decoder's buffer, Android's own file reader stops after the first frames of these FLAC files (from the copy and from the server alike). libVLC — the player — plays them fine.
+- **Now:** when Android's reader stops short, the song is decoded by libVLC instead, as fast as it can, into a 16-bit WAV file in the phone's cache (from the copy already on the phone, else straight from the server), measured from that file and the file deleted. It must also cover at least 97 % of the song, or it's a failure that names both reasons. Songs Android reads whole are measured as before.
