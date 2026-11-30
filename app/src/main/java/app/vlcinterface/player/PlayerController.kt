@@ -2016,7 +2016,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val s = _state.value
                 val have = s.queue.map { qKey(it) }.toHashSet()
                 val add = album.filter { have.add(qKey(it)) }
-                if (add.isEmpty()) return@post   // all already in it: nothing, silently (2026-11-30 17:45)
+                if (add.isEmpty()) { try { app.vlcinterface.ui.ShortNote.show("Duplicates weren't added") } catch (_: Exception) {}; return@post }
                 val at = (s.queue.indexOfFirst { qKey(it) == qKey(item) }.takeIf { it >= 0 } ?: s.index).coerceAtLeast(-1) + 1
                 val q = s.queue.toMutableList().apply { addAll(at.coerceAtMost(size), add) }
                 val playingAlbum = s.item?.let { qKey(it) == qKey(item) } == true
@@ -2027,7 +2027,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 fullList = (fullList + add).distinctBy { qKey(it) }
                 val idx = s.item?.let { c -> q.indexOfFirst { qKey(it) == qKey(c) } } ?: s.index
                 _state.value = s.copy(queue = q, index = idx)
-                try { app.vlcinterface.ui.ShortNote.show("${add.size} songs of the album added to the queue") } catch (_: Exception) {}
+                try { app.vlcinterface.ui.addedNote(add.size, album.size, "the queue", "songs of the album") } catch (_: Exception) {}
             }
         }
     }

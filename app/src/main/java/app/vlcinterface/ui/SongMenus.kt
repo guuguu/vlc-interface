@@ -480,7 +480,7 @@ fun SearchResultMenu(item: PlayItem, open: Boolean, nav: Navigator?, onClose: ()
         SMenuItem({ Text("Add to queue") }, {
             onClose()
             val n = app.vlcinterface.App.instance.player.addToQueue(listOf(item))
-            if (n > 0) ShortNote.show("Added to the queue")
+            if (n > 0) ShortNote.show("Added to the queue") else ShortNote.show("Duplicates weren't added")
         })
         if (nav != null) SMenuItem({ Text("Go to folder") }, { onClose(); openItemFolder(nav, item); after() })
         if (item.isMusic) SMenuItem({ Text("ReplayGain scan…") }, { onClose(); FileDialogs.rg = item })

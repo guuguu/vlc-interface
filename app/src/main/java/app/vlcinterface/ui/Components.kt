@@ -2049,3 +2049,16 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
 
 /** How long a short pop-up stays: Look → "Short pop-ups stay for" — every short pop-up of the app follows it (2026-11-30). */
 fun shortPopupMs(): Long = try { app.vlcinterface.App.instance.store.current.settings.shortPopupSec.coerceIn(1, 20) * 1000L } catch (_: Throwable) { 3000L }
+
+/**
+ * The note after adding to a list (2026-11-30 17:48): what was added, and only "duplicates weren't added" about the rest.
+ * [added] of [asked] went in; [where] e.g. "the queue".
+ */
+fun addedNote(added: Int, asked: Int, where: String, what: String = "") {
+    val head = listOf("$added", what, "added to $where").filter { it.isNotEmpty() }.joinToString(" ")
+    ShortNote.show(when {
+        added <= 0 -> "Duplicates weren't added"
+        asked > added -> "$head · duplicates weren't added"
+        else -> head
+    })
+}

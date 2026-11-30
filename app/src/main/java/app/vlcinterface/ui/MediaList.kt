@@ -252,7 +252,7 @@ fun MediaList(
     fun queueAll() {
         val its = filesHere().map { MusicLibrary.toPlayItem(it, source, folderKey) }
         val n = App.instance.player.addToQueue(its)
-        if (n > 0) ShortNote.show("$n added to the queue")
+        addedNote(n, its.size, "the queue")
     }
 
     /** Long-press while selecting (like the Songs list): play time of the selection + new playlist. */
@@ -305,7 +305,7 @@ fun MediaList(
                         val c = collect()
                         scope.launch {
                             val its = c(); val n = App.instance.player.addToQueue(its)
-                            if (n > 0) ShortNote.show("$n added to the queue")
+                            addedNote(n, its.size, "the queue")
                         }
                     }
                     Pill("+ Playlist…") { addTarget = collect() }
@@ -474,13 +474,16 @@ fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onDone: () -> Uni
     LaunchedEffect(Unit) { items = collect() }
     fun addTo(p: Playlist?) {
         val its = items ?: return
+        var added = 0
         store.update { s ->
             val target = p ?: Playlist(name = newName.trim().ifEmpty { "New playlist" })
             val have = target.items.map { it.key }.toHashSet()
             val add = its.map { MusicLibrary.toPlEntry(it) }.filter { have.add(it.key) }
             val updated = target.copy(items = target.items + add)
+            added = add.size
             s.copy(playlists = if (p == null) s.playlists + updated else s.playlists.map { if (it.id == p.id) updated else it })
         }
+        addedNote(added, its.size, "the playlist")
         onDone()
     }
     AlertDialog(scrollText = false, 

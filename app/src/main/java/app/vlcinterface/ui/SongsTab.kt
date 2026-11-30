@@ -216,7 +216,7 @@ fun SongsTab(nav: Navigator) {
             }
             if (selected.isNotEmpty()) Pill("+ Queue") {
                 val n = App.instance.player.addToQueue(chosen)
-                if (n > 0) ShortNote.show("$n song${if (n == 1) "" else "s"} added to the queue")
+                addedNote(n, chosen.distinctBy { it.uri to it.startMs }.size, "the queue", if (n == 1) "song" else "songs")
                 selected = emptySet()      // added: select the next song(s) and add again, no repeats
             }
             // Into an existing playlist (or a new one), without duplicates.
@@ -334,7 +334,7 @@ fun SongsTab(nav: Navigator) {
                     }
                     Pill("+ Queue") {
                         val n = App.instance.player.addToQueue(sel)
-                        if (n > 0) ShortNote.show("$n song${if (n == 1) "" else "s"} added to the queue")
+                        addedNote(n, sel.distinctBy { it.uri to it.startMs }.size, "the queue", if (n == 1) "song" else "songs")
                         selected = emptySet(); showSel = false
                     }
                     Pill("+ Playlist…") { addPl = sel; showSel = false }
