@@ -2173,3 +2173,11 @@
 ## Snoozed alarm: the screen can be opened again to stop it (reported 2026-11-30 20:04)
 - After Snooze, opening the alarm screen again (the banner on top of the app, the notification) closed it again after a moment, so the snoozed alarm couldn't be stopped. Now the screen goes away only right after Snooze is pressed on it; opened again while snoozed it stays, showing "Snoozed until …" and Dismiss alarm (with the pattern, when one is set).
 - (20:05) Android's bottom button bar is hidden while the alarm screen shows, so nothing covers Stop / Snooze (the status bar stays); a swipe up from the bottom brings it back for a moment.
+
+## ReplayGain scans and indexing survive a lost connection; Pause / Resume (requested 2026-11-30 20:07)
+- ReplayGain scan window: **Pause** while it runs; **Resume** while paused (a line says why it's paused). Paused by you, it waits for you; Wi-Fi coming back doesn't start it.
+- Pausing keeps exactly what's left: files not done yet, and every song of an album not finished (its album value is measured over the whole album again); what was written stays. The queue name says "… — N of M left".
+- Kept on the phone: the scan in progress (what's left of it) and the waiting scans are saved as it goes — closed app, killed app or restarted phone, they're back in the queue and go on by themselves about 20 s after the app starts (not if you had paused them).
+- Connection lost (no network, or Wi-Fi gone for home-network work): a scan reading network files, and indexing of network folders, pause instead of failing file after file; back on Wi-Fi they go on (indexing resumes at once, not in 5 minutes).
+- The server stops answering mid-scan (NAS off, router down): the scan pauses, kept, and goes on by itself when the server answers again (checked every 30 s) — or press Resume.
+- Indexing already kept what it had read when interrupted; it now also goes on as soon as the connection is back.

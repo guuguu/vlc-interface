@@ -178,8 +178,24 @@ fun RgScanScreen(nav: Navigator) {
                 if (s.problems > 0) "Problems ${s.problems}" else null).joinToString(" · "), color = C.text, fontSize = 13.sp)
             if (s.running) Text("You can leave this page, the scan continues. Results are listed per album once it's measured.", color = C.muted, fontSize = 12.sp)
             val queued by RgScanner.queued.collectAsState()
+            val held by RgScanner.held.collectAsState()
+            val waitNet by RgScanner.waitingNet.collectAsState()
+            val bgPaused by app.vlcinterface.player.BackgroundWork.paused.collectAsState()
+            // Paused (2026-11-30 20:07): by you, by the connection / server gone, or with all background work — what's
+            // left is kept (also when the app is closed) and goes on when possible, or when you press Resume.
+            val paused = !s.running && queued.isNotEmpty() && (held || waitNet || bgPaused)
+            if (paused) Text(when {
+                held -> "Paused — what's left is kept; press Resume to go on."
+                waitNet -> "Paused: the server doesn't answer — goes on by itself when it does (checked every 30 s), or press Resume."
+                else -> "Paused with the background work (connection lost or paused on the player) — goes on when possible, or press Resume."
+            }, color = accent(), fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.running) Pill(if (queued.isEmpty()) "Stop" else "Skip to next") { RgScanner.cancel() } else Pill("Close", filled = true) { nav.back() }
+                if (s.running) Pill("Pause") { RgScanner.pauseByHand() }
+                if (paused) Pill("Resume", filled = true) {
+                    if (bgPaused) app.vlcinterface.player.BackgroundWork.resume()
+                    RgScanner.resumeByHand()
+                }
+                if (s.running) Pill(if (queued.isEmpty()) "Stop" else "Skip to next") { RgScanner.cancel() } else if (!paused) Pill("Close", filled = true) { nav.back() }
                 if (queued.isNotEmpty()) Pill("Stop all") { RgScanner.cancelAll() }
             }
             // Waiting scans, in order; tap one to take it out.

@@ -129,9 +129,9 @@ object RgScanner {
             Thread.sleep(2000)
         }
     }
-    fun cancel() { job?.cancel(); _state.value = _state.value.copy(running = false, finished = true, phase = "Cancelled") }
+    fun cancel() { job?.cancel(); _state.value = _state.value.copy(running = false, finished = true, phase = "Cancelled"); current = null; persist() }
     /** Stops the scan running now and drops the queue. */
-    fun cancelAll() { queue.clear(); queued.value = emptyList(); cancel() }
+    fun cancelAll() { queue.clear(); queued.value = emptyList(); held.value = false; waitingNet.value = false; cancel() }
 
     /** Scans asked for while one runs wait here and start one after the other. */
     private class Queued(val ctx: Context, val items: List<PlayItem>, val mode: RgMode, val target: RgTarget, val rescan: Boolean,
@@ -152,23 +152,125 @@ object RgScanner {
     private var current: Queued? = null
     /** What waits in the queue (shown on the scan page), oldest first. */
     val queued = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
-    fun dropQueued(i: Int) { queue.elementAtOrNull(i)?.let { queue.remove(it) }; queued.value = queue.map { it.label } }
+    fun dropQueued(i: Int) { queue.elementAtOrNull(i)?.let { queue.remove(it) }; queued.value = queue.map { it.label }; persist() }
+
     /**
-     * Player's pause button: the scan running now stops and goes back to the front of the queue (files it already
-     * saved are skipped when it runs again); nothing starts until [resume].
+     * Pause (2026-11-30 20:07: the scan window's Pause, the player's background-work button, the connection lost): the
+     * scan running now stops and goes back to the front of the queue with what's left of it — only the files not done
+     * yet, and every song of an album not finished (its album value is measured over the whole album again). What was
+     * written stays. Kept on the phone, so it goes on after the app is closed too.
      */
-    fun pause() {
-        if (_state.value.running) {
-            current?.let { c -> queue.addFirst(Queued(c.ctx, c.items, c.mode, c.target, false, c.onlyWithoutRg, c.confirmTitle, c.label)) }
-            queued.value = queue.map { it.label }
-            job?.cancel(); _state.value = _state.value.copy(running = false, finished = true, phase = "Paused")
+    fun pause(): Boolean {
+        if (!_state.value.running) return false
+        current?.let { c -> remainingOf(c)?.let { queue.addFirst(it) } }
+        queued.value = queue.map { it.label }
+        current = null
+        job?.cancel(); _state.value = _state.value.copy(running = false, finished = true, phase = "Paused")
+        persist()
+        return true
+    }
+    /** Paused by you on the scan window: only you resume it (Wi-Fi back or background work resumed doesn't). */
+    val held = MutableStateFlow(false)
+    fun pauseByHand() { held.value = true; pause(); if (queue.isEmpty()) held.value = false; persist() }
+    fun resumeByHand() { held.value = false; waitingNet.value = false; persist(); startNext() }
+    fun resume() = startNext()
+
+    /** The scan running now reads network files (phone files don't need a connection). */
+    fun currentUsesNetwork(): Boolean = current?.items?.any { u -> u.uri.contains("://") && !u.uri.startsWith("content://") && !u.uri.startsWith("file://") } == true
+
+    private suspend fun serverGone(item: PlayItem): Boolean = try {
+        val u = android.net.Uri.parse(item.uri)
+        val port = if (u.port > 0) u.port else when (u.scheme?.lowercase()) { "smb" -> 445; "https", "davs" -> 443; "sftp" -> 22; "ftp" -> 21; else -> 80 }
+        !Net.reachable(u.host ?: "", port, 2500)
+    } catch (_: Exception) { false }
+
+    /** Paused because the server or the connection went: [waitServer] resumes it when the server answers again. */
+    @Volatile private var waitServer: kotlinx.coroutines.Job? = null
+    /** Waiting for the server: nothing starts by itself until it answers (or you press Resume). */
+    val waitingNet = MutableStateFlow(false)
+    private fun pauseForConnection(item: PlayItem) {
+        waitingNet.value = true
+        if (!pause()) { waitingNet.value = false; return }
+        ServerLog.log(ServerLog.REPLAYGAIN, "scan", "paused", item.user, false, "ReplayGain scan paused: the server doesn't answer (${android.net.Uri.parse(item.uri).host}) — kept, it goes on when it answers again", item.uri)
+        if (waitServer?.isActive == true) return
+        waitServer = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                val next = queue.peekFirst() ?: run { waitingNet.value = false; break }
+                if (_state.value.running || held.value || !waitingNet.value) break
+                val probe = next.items.firstOrNull { u -> u.uri.contains("://") && !u.uri.startsWith("content://") }
+                if (probe == null || !serverGone(probe)) {
+                    waitingNet.value = false
+                    ServerLog.log(ServerLog.REPLAYGAIN, "scan", "resume", "", true, "ReplayGain scan goes on: the server answers again")
+                    startNext(); break
+                }
+            }
         }
     }
-    fun resume() = startNext()
+
+    /** What's left of a scan: files not done, whole albums where one isn't. Null when nothing is left. */
+    private fun remainingOf(c: Queued): Queued? {
+        val music = c.items.filter { it.isMusic && it.startMs < 0 }
+        val open = music.filter { it.uri !in finished }
+        if (open.isEmpty()) return null
+        val openGroups = open.map { groupOf[it.uri] ?: ("u:" + it.uri) }.toSet()
+        val left = music.filter { (groupOf[it.uri] ?: ("u:" + it.uri)) in openGroups }
+        val label = c.label.substringBefore(" — ") + if (left.size < music.size) " — ${left.size} of ${music.size} left" else ""
+        return Queued(c.ctx, left, c.mode, c.target, c.rescan, c.onlyWithoutRg, c.confirmTitle, label, c.silent)
+    }
+    /** Files of the scan running now that are done (written, or skipped as already tagged), and each file's album. */
+    private val finished: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val groupOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    // ---- kept on the phone: the scan in progress (what's left of it) and the queue, resumed when possible ----
+    private fun queueFile(ctx: Context) = java.io.File(ctx.filesDir, "rg-queue.json")
+    @Volatile private var lastPersist = 0L
+    private fun persist(soon: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (soon && now - lastPersist < 5000) return
+        lastPersist = now
+        try {
+            val ctx = App.instance
+            val all = listOfNotNull(current?.let { remainingOf(it) }) + queue.toList()
+            if (all.isEmpty() && !held.value) { queueFile(ctx).delete(); return }
+            val a = org.json.JSONArray()
+            all.forEach { q ->
+                a.put(org.json.JSONObject().put("label", q.label).put("mode", q.mode.name).put("target", q.target.name)
+                    .put("rescan", q.rescan).put("onlyWithoutRg", q.onlyWithoutRg).put("confirmTitle", q.confirmTitle).put("silent", q.silent)
+                    .put("items", org.json.JSONArray(q.items.map { MusicLibrary.toPlEntry(it).toJson() })))
+            }
+            queueFile(ctx).writeText(org.json.JSONObject().put("held", held.value).put("scans", a).toString())
+        } catch (_: Exception) {}
+    }
+    /** At app start: scans left from last time go back in the queue; started when possible (not if you paused them). */
+    fun restore(ctx: Context) {
+        try {
+            val f = queueFile(ctx); if (!f.exists()) return
+            val o = org.json.JSONObject(f.readText())
+            held.value = o.optBoolean("held")
+            val a = o.optJSONArray("scans") ?: return
+            for (i in 0 until a.length()) {
+                val q = a.getJSONObject(i)
+                val its = q.optJSONArray("items") ?: continue
+                val items = (0 until its.length()).map { MusicLibrary.fromPlEntry(app.vlcinterface.data.PlEntry.fromJson(its.getJSONObject(it))) }
+                if (items.isEmpty()) continue
+                queue.add(Queued(ctx.applicationContext, items, try { RgMode.valueOf(q.optString("mode")) } catch (_: Exception) { RgMode.ALBUMS_BY_TAGS },
+                    try { RgTarget.valueOf(q.optString("target")) } catch (_: Exception) { RgTarget.FILES }, q.optBoolean("rescan"),
+                    q.optBoolean("onlyWithoutRg"), q.optString("confirmTitle"), q.optString("label"), q.optBoolean("silent")))
+            }
+            queued.value = queue.map { it.label }
+            if (queue.isNotEmpty()) {
+                _state.value = _state.value.copy(phase = if (held.value) "Paused" else "Waiting to resume")
+                ServerLog.log(ServerLog.REPLAYGAIN, "scan", "resume", "", true, "ReplayGain: ${queue.size} scan(s) kept from last time" +
+                    if (held.value) " — paused, resume on the scan page" else " — they go on when possible")
+                if (!held.value) scope.launch { kotlinx.coroutines.delay(20_000); startNext() }
+            }
+        } catch (_: Exception) {}
+    }
     /** The scan running now reads files over the internet (stopped when Wi-Fi is lost). */
     fun currentNeedsInternet(): Boolean = current?.items?.any { app.vlcinterface.player.NetGuard.needsInternet(it.uri) } == true
     private fun startNext() {
-        if (_state.value.running || app.vlcinterface.player.BackgroundWork.paused.value) return
+        if (_state.value.running || app.vlcinterface.player.BackgroundWork.paused.value || held.value || waitingNet.value) return
         val q = queue.poll() ?: return
         queued.value = queue.map { it.label }
         start(q.ctx, q.items, q.mode, q.target, q.rescan, q.onlyWithoutRg, q.confirmTitle, q.silent)
@@ -226,11 +328,12 @@ object RgScanner {
                 return
             }
         }
-        if (_state.value.running || app.vlcinterface.player.BackgroundWork.paused.value) {
+        if (_state.value.running || app.vlcinterface.player.BackgroundWork.paused.value || held.value || waitingNet.value) {
             // Busy (or background work paused): queued, started when the scans before it are done.
             val label = confirmTitle.ifEmpty { if (music.size == 1) music[0].title else "${music.size} songs" }
             queue.add(Queued(ctx, items, mode, target, rescanTagged, onlyWithoutRg, confirmTitle, label, silent))
             queued.value = queue.map { it.label }
+            persist()
             return
         }
         val cueSkipped = items.count { it.isMusic && it.startMs >= 0 }
@@ -238,7 +341,9 @@ object RgScanner {
             confirmTitle.ifEmpty { if (music.size == 1) music[0].title else "${music.size} songs" }, silent)
         // Which songs had no ReplayGain at all before (silent scans list only those in their summary).
         val missing = if (silent) music.filter { RgStore.get(it.uri)?.any != true }.map { it.uri }.toSet() else emptySet()
+        finished.clear(); groupOf.clear()
         _state.value = RgScanState(running = true, total = music.size, phase = "Preparing", startedAt = System.currentTimeMillis())
+        persist()
         if (!silent) RgScanService.start(ctx)              // silent: no notification, no progress, no report
         job = scope.launch {
             val results = ArrayList<RgResult>()
@@ -252,6 +357,7 @@ object RgScanner {
             } finally { dropCopies() }
             _state.value = _state.value.copy(running = false, finished = true, current = "", phase = "Done", results = results.toList(),
                 reportPending = !silent, confirmTitle = if (silent) "" else confirmTitle)
+            current = null; persist()
             if (silent) {
                 // Songs that got a value now, then those that couldn't be measured (songs with ReplayGain in the file
                 // were skipped and aren't listed).
@@ -349,6 +455,7 @@ object RgScanner {
         val away = items.filter { VpnLink.overVpn(it.uri) }
         if (away.isNotEmpty()) {
             synchronized(results) { away.forEach { results += RgResult(it.title, "left for home — over the VPN only playback", true) } }
+            away.forEach { finished += it.uri }
             update { s -> s.copy(done = s.done + away.size, skipped = s.skipped + away.size, results = synchronized(results) { results.toList() }) }
             ServerLog.log("vpn", "replaygain", "", "", true, "ReplayGain: ${away.size} songs reached through the VPN left out — over the VPN only playback")
         }
@@ -377,6 +484,7 @@ object RgScanner {
         // Albums by folders: the real folder each file is in (phone: its storage path; network: its parent folder).
         if (mode == RgMode.ALBUMS_BY_FOLDERS) items.forEach { tagKey[it.uri] = "folder:" + physicalFolder(ctx, it) }
         val groups = items.groupBy { tagKey[it.uri] ?: groupKey(it, mode) }.values.toList()
+        groups.forEachIndexed { gi, g -> g.forEach { groupOf[it.uri] = "g$gi" } }
         val albumMode = mode != RgMode.TRACK
         // Phone files (22:57): written in the music folders the app has write access to. For files outside them, the app
         // asks for their music folder (Android's folder picker, that folder only). A scan from a menu waits for the answer;
@@ -413,7 +521,7 @@ object RgScanner {
                         !(albumMode && r.albumGain == null && RgStore.get(it.uri)?.let { a -> a.trackGain != null && a.albumGain == null } == true)
                     else if (albumMode) real(r.trackGain) && real(r.albumGain) else real(r.trackGain) } ?: false }
                 if (tagged) {
-                    g.forEach { addResult(RgResult(it.title, if (onlyWithoutRg) "skipped — already has ReplayGain" else "skipped — already tagged", true)) }
+                    g.forEach { addResult(RgResult(it.title, if (onlyWithoutRg) "skipped — already has ReplayGain" else "skipped — already tagged", true)); finished += it.uri }
                     update { s -> s.copy(done = s.done + g.size, skipped = s.skipped + g.size, results = snapshot()) }
                 } else todo += g
             }
@@ -500,6 +608,9 @@ object RgScanner {
                     val network = msg.contains("connect", true) || msg.contains("timed out", true) || msg.contains("reset", true) ||
                         msg.contains("transport", true) || e is java.io.IOException
                     if (network && attempt < 2) { kotlinx.coroutines.delay(if (attempt == 0) 1000L else 3000L); continue }
+                    // The server no longer answers (connection lost, NAS off): the scan pauses, kept, and goes on by itself
+                    // when the server answers again (2026-11-30 20:07) — not a failure for every file left.
+                    if (network && serverGone(it)) { pauseForConnection(it); return }
                     addResult(RgResult(it.title, "can't decode: ${e.message ?: e.javaClass.simpleName}" +
                         if (attempt > 0) " (tried ${attempt + 1} times)" else "", false))
                     break
@@ -583,6 +694,7 @@ object RgScanner {
                 }
             }
             RgScanDates.record(ctx, it.uri, saved)
+            finished += it.uri; persist(soon = true)
             addResult(RgResult(it.title, "$summary — $saved", !saved.startsWith("not")))
             if (it.uri.contains("://") && !it.uri.startsWith("content://")) ServerLog.log(it.uri, "replaygain", it.uri.substringBefore("://").uppercase(), it.user, !saved.startsWith("not"), "${it.title}: $summary — $saved")
             update { s -> s.copy(saved = s.saved + 1, problems = s.problems + if (saved.startsWith("not")) 1 else 0, results = snapshot()) }

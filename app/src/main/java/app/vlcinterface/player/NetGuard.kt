@@ -60,6 +60,10 @@ object NetGuard {
             link.value = if (w) "wifi" else if (real.any { it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }) "mobile" else ""
             if (wasWifi && !w) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ wifiLost() }, 800)
             if (!wasWifi && w) android.os.Handler(android.os.Looper.getMainLooper()).post { wifiBack() }
+            // 2026-11-30 20:07: the connection gone (no network, or Wi-Fi gone for home-network work) — a ReplayGain scan
+            // or indexing of network folders pauses, its state kept; back, it goes on.
+            if ((wasOn && !on) || (wasWifi && !w)) android.os.Handler(android.os.Looper.getMainLooper()).post { netDropped() }
+            if (on && w && (!wasOn || !wasWifi)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ netBack() }, 3000)
         }
         read(cm.getNetworkCapabilities(cm.activeNetwork))
         watch()
@@ -135,6 +139,24 @@ object NetGuard {
         app.vlcinterface.data.ServerLog.log("network", "wifi-lost", "", "", false, "Wi-Fi lost: stopped what needs internet", list.joinToString(" · "))
         stopped.value = list
         ask.value = true
+    }
+
+    /** The connection went: network background work pauses (kept) instead of failing file after file. */
+    private fun netDropped() {
+        val rg = app.vlcinterface.sources.RgScanner
+        val scan = rg.state.value.running && rg.currentUsesNetwork()
+        val idx = app.vlcinterface.sources.NetIndex.busy.value.isNotEmpty()
+        if ((scan || idx) && !BackgroundWork.paused.value) {
+            BackgroundWork.pause(); pausedWork = true
+            app.vlcinterface.data.ServerLog.log("network", "lost", "", "", false, "Connection lost: " +
+                listOfNotNull(if (scan) "ReplayGain scan" else null, if (idx) "indexing" else null).joinToString(" and ") + " paused — kept, goes on when it's back")
+        }
+    }
+
+    /** The connection back (Wi-Fi): paused work goes on, interrupted indexing resumes now (not in 5 minutes). */
+    private fun netBack() {
+        if (pausedWork) { pausedWork = false; BackgroundWork.resume() }
+        try { app.vlcinterface.sources.NetIndex.recheckReachable(); app.vlcinterface.sources.NetIndex.resumeStopped() } catch (_: Exception) {}
     }
 
     /** Wi-Fi back: work paused because of it goes on (playback stays stopped until you press play). */

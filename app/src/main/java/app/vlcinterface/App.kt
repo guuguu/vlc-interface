@@ -90,6 +90,7 @@ class App : Application() {
         app.vlcinterface.sources.RgScanner.flushPendingSoon(this)   // cached ReplayGain writes left from last time
         app.vlcinterface.sources.CoverArt.init(this)
         app.vlcinterface.sources.NetIndex.init(this)
+        app.vlcinterface.sources.RgScanner.restore(this)   // ReplayGain scans left from last time (2026-11-30 20:07)
         // Home-network indexing starts when the app's screen is opened (uiOpened), not when Android starts the process in
         // the background for an alarm, a broadcast or a job (13:20: 149 % CPU in a process nobody had opened).
         // The volume is kept only: after Exit and opened again (within "Reset volume after"), or when the app was restarted by a
