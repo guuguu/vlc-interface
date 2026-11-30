@@ -66,7 +66,7 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
         SMenuItem({ Text("Play next") }, { close { player.queueNext(item) } })
         SMenuItem({ Text("Add to queue") }, { close {
             val n = player.addToQueue(listOf(item))
-            android.widget.Toast.makeText(ctx, if (n == 0) "Already in the queue" else "Added to the queue", android.widget.Toast.LENGTH_SHORT).show()
+            ShortNote.show(if (n == 0) "Already in the queue" else "Added to the queue")
         } })
         SMenuItem({ Text("Add to playlist…") }, { close { FileDialogs.addTo = listOf(item) } })
         x.onSelect?.let { f -> SMenuItem({ Text("Select…") }, { close(f) }) }

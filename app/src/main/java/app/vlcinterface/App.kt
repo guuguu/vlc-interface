@@ -199,6 +199,9 @@ class App : Application() {
             } else if (!back && after != null && before != null && before.name != after.name && store.current.settings.startVolOnOutput) {
                 // 2026-11-28 01:12 (Settings → Audio → "Start volume on a new output"): the sound moved to another output
                 // device — it starts at the Start volume there (a short drop of the same device coming back doesn't count).
+                // 2026-11-30 15:33 (a short bit was heard at the old level first): the app's sound is silenced at once, the
+                // volume set, and the sound comes back 0.4 s later, at the new level.
+                player.muteFor(400)
                 applyStartVolume()
                 if (!output.overriding) player.setAppVolume(1f)
                 else player.setAppVolume(store.current.settings.startVolume / output.volumePercent().coerceAtLeast(1).toFloat())

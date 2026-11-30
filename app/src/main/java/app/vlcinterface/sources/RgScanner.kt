@@ -40,7 +40,7 @@ import kotlin.coroutines.coroutineContext
 
 /** foobar2000-style scan modes. */
 enum class RgMode(val label: String) {
-    TRACK("Per file (track gain only)"),
+    TRACK("Per file (+ album gain per album)"),
     SINGLE_ALBUM("Selection as one album"),
     ALBUMS_BY_TAGS("As albums (by tags)"),
     ALBUMS_BY_FOLDERS("As albums (by folders)"),
@@ -182,8 +182,13 @@ object RgScanner {
               onlyWithoutRg: Boolean = false, confirmTitle: String = "", silent: Boolean = false, recentOk: Boolean = false) {
         if (app.vlcinterface.player.BatteryGuard.busyBlocked()) return     // battery 15 % or less: only playing
         val music = items.filter { it.isMusic && it.startMs < 0 }.distinctBy { it.uri }
+        // 2026-11-30 15:33: every scan also gives the album value to the songs of the same album (by their tags) —
+        // "per file" with more than one song is measured as albums by tags (track gain for each, album gain per album).
+        @Suppress("NAME_SHADOWING") val mode = if (mode == RgMode.TRACK && music.size > 1) RgMode.ALBUMS_BY_TAGS else mode
         // Network songs scanned in the last 10 days (2026-11-21 12:06): first a pop-up says when, and you choose.
-        if (!silent && !recentOk) {
+        // 2026-11-30 15:33 (an album scan started from the player did nothing): with "Re-scan files that already have tags"
+        // ticked, songs measured in the last 10 days are measured again as asked — not left out.
+        if (!silent && !recentOk && !rescanTagged) {
             val recent = music.filter { RgScanDates.isNetwork(it.uri) }.mapNotNull { m -> RgScanDates.recent(m.uri)?.let { m to it } }
             if (recent.isNotEmpty()) {
                 // 12:06–12:09: a network song measured in the last 10 days is asked for again. The file itself is read:
@@ -208,6 +213,9 @@ object RgScanner {
                     }
                     val its = items.filter { it.uri !in written }
                     if (its.any { it.isMusic }) start(ctx, its, mode, target, rescanTagged, onlyWithoutRg, confirmTitle, false, recentOk = true)
+                    else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        app.vlcinterface.ui.ShortNote.hint("Nothing to scan: measured in the last 10 days and already in the files — tick \"Re-scan files that already have tags\" to measure again")
+                    }
                     val now = System.currentTimeMillis()
                     if (lost.isNotEmpty() && now - lastRecentNote > 3_600_000L) {
                         lastRecentNote = now

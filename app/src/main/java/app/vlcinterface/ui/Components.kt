@@ -427,7 +427,7 @@ private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled
                 else Modifier.combinedClickable(onLongClick = { showFullText(text) }, onClick = onClick))
             .padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center
-    ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = if (selected || filled) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, minSize = 10.sp) }
+    ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, minSize = 10.sp)   // one weight in every state (2026-11-30) }
 }
 
 @Composable
@@ -1510,7 +1510,7 @@ fun DetailsDialog(title: String, sections: List<Pair<String, List<Pair<String, S
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun copy(text: String, what: String) {
         ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(title, text))
-        android.widget.Toast.makeText(ctx, "$what copied", android.widget.Toast.LENGTH_SHORT).show()
+        ShortNote.show("$what copied")
     }
     fun report() = detailsText(title, sections, note)
     androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
@@ -1577,7 +1577,7 @@ fun shareTextFile(ctx: android.content.Context, fileName: String, text: String, 
         ctx.startActivity(android.content.Intent.createChooser(send, chooserTitle).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
     } catch (e: Exception) {
-        android.widget.Toast.makeText(ctx, "Couldn't share: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show()
+        ShortNote.show("Couldn't share: ${e.message ?: e.javaClass.simpleName}")
     }
 }
 
@@ -1617,7 +1617,7 @@ fun shareDetails(ctx: android.content.Context, title: String, text: String) {
         ctx.startActivity(android.content.Intent.createChooser(send, "Share $title").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
         ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(title, text))
-        android.widget.Toast.makeText(ctx, "Details copied", android.widget.Toast.LENGTH_SHORT).show()
+        ShortNote.show("Details copied")
     }
 }
 
@@ -1880,7 +1880,7 @@ fun TileRow(modifier: Modifier = Modifier, content: @Composable androidx.compose
 
 @Composable
 fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false,
-         color: Color = C.text, guard: String? = null, onClick: () -> Unit) {
+         color: Color = C.text, guard: String? = null, alt: List<String> = emptyList(), onClick: () -> Unit) {
     val a = accent()
     val shape = RoundedCornerShape(12.dp)
     val click = if (guard != null) Modifier.guardClick(guard, onLong = { showFullText(label) }, onClick = onClick)
@@ -1893,10 +1893,13 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
         .border(1.dp, if (selected) a else C.line, shape).then(click), contentAlignment = Alignment.Center) {
         // The largest size up to TILE_SP that fits the tile's width (measured bold, so selecting never changes it).
         val avail = constraints.maxWidth - with(density) { (2 * 8).dp.roundToPx() }
-        val fit = remember(label, avail, density) {
+        // Sized for the longest label the tile can show ([alt], 2026-11-30 15:33): switching state (RGain: Off …) never
+        // changes the size of the row's tiles.
+        val fit = remember(label, alt, avail, density) {
             var sp = TILE_SP
-            while (sp > 9f && measurer.measure(label, androidx.compose.ui.text.TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1).size.width > avail) sp -= 0.5f
+            val all = (alt + label).distinct()
+            while (sp > 9f && all.any { l -> measurer.measure(l, androidx.compose.ui.text.TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1).size.width > avail }) sp -= 0.5f
             sp
         }
         if (group != null) {
@@ -1910,3 +1913,6 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
             modifier = Modifier.padding(horizontal = 8.dp, vertical = BTN_PAD_V))
     }
 }
+
+/** How long a short pop-up stays: Look → "Short pop-ups stay for" — every short pop-up of the app follows it (2026-11-30). */
+fun shortPopupMs(): Long = try { app.vlcinterface.App.instance.store.current.settings.shortPopupSec.coerceIn(1, 20) * 1000L } catch (_: Throwable) { 3000L }

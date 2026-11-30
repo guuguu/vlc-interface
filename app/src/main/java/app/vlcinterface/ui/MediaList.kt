@@ -252,8 +252,7 @@ fun MediaList(
     fun queueAll() {
         val its = filesHere().map { MusicLibrary.toPlayItem(it, source, folderKey) }
         val n = App.instance.player.addToQueue(its)
-        android.widget.Toast.makeText(ctx, "$n added to the queue" + if (its.size > n) " (${its.size - n} already in it)" else "",
-            android.widget.Toast.LENGTH_SHORT).show()
+        ShortNote.show("$n added to the queue" + if (its.size > n) " (${its.size - n} already in it)" else "")
     }
 
     /** Long-press while selecting (like the Songs list): play time of the selection + new playlist. */
@@ -306,8 +305,7 @@ fun MediaList(
                         val c = collect()
                         scope.launch {
                             val its = c(); val n = App.instance.player.addToQueue(its)
-                            android.widget.Toast.makeText(ctx, "$n added to the queue" + if (its.size > n) " (${its.size - n} already in it)" else "",
-                                android.widget.Toast.LENGTH_SHORT).show()
+                            ShortNote.show("$n added to the queue" + if (its.size > n) " (${its.size - n} already in it)" else "")
                         }
                     }
                     Pill("+ Playlist…") { addTarget = collect() }

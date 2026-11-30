@@ -548,7 +548,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                     dismissButton = { STextButton({ sleepAsk = "" }) { Text("Cancel") } },
                 )
             }
-            if (sleepNote.isNotEmpty()) { Text(sleepNote, color = C.muted, fontSize = 12.sp); LaunchedEffect(sleepNote) { kotlinx.coroutines.delay(4000); sleepNote = "" } }
+            if (sleepNote.isNotEmpty()) { Text(sleepNote, color = C.muted, fontSize = 12.sp); LaunchedEffect(sleepNote) { kotlinx.coroutines.delay(shortPopupMs()); sleepNote = "" } }
             // RG button state and its question live outside the auto-fitting row (that row is laid out more than once).
             var rgAsk by remember { mutableStateOf<app.vlcinterface.sources.Rg?>(null) }
             val rgScope = rememberCoroutineScope()
@@ -577,9 +577,9 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             if (!radio) TileRow(Modifier.fillMaxWidth()) {
                 // 2026-11-28 01:16: an active Random / Repeat / RGain is in the app's main (accent) colour.
                 // 2026-11-29 15:20: three equal tiles across the width, thin frames (mock-up approved).
-                Tile(if (st.settings.shuffle) "Random" else "Sequential", Modifier.weight(1f), selected = st.settings.shuffle, guard = "mode-shuffle") { player.setShuffle(!st.settings.shuffle) }
+                Tile(if (st.settings.shuffle) "Random" else "Sequential", Modifier.weight(1f), selected = st.settings.shuffle, guard = "mode-shuffle", alt = listOf("Random", "Sequential")) { player.setShuffle(!st.settings.shuffle) }
                 // The queue always circles (19:13), so Repeat is All (the whole queue, round) or One (this item again).
-                Tile(if (st.settings.repeat == "one") "Repeat: One" else "Repeat: All", Modifier.weight(1f), selected = true, guard = "mode-repeat") {
+                Tile(if (st.settings.repeat == "one") "Repeat: One" else "Repeat: All", Modifier.weight(1f), selected = true, guard = "mode-repeat", alt = listOf("Repeat: One", "Repeat: All")) {
                     val next = if (st.settings.repeat == "one") "all" else "one"
                     App.instance.store.update { it.copy(settings = it.settings.copy(repeat = next)) }
                 }
@@ -588,14 +588,14 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // (when the song has both values) or album gain.
                 val mixed = remember(p.queue) { player.listIsMixed(p) }
                 // Radio: no ReplayGain (stations use the Preamp slider instead) — no RGain button.
-                Tile(if (st.settings.rgMode == "off") "RGain: Off" else "RGain: On" + (if (mixed) " · track"
-                    else player.albumRgChoice(item)?.let { if (it == "album") " · album" else " · track" } ?: ""),
-                    Modifier.weight(1f), selected = st.settings.rgMode != "off", guard = "mode-rg") {
-                    if (st.settings.rgMode != "off" || mixed) player.toggleReplayGain()
-                    else rgScope.launch {
-                        // Both values in the song's tags: ask which one (album gain is then kept for the whole album).
-                        val rg = app.vlcinterface.sources.ReplayGain.read(ctxRg, item.uri, item.user, item.password, item.domain, item.smbVersion)
-                        if (rg?.trackGain != null && rg.albumGain != null) rgAsk = rg else player.toggleReplayGain()
+                // Three states in turn (2026-11-30 15:33): Track → Album → Off; Album without an album value → a note, then Off.
+                val rgNow = when (st.settings.rgMode) { "off" -> "Off"; "album" -> "Album"; else -> "Track" }
+                Tile("RGain: $rgNow", Modifier.weight(1f), selected = st.settings.rgMode != "off", guard = "mode-rg",
+                    alt = listOf("RGain: Track", "RGain: Album", "RGain: Off")) {
+                    rgScope.launch {
+                        val goingAlbum = rgNow == "Track"
+                        val rg = if (goingAlbum && !item.isRadio) try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { player.rgOf(item) } } catch (_: Exception) { null } else null
+                        player.cycleReplayGain { goingAlbum && rg?.albumGain == null && rg?.trackGain != null }
                     }
                 }
             }
@@ -880,7 +880,7 @@ internal fun QueueTimeLeft(item: PlayItem, modifier: Modifier = Modifier, tile: 
         tl >= 60 -> "%dm %02ds".format(tl / 60, tl % 60)
         else -> "${tl}s"
     }
-    if (tile) Tile("Queue · " + (if (missing > 0) "≥ " else "") + leftTxt, modifier, color = accent(), onClick = onClick)
+    if (tile) Tile("Queue · " + (if (missing > 0) "≥ " else "") + leftTxt, modifier, color = accent(), alt = listOf("Queue · ≥ 88h 88m 88s"), onClick = onClick)
     else Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
 }
 
@@ -1072,7 +1072,7 @@ fun PlaylistsScreen(nav: Navigator, openOutput: () -> Unit) {
                                 SMenuItem({ Text("Add to queue") }, {
                                     plMenu = null
                                     val n = App.instance.player.addToQueue(pl.items.map { MusicLibrary.fromPlEntry(it) })
-                                    android.widget.Toast.makeText(ctx, "$n added to the queue", android.widget.Toast.LENGTH_SHORT).show()
+                                    ShortNote.show("$n added to the queue")
                                 })
                                 SMenuItem({ Text("Open") }, { plMenu = null; nav.go(Screen.PlaylistDetail(pl.id)) })
                             }
@@ -1212,13 +1212,12 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
                         menu = false
                         val its = pl.items.map { MusicLibrary.fromPlEntry(it) }.filter { it.isMusic }.distinctBy { it.uri }
                         if (its.isEmpty())
-                            android.widget.Toast.makeText(ctx, "No songs in this playlist", android.widget.Toast.LENGTH_SHORT).show()
+                            ShortNote.show("No songs in this playlist")
                         else {
                             val busy = app.vlcinterface.sources.RgScanner.state.value.running
                             app.vlcinterface.sources.RgScanner.start(ctx.applicationContext, its, app.vlcinterface.sources.RgMode.TRACK,
                                 app.vlcinterface.sources.RgTarget.FILES, rescanTagged = false, onlyWithoutRg = true, confirmTitle = pl.name)
-                            android.widget.Toast.makeText(ctx, if (busy) "Queued: ReplayGain scan of ${its.size} songs" else "ReplayGain scan started: ${its.size} songs, those without RG get track gain",
-                                android.widget.Toast.LENGTH_LONG).show()
+                            ShortNote.show(if (busy) "Queued: ReplayGain scan of ${its.size} songs" else "ReplayGain scan started: ${its.size} songs, those without RG get track gain")
                         }
                     })
                     SMenuItem({ Text("Send to NAS…") }, { sendNas = true; menu = false })
@@ -1895,7 +1894,7 @@ private fun RadioPanel(nav: Navigator) {
                                 SMenuItem({ Text("Copy link") }, {
                                     menu = null
                                     ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("station", s.url))
-                                    android.widget.Toast.makeText(ctx, "Link copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    ShortNote.show("Link copied")
                                 })
                                 SMenuItem({ Text("Share link…") }, {
                                     menu = null
@@ -2065,7 +2064,7 @@ private fun ToneSliders() {
                 val vNow by rememberUpdatedState(v)
                 val openNow by rememberUpdatedState(open)
                 if (hintNow.value != 0L) {
-                    LaunchedEffect(hintNow.value) { kotlinx.coroutines.delay(3000); hintNow.value = 0L }
+                    LaunchedEffect(hintNow.value) { kotlinx.coroutines.delay(shortPopupMs()); hintNow.value = 0L }
                     androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter,
                         // Well above the slider, so the finger that tapped doesn't cover it.
                         offset = androidx.compose.ui.unit.IntOffset(0, with(dens) { (-110).dp.roundToPx() })) {
@@ -2264,7 +2263,7 @@ fun StationDetailsDialog(station: app.vlcinterface.data.Station, onDone: () -> U
 /** Copy / share a station's link. */
 fun copyStationLink(ctx: android.content.Context, url: String) {
     ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("station", url))
-    android.widget.Toast.makeText(ctx, "Link copied", android.widget.Toast.LENGTH_SHORT).show()
+    ShortNote.show("Link copied")
 }
 fun shareStation(ctx: android.content.Context, name: String, url: String) {
     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)

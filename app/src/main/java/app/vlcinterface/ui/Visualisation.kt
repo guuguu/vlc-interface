@@ -381,12 +381,13 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
 @Composable
 fun VisArea(modifier: Modifier) {
     val v = Alarms.state.collectAsState().value.vis
+    LaunchedEffect(v.effect) { VisSync.apply() }
     // A sideways swipe moves the pictures ahead of the sound (right = further ahead), kept for the output in use (20:40).
     var dragging by remember { mutableStateOf(false) }
     var acc by remember { mutableStateOf(0f) }
     val dens = androidx.compose.ui.platform.LocalDensity.current
     Box(modifier.pointerInput(Unit) {
-        detectHorizontalDragGestures(onDragStart = { dragging = true; acc = VisSync.shown.toFloat() },
+        detectHorizontalDragGestures(onDragStart = { if (!VisSync.enabled) VisSync.setEnabled(true); dragging = true; acc = VisSync.shown.toFloat() },
             onDragEnd = { dragging = false }, onDragCancel = { dragging = false }) { ch, dx ->
             ch.consume()
             acc = (acc + with(dens) { dx.toDp().value } * 4f).coerceIn(0f, VisSync.MAX.toFloat())
@@ -934,10 +935,10 @@ fun VisualisationScreen(nav: Navigator) {
         if (showB) Text("☀ ${(bright * 100).toInt()} %", color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
         if (note.isNotEmpty()) Text(note, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, modifier = Modifier.align(Alignment.Center).padding(top = 60.dp))
         LaunchedEffect(shownAt) { kotlinx.coroutines.delay(1300); showB = false }
-        LaunchedEffect(noteAt) { kotlinx.coroutines.delay(1300); note = "" }
+        LaunchedEffect(noteAt) { kotlinx.coroutines.delay(shortPopupMs()); note = "" }
         // On opening: a short pop-up in the middle telling how to leave (fades away after ~2.5 s).
         var exitHint by remember { mutableStateOf(true) }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); exitHint = false }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(shortPopupMs()); exitHint = false }
         val hintA by androidx.compose.animation.core.animateFloatAsState(if (exitHint) 1f else 0f, androidx.compose.animation.core.tween(500), label = "exitHint")
         if (hintA > 0.01f) Box(Modifier.align(Alignment.Center).padding(24.dp).graphicsLayer { alpha = hintA }
             .clip(RoundedCornerShape(18.dp)).background(Color(0xCC000000)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
@@ -1113,7 +1114,7 @@ fun ClockFullScreen(nav: Navigator) {
         ChargingMark(dimK) { if (st.aspect.fsBright > 0f) act?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = bright } } }
         if (showB) Text("☀ ${(bright * 100).toInt()} %", color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
         var exitHint by remember { mutableStateOf(true) }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); exitHint = false }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(shortPopupMs()); exitHint = false }
         val hintA by androidx.compose.animation.core.animateFloatAsState(if (exitHint) 1f else 0f, androidx.compose.animation.core.tween(500), label = "clockExitHint")
         if (hintA > 0.01f) Box(Modifier.align(Alignment.Center).padding(24.dp).graphicsLayer { alpha = hintA }
             .clip(RoundedCornerShape(18.dp)).background(Color(0xCC000000)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
@@ -1197,11 +1198,14 @@ fun VisualisationSettings() {
         if (syncHelp) HelperDialog("Pictures ahead of the sound", SettingHelp.text("Pictures ahead of the sound", "")) { syncHelp = false }
         CardBox {
             Column(Modifier.padding(horizontal = 4.dp, vertical = (6 * sg()).dp)) {
-                SliderArea("Pictures ahead of the sound", "${VisSync.shown} ms", Modifier.padding(horizontal = 8.dp), labelMod = Modifier.explain("Pictures ahead of the sound")) {
+                LaunchedEffect(v.effect) { VisSync.apply() }
+                ToggleRow("Pictures ahead of the sound", if (VisSync.enabled) "On: the value below is used" else "Off: the pictures follow the sound as it's heard",
+                    VisSync.enabled) { VisSync.setEnabled(it) }
+                if (VisSync.enabled) SliderArea("Ahead by", "${VisSync.shown} ms", Modifier.padding(horizontal = 8.dp), labelMod = Modifier.explain("Pictures ahead of the sound")) {
                     ThinSlider(VisSync.shown.toFloat(), { VisSync.set(Math.round(it / 10f) * 10) }, valueRange = 0f..VisSync.MAX.toFloat(),
                         onHoldStill = { if (AutoHelp.ok("vis", "syncHelp")) syncHelp = true })
                 }
-                Text("For ${VisSync.deviceName()} · also: swipe sideways on the visualisation in the player's picture place" +
+                Text("For ${VisSync.deviceName()} and ${VisPatternName(v.effect)} — each output device and pattern keeps its own value · also: swipe sideways on the visualisation in the player's picture place" +
                     if (avail > 0) " · sound queued now: $avail ms (the most the pictures can be ahead)" else "",
                     color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
@@ -1527,15 +1531,30 @@ object VisSync {
     private fun prefs() = app.vlcinterface.App.instance.getSharedPreferences("vissync", android.content.Context.MODE_PRIVATE)
     var shown by androidx.compose.runtime.mutableIntStateOf(0)
         private set
+    var enabled by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private var device = ""
-    fun ms(dev: String): Int = try { prefs().getInt("d:$dev", 0) } catch (_: Exception) { 0 }
-    fun apply(dev: String) { device = dev; shown = ms(dev); app.vlcinterface.player.NativeAudio.visAhead(shown) }
+    // 2026-11-30 15:33: kept for each output device AND visualisation pattern, across Exit / restarts, until changed by hand.
+    private fun effect() = try { Alarms.current.vis.effect } catch (_: Throwable) { "" }
+    private fun key(dev: String, eff: String) = "d:$dev|e:$eff"
+    fun ms(dev: String, eff: String = effect()): Int = try { prefs().getInt(key(dev, eff), 0) } catch (_: Exception) { 0 }
+    /** The value for the output in use and the pattern shown, put on (0 while switched off). */
+    fun apply(dev: String = device) {
+        device = dev
+        enabled = try { prefs().getBoolean("on", true) } catch (_: Exception) { true }
+        shown = ms(dev)
+        app.vlcinterface.player.NativeAudio.visAhead(if (enabled) shown else 0)
+    }
     fun set(v: Int) {
         val c = v.coerceIn(0, MAX)
         shown = c
-        try { prefs().edit().putInt("d:$device", c).apply() } catch (_: Exception) {}
-        app.vlcinterface.player.NativeAudio.visAhead(c)
+        try { prefs().edit().putInt(key(device, effect()), c).apply() } catch (_: Exception) {}
+        app.vlcinterface.player.NativeAudio.visAhead(if (enabled) c else 0)
     }
+    fun setEnabled(on: Boolean) { try { prefs().edit().putBoolean("on", on).apply() } catch (_: Exception) {}; apply() }
     fun deviceName() = device.ifEmpty { "this output" }
     const val MAX = 3000
 }
+
+/** A pattern's name as the pattern buttons show it. */
+fun VisPatternName(effect: String): String = try { EFFECT_NAMES.firstOrNull { it.first == effect }?.second ?: effect } catch (_: Throwable) { effect }

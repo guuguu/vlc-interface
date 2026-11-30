@@ -39,7 +39,7 @@ object YouTube {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
-            android.widget.Toast.makeText(ctx, "No app can open YouTube", android.widget.Toast.LENGTH_SHORT).show()
+            ShortNote.show("No app can open YouTube")
         }
     }
 }

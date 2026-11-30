@@ -50,7 +50,7 @@ fun filePathOf(ctx: Context, item: PlayItem): String = app.vlcinterface.sources.
 
 private fun copy(ctx: Context, text: String, what: String) {
     ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(what, text))
-    Toast.makeText(ctx, "$what copied", Toast.LENGTH_SHORT).show()
+    ShortNote.show("$what copied")
 }
 
 private fun share(ctx: Context, subject: String, text: String) {
@@ -86,7 +86,7 @@ fun openShazam(ctx: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
         try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (_: Exception) { Toast.makeText(ctx, "Shazam can't be opened", Toast.LENGTH_SHORT).show() }
+        catch (_: Exception) { ShortNote.show("Shazam can't be opened") }
     }
 }
 
@@ -180,7 +180,7 @@ fun SaveSongDialog(onDone: () -> Unit) {
     var recSec by remember { mutableStateOf(RadioCapture.recordedSec()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis(); recSec = RadioCapture.recordedSec() } }
     val ctx = LocalContext.current
-    fun say(t: String) { Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show() }
+    fun say(t: String) { ShortNote.show(t) }
     // Back from Shazam: its song (copied or shared to the clipboard) goes into the name.
     var shazamAt by remember { mutableStateOf(0L) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -341,7 +341,7 @@ fun SaveEndQuestionHost() {
     val cap by RadioCapture.status.collectAsState()
     val ctx = LocalContext.current
     var custom by remember { mutableStateOf("") }
-    fun say(t: String) { Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show() }
+    fun say(t: String) { ShortNote.show(t) }
     val title = cap.pending?.let { it.name.ifBlank { it.title } }?.ifBlank { null }
     AlertDialog(onDismissRequest = {}, containerColor = C.panel,
         title = { Text("No song end found", color = C.text) },
@@ -401,7 +401,7 @@ fun SavedSongsDialog(onDone: () -> Unit) {
                     else { pendingAsk = emptyList(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.vlcinterface.sources.SavedSongs.forgetDeleted(ctx, left) } }
                 } catch (_: Exception) {}
             }
-            if (n > 0) Toast.makeText(ctx, "$n deleted", Toast.LENGTH_SHORT).show()
+            if (n > 0) ShortNote.show("$n deleted")
         }
     }
     confirm?.let { items ->
@@ -480,7 +480,7 @@ fun SearchResultMenu(item: PlayItem, open: Boolean, nav: Navigator?, onClose: ()
         SMenuItem({ Text("Add to queue") }, {
             onClose()
             val n = app.vlcinterface.App.instance.player.addToQueue(listOf(item))
-            Toast.makeText(ctx, if (n > 0) "Added to the queue" else "Already in the queue", Toast.LENGTH_SHORT).show()
+            ShortNote.show(if (n > 0) "Added to the queue" else "Already in the queue")
         })
         if (nav != null) SMenuItem({ Text("Go to folder") }, { onClose(); openItemFolder(nav, item); after() })
         if (item.isMusic) SMenuItem({ Text("ReplayGain scan…") }, { onClose(); FileDialogs.rg = item })
@@ -547,10 +547,10 @@ fun VpnQuestionsHost() {
             text = { Column {
                 Text("This phone isn't on the network of any address stored for it (${(listOf(s.host) + s.altHosts).distinct().joinToString()}). Start the VPN to reach it?", color = C.text, fontSize = 14.sp)
                 val sec = app.vlcinterface.App.instance.store.current.settings.vpnRetrySec
-                STextButton({ Toast.makeText(ctx, v.startVpn(ctx), Toast.LENGTH_LONG).show(); v.retryLater() }) {
+                STextButton({ ShortNote.show(v.startVpn(ctx)); v.retryLater() }) {
                     Text("Start the VPN", color = accent(), fontWeight = FontWeight.Bold) }
-                STextButton({ v.retryLater(); Toast.makeText(ctx, "Checking again in $sec s", Toast.LENGTH_SHORT).show() }) { Text("Retry in $sec s") }
-                STextButton({ v.skipSession(); Toast.makeText(ctx, "Network songs skipped for this session", Toast.LENGTH_SHORT).show() }) { Text("Cancel — skip network songs this session") }
+                STextButton({ v.retryLater(); ShortNote.show("Checking again in $sec s") }) { Text("Retry in $sec s") }
+                STextButton({ v.skipSession(); ShortNote.show("Network songs skipped for this session") }) { Text("Cancel — skip network songs this session") }
             } },
             confirmButton = {}, dismissButton = {})
     }

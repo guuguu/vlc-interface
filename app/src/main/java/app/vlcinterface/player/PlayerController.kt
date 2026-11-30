@@ -231,6 +231,9 @@ class PlayerController(private val context: Context, private val store: Store) {
             loadReplayGain(item, s)
         }
     }
+    /** The song's ReplayGain as the player uses it (tags, scan values kept in the app). */
+    suspend fun rgOf(item: PlayItem) = rgFor(item)
+
     private suspend fun rgFor(item: PlayItem) = scannedRg?.takeIf { it.first == item.uri }?.second
         ?: app.vlcinterface.sources.ReplayGain.read(context, item.uri, item.user, item.password, item.domain, item.smbVersion)
 
@@ -298,7 +301,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val album = m == "album"
                 val g = if (album) rg?.albumGain ?: rg?.trackGain else rg?.trackGain ?: rg?.albumGain
                 val used = if (g == null) "" else if (album && rg?.albumGain != null || !album && rg?.trackGain == null) "album" else "track"
-                if (rg == null || g == null) askRgScan(item)
+                if (rg?.trackGain == null) askRgScan(item)      // only a missing track value starts the scan (2026-11-30)
                 _state.value = _state.value.copy(noRgShownDb = if (g == null) set.noRgDb else 0f, rgInfo = when {
                     rg == null || g == null -> "No RG · ${dbText(set.noRgDb)} (libVLC)"
                     else -> "RG $used " + (if (g >= 0) "+" else "−") + "%.2f".format(java.util.Locale.US, kotlin.math.abs(g)) + " dB (libVLC)"
@@ -325,7 +328,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             rgDb = db
             _state.value = _state.value.copy(noRgShownDb = if (gain == null) db else 0f)
             rgPeak = if (gain != null && peak != null && peak > 0f) peak else 0f
-            if (gain == null && !overVpn) askRgScan(item)
+            if (rg?.trackGain == null && !overVpnNoRg(item)) askRgScan(item)      // only a missing track value (2026-11-30)
             fun f(v: Float) = (if (v >= 0) "+" else "−") + "%.2f".format(java.util.Locale.US, kotlin.math.abs(v)) + " dB"
             // Shows the song's own value (exactly as in its tags / the scan: track or album). When what is played
             // differs — preamp added, or lowered so the loudest peak can't clip — that is said separately.
@@ -1018,6 +1021,34 @@ class PlayerController(private val context: Context, private val store: Store) {
      * Player's RG button: ReplayGain on (the mode chosen in Settings) / off. Applied at once: the song is reloaded
      * and goes on from where it is now (paused stays paused).
      */
+    /**
+     * The RGain button (2026-11-30 15:33): three states in turn — Track → Album → Off → Track. On Album, a song without an
+     * album value (only a track value) says so in a short pop-up and the button goes straight on to Off.
+     */
+    fun cycleReplayGain(albumMissing: (PlayItem) -> Boolean) {
+        val cur = when (store.current.settings.rgMode) { "off" -> "off"; "album" -> "album"; else -> "track" }
+        var next = when (cur) { "track" -> "album"; "album" -> "off"; else -> "track" }
+        val item = _state.value.item
+        if (next == "album" && item != null && item.isMusic && albumMissing(item)) {
+            app.vlcinterface.ui.ShortNote.hint("No album ReplayGain value for this song — only its track value exists. RGain: Off")
+            next = "off"
+        }
+        store.update { it.copy(settings = it.settings.copy(rgMode = next, rgLastMode = if (next == "off") cur else it.settings.rgLastMode,
+            rgChoices = emptyMap())) }
+        val s = _state.value
+        if (s.item == null) return
+        if (s.item.isRadio) { noRgChanged(); return }
+        if (NativeAudio.active) {
+            loadReplayGain(s.item, s)
+            if (next == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
+            return
+        }
+        val pos = mp.time
+        val playing = mp.isPlaying
+        startItem(s.index, pos.coerceAtLeast(0))
+        if (!playing) main.postDelayed({ pause() }, 400)
+    }
+
     fun toggleReplayGain() {
         val st = store.current.settings
         val on = st.rgMode != "off"
@@ -1192,6 +1223,12 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** App volume 0…2 (1 = as the device is set), used only while [OutputRouter.overriding]. */
     var appVolume = 1f
         private set
+
+    /** Silence the app's sound for [ms] (an output change while its volume is set), then the volume as it is then. */
+    fun muteFor(ms: Long) {
+        NativeAudio.appVolume(0f)
+        main.postDelayed({ NativeAudio.appVolume(if (sleepClosing) 0f else appVolume * fadeK) }, ms)
+    }
 
     fun setAppVolume(v: Float) {
         // Bluetooth quality mode: the app's own (digital) volume stays at 100 %; the device volume does the rest.
@@ -2064,7 +2101,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (!next.isMusic || next.uri == s.item?.uri) return@launch
             if (app.vlcinterface.sources.VpnLink.overVpn(next.uri)) return@launch
             val rg = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rgFor(next) } } catch (_: Exception) { null }
-            if (rg?.trackGain == null && rg?.albumGain == null) {
+            if (rg?.trackGain == null) {
                 app.vlcinterface.data.ServerLog.log(app.vlcinterface.data.ServerLog.REPLAYGAIN, "replaygain", "", "", true,
                     "Next in the queue has no ReplayGain — its folder is scanned ahead: ${next.title}", next.uri)
                 askRgScan(next)
@@ -2094,8 +2131,8 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val folder = found.ifEmpty { listOf(item) }
                 val name = item.folderKey.ifEmpty { android.net.Uri.decode(item.uri).substringBeforeLast('/') }.trimEnd('/').substringAfterLast('/')
                     .ifEmpty { item.album.ifEmpty { "this folder" } }
-                // ReplayGain per song — track gain (as asked at 12:01, confirmed 22:53).
-                app.vlcinterface.sources.RgScanner.start(context, folder.filter { it.isMusic }, app.vlcinterface.sources.RgMode.TRACK,
+                // ReplayGain per song — track gain, and album gain for the songs of the same album (2026-11-30 15:33).
+                app.vlcinterface.sources.RgScanner.start(context, folder.filter { it.isMusic }, app.vlcinterface.sources.RgMode.ALBUMS_BY_TAGS,
                     // Written into the files' tags (2026-11-21 22:51 / 22:53), NAS and phone alike. The playing song is written when it
                     // ends; phone files: Android asks once per folder (declined → kept in the app); a read-only share keeps them in the app.
                     app.vlcinterface.sources.RgTarget.FILES,
@@ -2672,6 +2709,9 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** Track gain has priority: mixed lists always track; one album → the choice made for it, else album. */
     private fun rgModeFor(s: PlayerState): String = when {
+        // The RGain button's Track / Album is used as chosen (2026-11-30 15:33).
+        store.current.settings.rgMode == "track" -> "track"
+        store.current.settings.rgMode == "album" -> "album"
         listIsMixed(s) -> "track"
         else -> s.item?.let { albumRgChoice(it) } ?: when (store.current.settings.rgMode) {
             "track" -> "track"; "album" -> "album"

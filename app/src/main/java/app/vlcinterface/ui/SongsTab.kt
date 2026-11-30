@@ -204,7 +204,7 @@ fun SongsTab(nav: Navigator) {
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // Export (the selection, or all songs) / import an M3U list.
             Pill("⬆ Export") { val l = if (selected.isNotEmpty()) chosen else songs
-                if (l.isEmpty()) android.widget.Toast.makeText(ctx, "No songs to export", android.widget.Toast.LENGTH_SHORT).show()
+                if (l.isEmpty()) ShortNote.show("No songs to export")
                 else { SongsIo.pending = l; songsExporter.launch("songs-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".m3u8") } }
             Pill("⬇ Import") { songsImporter.launch(arrayOf("*/*")) }
             if (selected.size < songs.size) Pill("Select all") { selected = songs.map { it.uri }.toSet() }
@@ -216,8 +216,8 @@ fun SongsTab(nav: Navigator) {
             }
             if (selected.isNotEmpty()) Pill("+ Queue") {
                 val n = App.instance.player.addToQueue(chosen)
-                android.widget.Toast.makeText(ctx, "$n song${if (n == 1) "" else "s"} added to the queue" +
-                    if (chosen.size > n) " (${chosen.size - n} already in it)" else "", android.widget.Toast.LENGTH_SHORT).show()
+                ShortNote.show("$n song${if (n == 1) "" else "s"} added to the queue" +
+                    if (chosen.size > n) " (${chosen.size - n} already in it)" else "")
                 selected = emptySet()      // added: select the next song(s) and add again, no repeats
             }
             // Into an existing playlist (or a new one), without duplicates.
@@ -334,8 +334,8 @@ fun SongsTab(nav: Navigator) {
                     }
                     Pill("+ Queue") {
                         val n = App.instance.player.addToQueue(sel)
-                        android.widget.Toast.makeText(ctx, "$n song${if (n == 1) "" else "s"} added to the queue" +
-                            if (sel.size > n) " (${sel.size - n} already in it)" else "", android.widget.Toast.LENGTH_SHORT).show()
+                        ShortNote.show("$n song${if (n == 1) "" else "s"} added to the queue" +
+                            if (sel.size > n) " (${sel.size - n} already in it)" else "")
                         selected = emptySet(); showSel = false
                     }
                     Pill("+ Playlist…") { addPl = sel; showSel = false }
@@ -509,7 +509,7 @@ internal object SongsIo {
             }
         }
         val ok = try { ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null } catch (_: Exception) { false }
-        android.widget.Toast.makeText(ctx, if (ok) "${l.size} songs exported" else "Could not write the file", android.widget.Toast.LENGTH_LONG).show()
+        ShortNote.show(if (ok) "${l.size} songs exported" else "Could not write the file")
     }
 
     fun read(ctx: android.content.Context, uri: android.net.Uri): Pair<String, List<Line>>? {
@@ -526,7 +526,7 @@ internal object SongsIo {
                 else -> { out += Line(line, title, secs); title = ""; secs = -1 }
             }
         }
-        if (out.isEmpty()) { android.widget.Toast.makeText(ctx, "No songs found in that file", android.widget.Toast.LENGTH_LONG).show(); return null }
+        if (out.isEmpty()) { ShortNote.show("No songs found in that file"); return null }
         return name to out
     }
 
@@ -587,6 +587,6 @@ internal object SongsIo {
             notes += "Library: $pinned LAN folders added (indexing), $shown phone folders shown again" +
                 if (unknown > 0) ", $unknown songs from places not set up in the app" else ""
         }
-        android.widget.Toast.makeText(ctx, notes.joinToString("\n"), android.widget.Toast.LENGTH_LONG).show()
+        ShortNote.show(notes.joinToString("\n"))
     }
 }

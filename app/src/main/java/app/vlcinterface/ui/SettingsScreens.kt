@@ -1092,7 +1092,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                         // Always here (special cases: a new NAS, an address changed on the VPN …).
                         val sctx = androidx.compose.ui.platform.LocalContext.current
                         Pill("Search for NAS now") {
-                            if (up) vl.rescan() else android.widget.Toast.makeText(sctx, "Start the VPN first, then search", android.widget.Toast.LENGTH_SHORT).show()
+                            if (up) vl.rescan() else ShortNote.show("Start the VPN first, then search")
                         }
                         if (!up) Text("VPN off — start it to search", color = C.muted, fontSize = 13.sp)
                     }
@@ -1281,7 +1281,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                         confirmButton = { STextButton({
                             askClear = false
                             val freed = app.vlcinterface.sources.RadioCapture.clearAllCaches(cctx)
-                            android.widget.Toast.makeText(cctx, "Caches cleared: ${"%.1f".format(java.util.Locale.US, freed / 1048576.0)} MB freed", android.widget.Toast.LENGTH_SHORT).show()
+                            ShortNote.show("Caches cleared: ${"%.1f".format(java.util.Locale.US, freed / 1048576.0)} MB freed")
                         }) { Text("Clear", color = C.bad, fontWeight = FontWeight.Bold) } },
                         dismissButton = { STextButton({ askClear = false }) { Text("Cancel") } })
                 }

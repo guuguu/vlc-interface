@@ -697,7 +697,7 @@ fun SourcesTab(nav: Navigator, zone: Zone) {
                                 if (!gone || proto == "upnp") { then(); return }
                                 lanScope.launch {
                                     val ok = try { app.vlcinterface.sources.Net.reachable(draft.host, draft.defaultPort, 3_000) } catch (_: Exception) { false }
-                                    if (ok) then() else android.widget.Toast.makeText(lanCtx, "${e.name} doesn't answer at ${draft.host} — this address may not be valid any more", android.widget.Toast.LENGTH_LONG).show()
+                                    if (ok) then() else ShortNote.show("${e.name} doesn't answer at ${draft.host} — this address may not be valid any more")
                                 }
                             }
                             if (proto != "upnp") Pill("+ Folder") { tryGone { pickFound = true } }
@@ -854,7 +854,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                 val stopped = remember(idxVer, idxBusy) { app.vlcinterface.sources.NetIndex.hasStopped(s, pin) }
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (indexed || stopped) a else C.line, RoundedCornerShape(8.dp)).clickable {
                     app.vlcinterface.sources.NetIndex.buildManual(s, pin)
-                    android.widget.Toast.makeText(ctxIdx, "Indexing $name for search…", android.widget.Toast.LENGTH_SHORT).show()
+                    ShortNote.show("Indexing $name for search…")
                 }.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     if (idxBusy.contains(name)) CircularProgressIndicator(color = a, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     // Always "Index" (08:11); accent = indexed (or interrupted, kept), grey = not yet.
@@ -939,7 +939,7 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
                     // Pinned folders are indexed (songs searchable from the Songs list / player); unpinned → index dropped.
                     if (pinned) app.vlcinterface.sources.NetIndex.remove(src, path) else {
                         app.vlcinterface.sources.NetIndex.buildManual(src, path)
-                        android.widget.Toast.makeText(ctxPin, "Pinned — indexing its songs for search in the background", android.widget.Toast.LENGTH_SHORT).show()
+                        ShortNote.show("Pinned — indexing its songs for search in the background")
                     }
                 }) { SymIcon(Icons.Filled.Star, if (pinned) "Unpin folder" else "Pin folder", tint = if (pinned) accent() else C.muted) }
                 // Index this folder now (songs + tags, subfolders) for search; pins it too if it isn't yet.
@@ -947,7 +947,7 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
                 SymButton({
                     if (!pinned) App.instance.store.update { s -> s.copy(sources = s.sources.map { if (it.id == src.id) it.copy(pins = it.pins + path) else it }) }
                     app.vlcinterface.sources.NetIndex.buildManual(src, path)
-                    android.widget.Toast.makeText(ctxPin, "Indexing this folder for search…", android.widget.Toast.LENGTH_SHORT).show()
+                    ShortNote.show("Indexing this folder for search…")
                 }) {
                     if (indexing.isNotEmpty()) CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     else SymIcon(Icons.Filled.Search, "Index this folder for search", tint = if (app.vlcinterface.sources.NetIndex.has(src, path)) accent() else C.muted)
@@ -1015,7 +1015,7 @@ fun RadioTab(nav: Navigator) {
             }
         }
         val ok = try { ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null } catch (_: Exception) { false }
-        android.widget.Toast.makeText(ctx, if (ok) "${list.size} stations exported" else "Could not write the file", android.widget.Toast.LENGTH_LONG).show()
+        ShortNote.show(if (ok) "${list.size} stations exported" else "Could not write the file")
     }
     val importer = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -1045,17 +1045,17 @@ fun RadioTab(nav: Navigator) {
             added = fresh.size
             x.copy(stations = x.stations + fresh)
         }
-        android.widget.Toast.makeText(ctx, when {
+        ShortNote.show(when {
             found.isEmpty() -> "No stations found in that file"
             added == 0 -> "All ${found.size} stations were already in your favourites"
             else -> "$added stations added" + if (added < found.size) " (${found.size - added} already there)" else ""
-        }, android.widget.Toast.LENGTH_LONG).show()
+        })
     }
     Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("⬆  Export favourites", modifier = Modifier.weight(1f)) {
                 if (App.instance.store.current.stations.isEmpty())
-                    android.widget.Toast.makeText(ctx, "No favourite stations to export yet", android.widget.Toast.LENGTH_SHORT).show()
+                    ShortNote.show("No favourite stations to export yet")
                 else exporter.launch("radio-favourites-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".m3u")
             }
             Pill("⬇  Import favourites", modifier = Modifier.weight(1f)) { importer.launch(arrayOf("*/*")) }

@@ -81,7 +81,7 @@ class OutputRouter(private val context: Context) {
     private val poller: Runnable = object : Runnable {
         override fun run() {
             try { refresh() } catch (_: Exception) {}
-            handler.postDelayed(this, 1500)
+            handler.postDelayed(this, 700)      // 2026-11-30: sooner (an output change is caught within 0.7 s)
         }
     }
 
@@ -188,6 +188,8 @@ class OutputRouter(private val context: Context) {
      * With libVLC's output, Android's output switcher is opened as before.
      */
     fun select(d: OutputDevice) {
+        // Picked by hand with the start volume to be set there: silent until it is (2026-11-30 15:33).
+        try { if (app.vlcinterface.App.instance.store.current.settings.startVolOnOutput && active?.name != d.name) app.vlcinterface.App.instance.player.muteFor(700) } catch (_: Throwable) {}
         if (!d.connected) { openBluetoothSettings(); return }
         if (NativeAudio.active && d.id > 0) {
             chosen = d.key; appliedId = d.id; goneSince = 0L

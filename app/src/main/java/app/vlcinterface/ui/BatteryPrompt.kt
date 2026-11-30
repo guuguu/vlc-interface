@@ -148,7 +148,7 @@ fun RgAskHost() {
         if (music.isEmpty()) return
         app.vlcinterface.sources.RgScanner.start(ctx.applicationContext, music, mode, app.vlcinterface.sources.RgTarget.FILES,
             rescanTagged = !skipTagged, confirmTitle = title)
-        android.widget.Toast.makeText(ctx, "ReplayGain scan started: ${music.size} file${if (music.size == 1) "" else "s"}", android.widget.Toast.LENGTH_SHORT).show()
+        ShortNote.show("ReplayGain scan started: ${music.size} file${if (music.size == 1) "" else "s"}")
     }
     AlertDialog(onDismissRequest = { close() }, containerColor = C.panel,
         title = { Text("No ReplayGain", color = C.text) },
@@ -196,7 +196,7 @@ fun RgAskHost() {
 fun RgAutoSummaryHost() {
     val sum by app.vlcinterface.sources.RgScanner.autoDone.collectAsState()
     val s = sum ?: return
-    androidx.compose.runtime.LaunchedEffect(s) { kotlinx.coroutines.delay(5_000); app.vlcinterface.sources.RgScanner.autoDone.value = null }
+    androidx.compose.runtime.LaunchedEffect(s) { kotlinx.coroutines.delay(shortPopupMs()); app.vlcinterface.sources.RgScanner.autoDone.value = null }
     val ok = s.songs.count { it.second != null }
     androidx.compose.ui.window.Dialog(onDismissRequest = { app.vlcinterface.sources.RgScanner.autoDone.value = null }) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
@@ -236,7 +236,7 @@ fun RgRecentAskHost() {
     val ask by app.vlcinterface.sources.RgScanner.recentAsk.collectAsState()
     val a = ask ?: return
     fun close() { app.vlcinterface.sources.RgScanner.recentAsk.value = null }
-    androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(5_000); if (app.vlcinterface.sources.RgScanner.recentAsk.value === a) close() }
+    androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(shortPopupMs()); if (app.vlcinterface.sources.RgScanner.recentAsk.value === a) close() }
     val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.getDefault())
     val (t, at) = a.songs.first()
     androidx.compose.ui.window.Dialog(onDismissRequest = { close() }) {
@@ -427,11 +427,11 @@ fun UseNasButton() {
         }
     }
     if (needVpn) {
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(3_000); needVpn = false }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(shortPopupMs()); needVpn = false }
         AlertDialog(onDismissRequest = { needVpn = false }, containerColor = C.panel,
             title = { Text("Start the VPN", color = C.text) },
             text = { Text("The NAS is used away from home only through the VPN. Start it, then press VPN-NAS again.", color = C.text, fontSize = 14.sp) },
-            confirmButton = { STextButton({ needVpn = false; android.widget.Toast.makeText(ctx, v.startVpn(ctx), android.widget.Toast.LENGTH_LONG).show() }) {
+            confirmButton = { STextButton({ needVpn = false; ShortNote.show(v.startVpn(ctx)) }) {
                 Text("Start the VPN", color = accent(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) } })
     }
     if (pick) NasPickDialog { pick = false }
@@ -509,7 +509,7 @@ fun NasPickDialog(onClose: () -> Unit) {
         },
         confirmButton = {
             Row {
-                if (!vpn) STextButton({ android.widget.Toast.makeText(ctx, v.startVpn(ctx), android.widget.Toast.LENGTH_LONG).show(); v.retryLater() }) { Text("Start the VPN", color = accent()) }
+                if (!vpn) STextButton({ ShortNote.show(v.startVpn(ctx)); v.retryLater() }) { Text("Start the VPN", color = accent()) }
                 else STextButton({ app.vlcinterface.player.NetGuard.useNas(ctx, chosen.filter { id -> servers.any { it.id == id } }.toSet()); onClose() }, enabled = chosen.isNotEmpty()) {
                     Text("Use", color = accent(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             }
@@ -578,7 +578,7 @@ fun NewVpnServerHost() {
             title = { Text("New file server on the VPN", color = C.text) },
             text = { Text("${found.nbName.ifEmpty { "A server" }} answers at ${found.ip} and isn't one of your NAS. Set it up as a new NAS? " +
                 "You choose its folders in Libraries → LAN.", color = C.text, fontSize = 14.sp) },
-            confirmButton = { STextButton({ v.addNew(found); android.widget.Toast.makeText(ctx, "Added — choose its folders in Libraries → LAN", android.widget.Toast.LENGTH_LONG).show() }) {
+            confirmButton = { STextButton({ v.addNew(found); ShortNote.show("Added — choose its folders in Libraries → LAN") }) {
                 Text("Set up", color = accent(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) } },
             dismissButton = { Row {
                 STextButton({ v.skipNew(found, true) }) { Text("Never") }
@@ -594,7 +594,7 @@ fun NasScanNoteHost() {
     val v = app.vlcinterface.sources.VpnLink
     val note by v.scanNote.collectAsState()
     if (note.isEmpty()) return
-    LaunchedEffect(note) { kotlinx.coroutines.delay(3000); v.scanNote.value = "" }
+    LaunchedEffect(note) { kotlinx.coroutines.delay(shortPopupMs()); v.scanNote.value = "" }
     androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, 120)) {
         Box(Modifier.padding(horizontal = 24.dp).clip(RoundedCornerShape(12.dp)).background(C.popup).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(note, color = C.text, fontSize = 13.sp)

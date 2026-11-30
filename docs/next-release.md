@@ -2088,3 +2088,26 @@
 
 ## Rotate left a still picture on screen (reported 2026-11-29 20:49)
 - Turning a video switches it between the normal video surface and the one that can be turned; the one not in use kept showing its last frame over the picture until the player was left. Now only the surface in use is shown (the other is hidden at once), on every switch: Rotate, back to 0°, the next video, the view coming back on screen.
+
+# After 1.135.0 (requests of 2026-11-30 15:33)
+
+## No old-level sound when the output changes
+- When the sound moves to another output and the start volume is set there, a short bit was heard first at the old level. Now the app's sound is silenced at once (0.4 s; 0.7 s for an output picked in the app), the volume set, and the sound comes back at the new level. Output changes are noticed within 0.7 s (was 1.5 s).
+
+## RGain button: Track → Album → Off
+- The player's RGain button has three states in turn: "RGain: Track", "RGain: Album", "RGain: Off" — used as chosen. Going to Album on a song that has only a track value: a short pop-up says the album value doesn't exist (the track value does) and the button goes straight on to Off.
+
+## Buttons keep their design in every state
+- Tiles are sized for the longest label they can show, so switching (RGain: Off, Random / Sequential, Repeat: One / All, the queue length) never changes the size of the row's tiles. Pills keep one text weight in every state (selected or not), so they don't change width when picked.
+
+## ReplayGain: album values too
+- Every scan now also gives the album value to the songs of the same album (by their tags) — "Per file" with more than one song measures track gain for each and album gain per album; the automatic folder scan does the same. The automatic scan starts only when a song has no TRACK value (a missing album value alone doesn't start it).
+
+## Short pop-ups follow Look → "Short pop-ups stay for"
+- The automatic ReplayGain result, the "ReplayGain wasn't written" note, the VPN / NAS notes, the sleep note, the hints on the players and the visualisation notes all stay for the time set there; the app's other quick messages (copied, added to the queue, deleted, saved …) now use the same short pop-up instead of Android's fixed-time toast.
+
+## ReplayGain of an album from the player did nothing
+- Long press on the album name → Scan: with "Re-scan files that already have tags" ticked, network songs measured in the last 10 days were still left out — so a recently scanned album was dropped whole and nothing started. Now they're measured again as asked; when nothing is left to scan a short pop-up says why.
+
+## Visualisation ahead: per device and pattern, with a switch
+- The value is kept for each output device and each visualisation pattern, across Exit and restarts, until changed by hand. Settings → Visualisation: a switch "Pictures ahead of the sound" (on by default) and, while on, the slider showing the value for the output in use and the pattern shown. A swipe on the visualisation switches it on if it was off.
