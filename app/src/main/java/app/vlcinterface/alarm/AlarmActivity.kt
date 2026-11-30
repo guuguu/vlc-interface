@@ -60,6 +60,24 @@ class AlarmActivity : ComponentActivity() {
         setContent { MaterialTheme(colorScheme = app.vlcinterface.ui.scheme(GOLD)) { androidx.compose.runtime.CompositionLocalProvider(app.vlcinterface.ui.LocalAccent provides GOLD) { AlarmScreen { finish() } } } }
     }
 
+    /**
+     * The alarm screen takes the whole screen (2026-11-30 20:05: the Android button bar was drawn over it): the button
+     * bar and the status bar are hidden while it shows; a swipe from the edge brings them for a moment.
+     */
+    private fun fullScreen() {
+        try {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        } catch (_: Exception) {}
+    }
+
+    override fun onResume() { super.onResume(); fullScreen() }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) fullScreen() }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) && AlarmEngine.ui.value.phase == "ringing") {
             when (Alarms.current.global.volumeKeys) {

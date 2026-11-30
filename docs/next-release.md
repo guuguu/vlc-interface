@@ -2172,3 +2172,4 @@
 
 ## Snoozed alarm: the screen can be opened again to stop it (reported 2026-11-30 20:04)
 - After Snooze, opening the alarm screen again (the banner on top of the app, the notification) closed it again after a moment, so the snoozed alarm couldn't be stopped. Now the screen goes away only right after Snooze is pressed on it; opened again while snoozed it stays, showing "Snoozed until …" and Dismiss alarm (with the pattern, when one is set).
+- (20:05) The alarm screen takes the whole screen: Android's button bar (and the status bar) are hidden while it shows, so nothing covers Stop / Snooze; a swipe from the edge brings them back for a moment.
