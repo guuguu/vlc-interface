@@ -71,7 +71,7 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
         SMenuItem({ Text("Play next") }, { close { player.queueNext(item) } })
         SMenuItem({ Text("Add to queue") }, { close {
             val n = player.addToQueue(listOf(item))
-            ShortNote.show(if (n == 0) "Already in the queue" else "Added to the queue")
+            if (n > 0) ShortNote.show("Added to the queue")
         } })
         SMenuItem({ Text("Add to playlist…") }, { close { FileDialogs.addTo = listOf(item) } })
         x.onSelect?.let { f -> SMenuItem({ Text("Select…") }, { close(f) }) }
@@ -81,7 +81,7 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
             val n = remember(all) { all().size }
             if (n > 1 && x.onQueueAll == null && !x.inQueue) SMenuItem({ Text("Add all to queue ($n)") }, { close {
                 val its = all(); val added = player.addToQueue(its)
-                ShortNote.show("$added added to the queue" + if (its.size > added) " (${its.size - added} already in it)" else "")
+                if (added > 0) ShortNote.show("$added added to the queue")
             } })
             if (n > 1) SMenuItem({ Text("Add all to playlist… ($n)") }, { close { FileDialogs.addTo = all() } })
         }

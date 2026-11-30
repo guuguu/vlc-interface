@@ -32,9 +32,46 @@ class Store(private val context: Context) {
      */
     @Synchronized
     fun update(block: (AppState) -> AppState) {
-        _state.value = block(_state.value)
+        val before = _state.value
+        _state.value = noDupes(before, block(before))
         pendingSave?.cancel()
         pendingSave = scope.launch { kotlinx.coroutines.delay(400); save(_state.value) }
+    }
+
+    /**
+     * Never twice in a list (2026-11-30 17:44), whatever adds to it: the same file (and start, for .cue tracks) once in a
+     * playlist, one playlist per name (a new one with a taken name joins the existing one), a station once (by its
+     * address), a folder once in a library's folders. Checked only for the lists that changed, the first one kept.
+     */
+    private fun noDupes(old: AppState, s: AppState): AppState {
+        var r = s
+        if (s.playlists !== old.playlists) {
+            val byName = LinkedHashMap<String, Playlist>()
+            var changed = false
+            for (p in s.playlists) {
+                val k = p.name.trim().lowercase()
+                val have = byName[k]
+                if (have == null) {
+                    val seen = HashSet<String>()
+                    val items = p.items.filter { seen.add(it.key) }
+                    if (items.size != p.items.size) changed = true
+                    byName[k] = if (items.size != p.items.size) p.copy(items = items) else p
+                } else {
+                    changed = true
+                    val seen = have.items.map { it.key }.toHashSet()
+                    byName[k] = have.copy(items = have.items + p.items.filter { seen.add(it.key) })
+                }
+            }
+            if (changed) r = r.copy(playlists = byName.values.toList())
+        }
+        if (s.stations !== old.stations) {
+            val d = s.stations.distinctBy { it.url.trim().trimEnd('/').lowercase() }
+            if (d.size != s.stations.size) r = r.copy(stations = d)
+        }
+        if (s.sources !== old.sources && s.sources.any { it.pins.size != it.pins.distinct().size }) {
+            r = r.copy(sources = s.sources.map { if (it.pins.size != it.pins.distinct().size) it.copy(pins = it.pins.distinct()) else it })
+        }
+        return r
     }
 
     /** Writes now (closing the app, going to the background). */

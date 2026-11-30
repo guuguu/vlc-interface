@@ -2016,7 +2016,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val s = _state.value
                 val have = s.queue.map { qKey(it) }.toHashSet()
                 val add = album.filter { have.add(qKey(it)) }
-                if (add.isEmpty()) { try { app.vlcinterface.ui.ShortNote.hint("The whole album is already in the queue") } catch (_: Exception) {}; return@post }
+                if (add.isEmpty()) return@post   // all already in it: nothing, silently (2026-11-30 17:45)
                 val at = (s.queue.indexOfFirst { qKey(it) == qKey(item) }.takeIf { it >= 0 } ?: s.index).coerceAtLeast(-1) + 1
                 val q = s.queue.toMutableList().apply { addAll(at.coerceAtMost(size), add) }
                 val playingAlbum = s.item?.let { qKey(it) == qKey(item) } == true

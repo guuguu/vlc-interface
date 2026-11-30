@@ -1076,7 +1076,7 @@ fun PlaylistsScreen(nav: Navigator, openOutput: () -> Unit) {
                                 SMenuItem({ Text("Add to queue") }, {
                                     plMenu = null
                                     val n = App.instance.player.addToQueue(pl.items.map { MusicLibrary.fromPlEntry(it) })
-                                    ShortNote.show("$n added to the queue")
+                                    if (n > 0) ShortNote.show("$n added to the queue")
                                 })
                                 SMenuItem({ Text("Open") }, { plMenu = null; nav.go(Screen.PlaylistDetail(pl.id)) })
                                 SMenuItem({ Text("Delete playlist…", color = C.bad) }, { plMenu = null; FileDialogs.deletePl = pl })
