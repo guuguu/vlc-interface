@@ -327,10 +327,9 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             }
             val rowTitle: @Composable () -> Unit = {
             // Upright: stays at the top (under the header) once scrolled up to it; the rest scrolls underneath.
-            val stickMod = if (landscape) Modifier else Modifier.fillMaxWidth()
-                .onGloballyPositioned { titleTopPx = it.positionInParent().y.toInt(); titleHpx = it.size.height }
-                .zIndex(2f).graphicsLayer { translationY = (scroll.value - titleTopPx).coerceAtLeast(0).toFloat() }
-                .background(PLAYER_BG).padding(bottom = rowGap / 2)
+            // (2026-11-30 20:29: the staying at the top is done by its section — see rowsOf — so it's measured against
+            // the page and drawn over the sections that scroll under it.)
+            val stickMod = if (landscape) Modifier else Modifier.fillMaxWidth().padding(bottom = rowGap / 2)
             Box(stickMod, contentAlignment = Alignment.TopCenter) {
             if (item.isRadio) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RadioHeader(item, p, tk)
@@ -647,7 +646,14 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // the same 6 dp between every two sections shown, nothing for a section that shows nothing; the gap set in
             // Look stays between the lines inside a section.
             // (Sideways, the picture shares the left half's height with the rest: its section takes the room left.)
-            ids.forEach { id -> Column((if (id == "picture" && landscape && !clockShown) Modifier.weight(1f) else Modifier).fillMaxWidth().gapAboveWhenShown(SECTION_GAP), horizontalAlignment = Alignment.CenterHorizontally,
+            ids.forEach { id ->
+                // The title section, upright: stays at the top once scrolled up to it, over the rest (its place is
+                // measured in the page, and it's drawn above the sections after it).
+                val stick = if (id == "title" && !landscape) Modifier
+                    .onGloballyPositioned { titleTopPx = it.positionInParent().y.toInt(); titleHpx = it.size.height }
+                    .zIndex(2f).graphicsLayer { translationY = (scroll.value - titleTopPx).coerceAtLeast(0).toFloat() }
+                    .background(PLAYER_BG) else Modifier
+                Column((if (id == "picture" && landscape && !clockShown) Modifier.weight(1f) else Modifier).then(stick).fillMaxWidth().gapAboveWhenShown(SECTION_GAP), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else rowGap)) { when (id) {
                 "picture" -> rowPicture()
                 "title" -> rowTitle()
@@ -2168,7 +2174,8 @@ private fun ToneSliders() {
                 }
                 // Recall: this song's own values (dimmed when it has none).
                 if (!recall) Box(Modifier.size(28.dp)) else
-                Text("↺", color = if (p.toneSaved) accent() else C.muted.copy(alpha = 0.5f), fontSize = 32.sp, textAlign = TextAlign.Center,
+                // 16 sp: it fits its 28 dp circle (doubled to 32 sp by the 17:31 change, it was cut — 2026-11-30 20:29).
+                Text("↺", color = if (p.toneSaved) accent() else C.muted.copy(alpha = 0.5f), fontSize = 16.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.size(28.dp).clip(CircleShape).border(1.dp, C.line, CircleShape)
                         .combinedClickable(onClick = { if (p.toneSaved) player.recallTone() },
                             onLongClick = { open = true; touched = System.nanoTime() }).wrapContentHeight())

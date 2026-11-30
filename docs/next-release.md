@@ -2187,3 +2187,7 @@
 - The song and radio players' page has no scroll bar any more (it still scrolls); every other page keeps it.
 - (20:12 / 20:14) The player's sections never touch, in any order set in Look: always the same 6 dp between two sections shown, nothing for a section that shows nothing (Sleep no longer touches the Playlist button). The gap set in Look stays between the lines inside a section.
 - (20:19) A button is never made taller than its text and the small padding, whatever is around it (a taller neighbour, a stretched row or column, a height set for the space): it keeps its height and sits centred. Pills, tiles, window buttons and Sleep.
+
+## Fixes of 1.139.0 (reported 2026-11-30 20:29)
+- The title block (song name, NAS chip, ReplayGain line) stayed in the middle of the page while the rest scrolled over it: it again stays at the top under the header once scrolled up to it, drawn over what scrolls under it (the new section spacing had changed where it measured itself).
+- The ↺ (this song's own sound values) beside Loudness / Treble / Preamp was cut — the symbol doubling made it too big for its circle; back to its size.
