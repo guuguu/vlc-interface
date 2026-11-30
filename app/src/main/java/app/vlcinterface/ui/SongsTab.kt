@@ -312,6 +312,7 @@ fun SongsTab(nav: Navigator) {
                     Text(if (s.durationMs > 0) fmtLong(s.durationMs) else "–:––", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
                     Box { if (songMenu == s.uri) FileMenu(nav, s, true, { songMenu = null }, FileMenuExtras(
                         onSelect = { selected = selected + s.uri },
+                        allItems = { songs },
                         onRemove = { HiddenFiles.hide(s.uri); songs = songs.filterNot { it.uri == s.uri } })) }
                 }
             }

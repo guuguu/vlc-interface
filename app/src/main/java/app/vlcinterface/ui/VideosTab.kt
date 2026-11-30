@@ -75,7 +75,7 @@ fun VideosTab(nav: Navigator) {
                         Text(listOfNotNull(folder.ifEmpty { null }, where, if (v.durationMs > 0) fmtTime(v.durationMs) else null).joinToString(" · "),
                             color = C.muted, fontSize = 12.sp, maxLines = 1)
                     }
-                    Box { if (menu) FileMenu(nav, v, true, { menu = false }) }
+                    Box { if (menu) FileMenu(nav, v, true, { menu = false }, FileMenuExtras(allItems = { shown })) }
                 }
             }
         }

@@ -376,6 +376,7 @@ fun MediaList(
                                 onSelect = { toggle(e) },
                                 onSelectAll = { selectAll() },
                                 onQueueAll = { queueAll() }, queueAllLabel = queueAllLabel(),
+                                allItems = { filesHere().map { MusicLibrary.toPlayItem(it, source, folderKey) } },
                                 onRemove = { HiddenFiles.hide(e.uri) })) }   // deleting files: only from Settings
                         }
                     }
@@ -407,6 +408,7 @@ fun MediaList(
                                 onSelect = { toggle(e) },
                                 onSelectAll = { selectAll() },
                                 onQueueAll = { queueAll() }, queueAllLabel = queueAllLabel(),
+                                allItems = { filesHere().map { MusicLibrary.toPlayItem(it, source, folderKey) } },
                                 onRemove = { HiddenFiles.hide(e.uri) })) }   // deleting files: only from Settings
                         }
                     }
@@ -492,9 +494,12 @@ fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onDone: () -> Uni
                 } else {
                     val folders = its.map { it.folderKey }.distinct().size
                     Text("${its.size} file${if (its.size == 1) "" else "s"}" + if (folders > 1) " from $folders folders" else "", color = C.muted)
-                    st.playlists.forEach { p ->
-                        Text("${p.name}  (${p.items.size})", color = C.text, fontSize = 15.sp,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = { addTo(p) }).padding(10.dp))
+                    // Every playlist reachable (2026-11-30 16:43): the list scrolls; the new-playlist row stays below it.
+                    if (st.playlists.isNotEmpty()) Column(Modifier.fillMaxWidth().dialogList(0.45f)) {
+                        st.playlists.forEach { p ->
+                            Text("${p.name}  (${p.items.size})", color = C.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = { addTo(p) }).padding(10.dp))
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(newName, { newName = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("New playlist name") })

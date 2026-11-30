@@ -190,3 +190,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** In 1.136.0.
 139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** In 1.136.0.
 140. **2026-11-30 15:55 — App icon: rounded white frame, triangle with black + orange outlines.** In 1.136.0.
+141. **2026-11-30 16:43 — Add all songs of a folder (or list) to a playlist / the queue without selecting; the Add to playlist window scrolls to every playlist.** Done after 1.136.0, not built yet.
+142. **2026-11-30 16:44 — App icon on the phone: shrunk onto a white plate (old-style icon) → adaptive icon, the phone's icon shape is dark with the white frame inside.** Done after 1.136.0, not built yet.

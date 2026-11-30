@@ -46,6 +46,11 @@ class FileMenuExtras(
     val onDelete: (() -> Unit)? = null,
     /** The menu of a queue item (2026-11-28 01:18): offers "Add album to queue". */
     val inQueue: Boolean = false,
+    /**
+     * Every file of the list the item is in (2026-11-30 16:43): folder, Songs list, Videos list, playlist, queue.
+     * Gives "Add all to queue (N)" (not in the queue itself) and "Add all to playlist… (N)" without selecting anything.
+     */
+    val allItems: (() -> List<PlayItem>)? = null,
 )
 
 /**
@@ -72,6 +77,14 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
         x.onSelect?.let { f -> SMenuItem({ Text("Select…") }, { close(f) }) }
         x.onSelectAll?.let { f -> SMenuItem({ Text("Select all") }, { close(f) }) }
         x.onQueueAll?.let { f -> SMenuItem({ Text(x.queueAllLabel) }, { close(f) }) }
+        x.allItems?.let { all ->
+            val n = remember(all) { all().size }
+            if (n > 1 && x.onQueueAll == null && !x.inQueue) SMenuItem({ Text("Add all to queue ($n)") }, { close {
+                val its = all(); val added = player.addToQueue(its)
+                ShortNote.show("$added added to the queue" + if (its.size > added) " (${its.size - added} already in it)" else "")
+            } })
+            if (n > 1) SMenuItem({ Text("Add all to playlist… ($n)") }, { close { FileDialogs.addTo = all() } })
+        }
         x.onMoveUp?.let { f -> SMenuItem({ Text("Move up") }, { close(f) }) }
         x.onMoveDown?.let { f -> SMenuItem({ Text("Move down") }, { close(f) }) }
         if (!item.isRadio) SMenuItem({ Text("Open song folder") }, { close { openItemFolder(nav, item) } })

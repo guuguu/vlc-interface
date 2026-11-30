@@ -2119,3 +2119,10 @@
 
 ## New app icon (requested 2026-11-30 15:49 – 15:55, mock-up approved)
 - The dark background has a rounded white 1 px frame just inside its edge (rounded like the home screen's icon shape); the orange triangle has a black outline and an orange outline around it.
+
+## Add all to playlist / queue from any song's menu; playlist list scrolls (requested 2026-11-30 16:43)
+- Long press on a song or video in a folder, the Songs list, the Videos list, a playlist or the queue / Up next: "Add all to playlist… (N)" — every file of that list, nothing to select first. "Add all to queue (N)" too (folders already had it; not in the queue itself).
+- The Add to playlist window: the playlists scroll inside it, so every one can be reached; the new playlist name and Create stay below.
+
+## App icon fixed on the home screen (2026-11-30 16:44)
+- The phone put the icon, shrunk, on a white plate. It's now an adaptive icon: the phone's own icon shape is the dark background, the rounded white frame sits inside it, the triangle in the middle. Also used for themed (single-colour) icons on Android 13+.

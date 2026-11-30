@@ -635,7 +635,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                         Box { if (upMenu == i) FileMenu(nav, n, true, { upMenu = -1 }, FileMenuExtras(
                             onMoveUp = if (qi > 0) ({ player.moveInQueue(qi, -1) }) else null,
                             onMoveDown = if (qi < p.queue.size - 1) ({ player.moveInQueue(qi, 1) }) else null,
-                            inQueue = true, removeLabel = "Remove from queue", onRemove = if (now) null else ({ player.removeFromQueue(qi) }))) }
+                            inQueue = true, allItems = { player.state.value.queue }, removeLabel = "Remove from queue", onRemove = if (now) null else ({ player.removeFromQueue(qi) }))) }
                     }
                 } }
             }
@@ -983,7 +983,7 @@ fun QueueScreen(nav: Navigator) {
                         FileMenu(nav, q, qMenu == i, { qMenu = -1 }, FileMenuExtras(
                             onMoveUp = if (i > 0) ({ player.moveInQueue(i, -1) }) else null,
                             onMoveDown = if (i < p.queue.size - 1) ({ player.moveInQueue(i, 1) }) else null,
-                            inQueue = true, removeLabel = "Remove from queue",
+                            inQueue = true, allItems = { player.state.value.queue }, removeLabel = "Remove from queue",
                             onRemove = if (i != p.index) ({ player.removeFromQueue(i) }) else null))
                     }
                 }
@@ -1270,6 +1270,7 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
                         // Same file menu as everywhere; here also Select, Move up / down and Remove from playlist.
                         FileMenu(nav, MusicLibrary.fromPlEntry(e), itemMenu == i, { itemMenu = -1 }, FileMenuExtras(
                             onSelect = { selected = setOf(i) },
+                            allItems = { pl.items.map { MusicLibrary.fromPlEntry(it) } },
                             onMoveUp = if (i > 0) ({ update { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) } }) else null,
                             onMoveDown = if (i < pl.items.size - 1) ({ update { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }) } }) else null,
                             removeLabel = "Remove from playlist",

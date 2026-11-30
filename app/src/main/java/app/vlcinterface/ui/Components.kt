@@ -870,6 +870,15 @@ fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
 }
 
 /**
+ * A list inside a pop-up window (2026-11-30 16:43): never taller than part of the screen, and it scrolls when longer
+ * (playlists to add to, devices, results …) — every entry can be reached. Not for windows that already scroll their text.
+ */
+fun Modifier.dialogList(part: Float = 0.5f): Modifier = composed {
+    val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    this.heightIn(max = (h * part).dp).verticalScroll(rememberScrollState())
+}
+
+/**
  * One line for a button's content (2026-11-29 16:25): the content is measured as wide as it wants (so its text never
  * wraps) and, when that's wider than the room, drawn scaled down to fit — the whole text stays readable on one row.
  */
