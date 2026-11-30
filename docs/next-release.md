@@ -2137,3 +2137,6 @@
 - The "ReplayGain added" and "ReplayGain wasn't written" notes scroll when sideways.
 - Alarm screen (16:54: resize, not scroll): when the clock, name and buttons don't fit — sideways, a short screen, the half screen while it flashes — they're drawn smaller, all of them, centred and still using the full width; never scrolled, never cut. When they fit nothing changes.
 - Already scrolling, checked: the menus opened by long press (they use the larger side of the touch and scroll), the players, Settings pages, the lists.
+
+## Scroll bar everywhere something scrolls (requested 2026-11-30 17:08)
+- Every pop-up window, information pop-up, long-press menu and submenu, and every page that scrolls (Settings, alarms, help, the player's page …) shows the Songs list's scroll bar on the right while there's more to see: the width set in Settings; drag along the right edge to jump anywhere (accent colour while held). A tap on the edge still goes to what's there.

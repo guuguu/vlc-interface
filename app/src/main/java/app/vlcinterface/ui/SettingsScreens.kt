@@ -1146,7 +1146,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     if (help) AlertDialog(scrollText = false, onDismissRequest = { help = false }, containerColor = C.panel,
                         title = { Text("Spotify keys", color = C.text, modifier = Modifier.anchor("Spotify keys")) },
                         text = {
-                            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                            Column(Modifier.heightIn(max = 460.dp).vScroll(), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                                 Text("Free, a few minutes, any Spotify account (free accounts too). Best done on a computer.", color = C.text, fontSize = 14.sp)
                                 listOf(
                                     "Open developer.spotify.com and log in with your Spotify account.",
@@ -1399,7 +1399,7 @@ fun BackupScreen(nav: Navigator) {
         title = { Text("Import setup?") },
         text = {
             val sc = rememberScrollState()
-            Column(Modifier.verticalScroll(sc), verticalArrangement = Arrangement.spacedBy((2 * sg()).dp)) {
+            Column(Modifier.scrollbar(sc).verticalScroll(sc), verticalArrangement = Arrangement.spacedBy((2 * sg()).dp)) {
                 Text("Mode: ${if (replace) "replace the chosen parts" else "merge (keep mine, add new)"}. In the file:", fontSize = 13.sp)
                 ExportCat.LIST.filter { it.first in pv.cats }.forEach { (id, label) ->
                     CatRow(label, "", id in importCats, true) { on -> importCats = if (on) importCats + id else importCats - id }

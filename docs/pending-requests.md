@@ -194,3 +194,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 142. **2026-11-30 16:44 — App icon on the phone: shrunk onto a white plate (old-style icon) → adaptive icon, the phone's icon shape is dark with the white frame inside.** In 1.137.0.
 143. **2026-11-30 16:47 — Delete a playlist everywhere: Playlists page (long press), the playlist's page, the player's "Playing from" window, the Add to playlist window (long press) — one confirmation.** In 1.137.0.
 144. **2026-11-30 16:49 / 16:50 — Scrolling everywhere it's needed, upright and sideways: every pop-up's text scrolls when longer than the room; the alarm screen is made smaller to fit instead (16:54: resize, not scroll).** In 1.137.0.
+145. **2026-11-30 17:08 — Scroll bar (the Songs list's: thin line on the right, drag along it to jump) on every window, menu and submenu, and page that scrolls.** Done after 1.137.0, not built yet.

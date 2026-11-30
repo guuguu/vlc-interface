@@ -132,7 +132,7 @@ fun AlarmMiniList(nav: Navigator, compact: Boolean = false) {
         // How many rows the box shows (2026-11-28 request 37: Look → "Alarms shown under the clock", 1–10, default 5).
         val maxRows = App.instance.store.state.collectAsState().value.settings.alarmRowsShown.coerceIn(1, 10)
         val listScroll = rememberScrollState()
-        Column(Modifier.fillMaxWidth().heightIn(max = (rowH + 1.dp) * maxRows).verticalScroll(listScroll)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = (rowH + 1.dp) * maxRows).scrollbar(listScroll).verticalScroll(listScroll)) {
             list.forEach { al -> AlarmRow(nav, al, k, guard = { a -> guard(a) }); Divider() }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -238,7 +238,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
     Column(Modifier.fillMaxSize()) {
         BackHeader(if (Alarms.get(id) == null) "New alarm" else "Alarm", nav)
         Box(Modifier.padding(horizontal = 20.dp)) { ShortAlarmsLink(nav) }
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        Column(Modifier.weight(1f).scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             CardBox {
                 HToggleRow("Alarm on", "", a.on) { a = a.copy(on = it) }; Divider()
                 Row(Modifier.fillMaxWidth().clickable { timeAsk = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -400,7 +400,7 @@ fun AlarmSettingsScreen(nav: Navigator) {
     HelpHost {
     Column(Modifier.fillMaxSize()) {
         BackHeader("Alarm clock", nav)
-        Column(Modifier.weight(1f).anchorViewport(scroll, "alarm").verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        Column(Modifier.weight(1f).anchorViewport(scroll, "alarm").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             ShortAlarmsLink(nav)
             AlarmSettingsBody(nav)
             ShortAlarmsSection()
@@ -576,7 +576,7 @@ fun ClockAspectScreen(nav: Navigator) {
             ClockFace(a, Modifier.padding(8.dp).size(190.dp).then(if (showDim) Modifier.alpha(1f - a.dim / 100f) else Modifier))
             if (showDim) Text("Charging screen preview", color = C.muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
         }
-        Column(Modifier.weight(1f).anchorViewport(scroll, "clock").verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        Column(Modifier.weight(1f).anchorViewport(scroll, "clock").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             SectionTitle("Design")
             CardBox {
                 Choices(listOf("1" to 1, "2" to 2, "4" to 4, "5" to 5, "8" to 8, "Digital" to 0), if (a.analog) a.design else 0) {
@@ -689,7 +689,7 @@ private fun CityDialog(onDone: () -> Unit) {
                     STextButton({ search() }, enabled = !busy) { Text(if (busy) "…" else "Search", color = accent()) }
                 }
                 if (note.isNotEmpty()) Text(note, color = C.muted, fontSize = 13.sp)
-                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 300.dp).vScroll()) {
                     res.forEach { c ->
                         Column(Modifier.fillMaxWidth().clickable {
                             Alarms.setGlobal(Alarms.current.global.copy(cityName = c.name, cityShort = c.short, cityLat = c.lat, cityLon = c.lon, cityTz = c.tz))
@@ -852,7 +852,7 @@ private fun RootFolderDialog(onDone: () -> Unit) {
                     "If none of them can play, the alarm sound rings.", color = C.muted, fontSize = 13.sp)
                 if (folders == null) Text("Looking for music on the phone…", color = C.muted, fontSize = 13.sp)
                 else if (roots.isEmpty()) Text("No music found on the phone.", color = C.bad, fontSize = 13.sp)
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 320.dp).vScroll()) {
                     (roots + folders.orEmpty().filter { it.relativePath.trimEnd('/').contains('/') }
                         .map { Triple(it.relativePath, it.volume, it.songs) }).distinctBy { it.second + it.first }.forEach { (rel, vol, n) ->
                         val on = g.localRoot == rel && g.localVolume == vol
@@ -917,7 +917,7 @@ private fun AlarmSoundDialog(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
                 Text("Rings when nothing else can play, when music was already playing, and with low battery (if chosen). " +
                     "Tap a sound: it is chosen and plays for 3 s. Browse… picks your own sound file.", color = C.muted, fontSize = 13.sp)
-                Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 340.dp).vScroll()) {
                     Row(Modifier.fillMaxWidth().clickable { browse.launch(arrayOf("audio/*")) }.padding(vertical = (9 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
                         SRadioButton(own, null)
                         Text(if (own) "My file: " + g.toneName else "Browse… (your own file)", color = if (own) accent() else C.text, fontSize = 14.sp,
@@ -1156,7 +1156,7 @@ private fun CalendarPickDialog(onDone: () -> Unit) {
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Show alarms in", color = C.text, modifier = Modifier.anchor("Show alarms in")) },
         text = {
-            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 340.dp).vScroll()) {
                 if (cals.isEmpty()) Text("No calendar on this phone can take events. Add your account in Android's settings first.", color = C.muted, fontSize = 13.sp)
                 cals.forEach { c ->
                     Row(Modifier.fillMaxWidth().clickable { sel = c }.padding(vertical = (8 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {

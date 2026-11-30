@@ -662,21 +662,21 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // Clock alone on the left, as big as possible; titles, alarms and buttons on the right.
                 pinnedClock(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
-                    .verticalScroll(scroll).padding(horizontal = 16.dp),
+                    .scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { allRows() }
             } else {
                 // Left half: everything fits without scrolling — the picture shrinks to the room left.
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { partA() }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
-                    .verticalScroll(scroll).padding(horizontal = 16.dp),
+                    .scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { partB() }
             }
         } else {
             // Upright, clock pinned (Look switch off): it stays above the page; only the page scrolls.
             if (clockShown && !setsP.clockAutoHide) pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(horizontal = 16.dp, vertical = 4.dp))
             // Otherwise the clock is the top of the page and scrolls away with it (taken away once out of view).
-            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(rowGap)) {
                 if (clockShown && setsP.clockAutoHide) Box(Modifier.fillMaxWidth().keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) {
                     pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(vertical = 4.dp))
@@ -1714,7 +1714,7 @@ fun OriginPickDialog(fromLabel: String, onOpen: () -> Unit, onDismiss: () -> Uni
     AlertDialog(scrollText = false, onDismissRequest = onDismiss, containerColor = C.panel,
         title = { Text("Playing from", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 460.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("☰  Open $fromLabel", filled = true, modifier = Modifier.fillMaxWidth()) { onOpen() }
                 Text("Load another playlist", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 val lists = st.playlists.filter { it.items.isNotEmpty() }

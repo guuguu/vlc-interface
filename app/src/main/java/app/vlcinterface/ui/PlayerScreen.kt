@@ -882,7 +882,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
     val st by App.instance.store.state.collectAsState()
     // Upright (15:32): every control of the video under the picture, in groups — title, playing, sound & picture,
     // files, picture format; the picture itself only carries the position bar.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().vScroll().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val rowTitle: @Composable () -> Unit = {
         // Long press on the title: the video's details, with "YouTube" to search the same name (2026-11-21 21:04).
         MarqueeText(p.item?.title ?: "", C.text, Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }),
@@ -1555,7 +1555,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
             Text("Up next · ${next.size}", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (next.isNotEmpty()) STextButton({ for (i in p.queue.lastIndex downTo p.index + 1) player.removeFromQueue(i) }) { Text("Clear the rest", color = C.bad) }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).vScroll()) {
             if (next.isEmpty()) Text("Nothing after this video. Use Browse to add files.", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
             next.forEachIndexed { i, n ->
                 if (i > 0) Divider()
@@ -1637,7 +1637,7 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
             Text("Subtitles", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.anchor("Subtitles").padding(horizontal = 20.dp, vertical = 6.dp))
             Text(if (tracks.isEmpty()) "No subtitles in this video yet (download or add one in Subs/Sync)." else "This video has subtitles. Choose one:",
                 color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+            Column(Modifier.heightIn(max = 420.dp).vScroll().padding(top = 8.dp)) {
                 (listOf(Track(-1, "Off")) + tracks).forEach { t ->
                     val on = if (t.id < 0) p.spuTrack < 0 else t.id == p.spuTrack
                     // The one in use highlighted (16:37): accent-tinted band with an accent edge.
@@ -1716,7 +1716,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 380.dp).vScroll()) {
                     val zf = zipFiles
                     when {
                         busy -> CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(22.dp))

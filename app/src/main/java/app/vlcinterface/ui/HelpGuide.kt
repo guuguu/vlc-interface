@@ -173,7 +173,7 @@ fun HelpScreen(nav: Navigator, start: String) {
                 }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).scrollbar(scroll).verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ch == null) {
                 Text("Contents", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 g.chapters.forEachIndexed { i, c ->

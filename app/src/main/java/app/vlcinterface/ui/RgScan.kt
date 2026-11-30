@@ -95,7 +95,7 @@ fun RgScanDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, initialM
         title = { Text(title, color = C.text) },
         text = {
             val scroll = rememberScrollState()
-            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.scrollbar(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val its = items
                 Text(if (its == null) "Collecting music files…" else "${its.size} music file${if (its.size == 1) "" else "s"}", color = C.muted, fontSize = 13.sp)
                 if (single != null) {
@@ -272,7 +272,7 @@ fun LibraryRgDialog(nav: Navigator, onDone: () -> Unit) {
         title = { Text("ReplayGain — entire library", color = C.text) },
         text = {
             val scroll = rememberScrollState()
-            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.scrollbar(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Scan all music in these places, with every folder and subfolder:", color = C.muted, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth().clickable { phone = !phone }, verticalAlignment = Alignment.CenterVertically) {
                     SCheckbox(phone, { phone = it }); Text("Phone storage (all music folders)", color = C.text, fontSize = 14.sp)
@@ -422,7 +422,7 @@ private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack:
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (browse == null) "Choose location" else "Browse music folders", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("Music folders not approved for writing yet. Pick one: Android then asks to allow it.", color = C.muted, fontSize = 13.sp)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).vScroll()) {
                 when {
                     places == null -> Text("Looking for music folders…", color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                     all.isEmpty() -> Text("Every music folder already has write access.", color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))

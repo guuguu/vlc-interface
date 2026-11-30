@@ -68,7 +68,7 @@ fun BackgroundWorkButton() {
     if (show) AlertDialog(scrollText = false, onDismissRequest = { show = false }, containerColor = C.panel,
         title = { Text(if (paused) "Background work paused" else "No background work", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.heightIn(max = 480.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (paused) {
                     Text("Stopped", color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     if (stopped.isEmpty()) Text("Nothing was running", color = C.muted, fontSize = 13.sp)

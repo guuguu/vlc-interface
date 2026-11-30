@@ -123,7 +123,7 @@ fun SongLinksDialog(artist: String, title: String, lengthMs: Long, album: String
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Song links", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.heightIn(max = 520.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(listOf(artist, title).filter { it.isNotBlank() }.joinToString(" – "), color = C.text, fontSize = 14.sp)
                 if (r == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = accent())
@@ -202,7 +202,7 @@ fun SaveSongDialog(onDone: () -> Unit) {
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text(if (pend != null || q.isNotEmpty()) "Saving" else "Save this song", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 560.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text((pend?.name?.ifBlank { null } ?: pend?.title?.ifBlank { null } ?: s.title).ifEmpty { "No song title announced" },
                     color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (!s.running && pend == null) {

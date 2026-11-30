@@ -289,7 +289,7 @@ fun WizardScreen(nav: Navigator, page: Int) {
     if (missing.isNotEmpty()) AlertDialog(scrollText = false, onDismissRequest = { missing = emptyList() }, containerColor = C.panel,
         title = { Text("Not everything is set", color = C.text) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+            Column(Modifier.vScroll(), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
                 Text("Without these, this is what won't work or won't appear:", color = C.muted, fontSize = 13.sp)
                 missing.forEach { Text("• $it", color = C.text, fontSize = 14.sp) }
             }

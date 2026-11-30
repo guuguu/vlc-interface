@@ -74,7 +74,7 @@ fun AlertDialog(
                     text?.let {
                         // Scrolls when longer than the room (2026-11-30 16:49), so every part of it can be reached.
                         Box(Modifier.weight(1f, fill = false).then(if (scrollText)
-                            Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
+                            Modifier.vScroll() else Modifier)) {
                             CompositionLocalProvider(LocalContentColor provides C.muted) {
                                 ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = C.muted)) { it() }
                             }

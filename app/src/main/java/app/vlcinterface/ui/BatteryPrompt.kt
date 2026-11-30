@@ -202,7 +202,7 @@ fun RgAutoSummaryHost() {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
             .border(1.dp, accent().copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-            .verticalScroll(androidx.compose.foundation.rememberScrollState())   // landscape: all of it reachable
+            .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text("✓  ReplayGain added", color = accent(), fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(if (ok == s.songs.size) "All ${s.songs.size} song${if (s.songs.size == 1) "" else "s"} of \"${s.folder}\" were scanned."
@@ -244,7 +244,7 @@ fun RgRecentAskHost() {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
             .border(1.dp, C.bad.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-            .verticalScroll(androidx.compose.foundation.rememberScrollState())   // landscape: all of it reachable
+            .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text("⚠  ReplayGain wasn't written", color = C.bad, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text("\"$t\"", color = C.text, fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -295,7 +295,7 @@ fun WifiLostHost() {
     AlertDialog(scrollText = false, onDismissRequest = {}, containerColor = C.panel,
         title = { Text("Wi-Fi lost — mobile data in use", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 420.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Stopped, because it needs internet:", color = C.text)
                 stopped.forEach { Text("• $it", color = C.text, fontSize = 13.sp) }
                 Text("Phone files and the rest go on. Nothing uses mobile data unless you continue.", color = C.muted, fontSize = 13.sp)
@@ -342,7 +342,7 @@ fun MobileIdleHost() {
     AlertDialog(scrollText = false, onDismissRequest = {}, containerColor = C.panel,
         title = { Text("Use mobile data again?", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 420.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("The player wasn't used for an hour and there's no Wi-Fi.", color = C.text)
                 Text("Accept: everything goes on over mobile data for this session, with no more questions — network songs, " +
                     "the NAS through the VPN (opened if it's off), radio and saving songs from it, ReplayGain scans and indexing of " +
@@ -482,7 +482,7 @@ fun NasPickDialog(onClose: () -> Unit) {
     AlertDialog(scrollText = false, onDismissRequest = onClose, containerColor = C.panel,
         title = { Text("NAS and network shares", color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.heightIn(max = 460.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (vpn) "VPN on. Choose what to use — data goes over your current connection (mobile data too)."
                     else "VPN off: away from home the NAS can't be used. Start the VPN, then choose.", color = if (vpn) C.text else C.bad, fontSize = 13.sp)
                 if (searchingNow.isNotEmpty()) Text(searchingNow, color = accent(), fontSize = 12.sp)

@@ -157,6 +157,15 @@ fun Modifier.scrollbar(state: ScrollState, color: Color = Color(0xFF6B717C)): Mo
     }) { f -> scope.launch { state.scrollTo((f * state.maxValue).toInt()) } }
 }
 
+/**
+ * Scrolls up and down with the scroll bar of the lists (2026-11-30 17:08): the thin line on the right while there's more
+ * to see; dragged along the edge it jumps anywhere. Used by every window, menu and page that scrolls.
+ */
+fun Modifier.vScroll(): Modifier = composed {
+    val sc = androidx.compose.foundation.rememberScrollState()
+    this.scrollbar(sc).verticalScroll(sc)
+}
+
 /** Same for lazy lists (approximation based on item positions). */
 fun Modifier.scrollbar(state: LazyListState, color: Color = Color(0xFF6B717C)): Modifier = composed {
     val scope = rememberCoroutineScope()
@@ -683,7 +692,7 @@ fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? =
                 }
             }
             val sc = androidx.compose.foundation.rememberScrollState()
-            androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(sc).padding(18.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).scrollbar(sc).verticalScroll(sc).padding(18.dp)) {
                 Text(text, color = C.muted, fontSize = 14.sp, lineHeight = 20.sp)
                 extra?.invoke()
             }
@@ -907,7 +916,7 @@ fun FitScale(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  */
 fun Modifier.dialogList(part: Float = 0.5f): Modifier = composed {
     val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    this.heightIn(max = (h * part).dp).verticalScroll(rememberScrollState())
+    this.heightIn(max = (h * part).dp).vScroll()
 }
 
 /**
@@ -1137,7 +1146,7 @@ fun SDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Mod
       val shape = RoundedCornerShape(4.dp)
       androidx.compose.foundation.layout.Column(modifier.widthIn(min = 112.dp, max = maxW).heightIn(max = freeH.coerceAtLeast(160.dp))
         .clip(shape).background(C.menu).border(0.5.dp, C.line, shape).padding(vertical = 8.dp)
-        .width(androidx.compose.foundation.layout.IntrinsicSize.Max).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+        .width(androidx.compose.foundation.layout.IntrinsicSize.Max).vScroll()) {
         if (!expanded) UiPrefs.sizePick = false
         if (UiPrefs.sizePick) {
             // Quick menu text size check (same setting as in Settings); the menu stays open to see the result.
@@ -1417,7 +1426,7 @@ fun AutoInfoDialog(
                 dismissButton?.invoke(); confirmButton()
             }
             val sc = androidx.compose.foundation.rememberScrollState()
-            androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(sc).padding(18.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).scrollbar(sc).verticalScroll(sc).padding(18.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides C.muted) { text?.invoke() }
                 if (!pinned) Text("Closes in $sec s · touch it to keep it open", color = C.muted, fontSize = 11.sp,
                     modifier = Modifier.padding(top = 8.dp))
@@ -1557,7 +1566,7 @@ fun DetailsDialog(title: String, sections: List<Pair<String, List<Pair<String, S
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text(title, color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.heightIn(max = 560.dp).vScroll(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Tap a line to copy it.", color = C.muted, fontSize = 12.sp)
                 if (sections.all { it.second.isEmpty() }) Text(emptyText, color = C.text, modifier = Modifier.padding(top = 8.dp))
                 sections.filter { it.second.isNotEmpty() }.forEach { (t, rows) ->

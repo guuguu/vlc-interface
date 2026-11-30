@@ -537,7 +537,7 @@ fun SubZipPickDialog(nav: Navigator) {
     AlertDialog(scrollText = false, onDismissRequest = { SubZipPick.files.value = null }, containerColor = C.panel,
         title = { Text(name, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 420.dp).vScroll()) {
                 files.forEach { f ->
                     val mine = item != null && app.vlcinterface.sources.SubtitleFiles.belongs(item, f.name)
                     Text(f.name, color = if (mine) accent() else C.text, fontSize = 14.sp, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
@@ -1277,7 +1277,7 @@ private fun AddFolderDialog(src: app.vlcinterface.data.Source, onDone: () -> Uni
                     }.padding(end = 10.dp))
                     Text(path, color = C.muted, fontSize = 12.sp, maxLines = 2)
                 }
-                Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 340.dp).vScroll()) {
                     when {
                         dirs == null -> CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         err.isNotEmpty() -> Text(err, color = C.bad, fontSize = 13.sp)
