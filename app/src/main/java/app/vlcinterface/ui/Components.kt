@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.drawOutline
 
 import androidx.compose.ui.graphics.drawscope.translate
 
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 
 import androidx.compose.runtime.remember
@@ -283,11 +282,11 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() }))
         }
-        if (onSearch != null) Text("🔍", fontSize = 32.sp, modifier = Modifier.clickable { onSearch() }.padding(horizontal = 8.dp))
+        if (onSearch != null) Text("🔍", fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onSearch() }.padding(horizontal = 8.dp))
         // With onClose: the result count and ✕ (no arrows); ✕ which closes the search (clears it and shrinks the box back).
         if (onClose != null) { if (value.isNotEmpty() || count > 0) {
             Text(if (count == 0) "0" else "$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
-            Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.clickable { onClose() }.padding(horizontal = 10.dp)) } }
+            Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onClose() }.padding(horizontal = 10.dp)) } }
         else if (value.isNotEmpty() || count > 0) SearchSteps(count, at, prev, next) { onChange("") }
     }
 }
@@ -297,9 +296,9 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
 fun SearchSteps(count: Int, at: Int, prev: () -> Unit, next: () -> Unit, clear: () -> Unit) {
     Text(if (count == 0) "0" else "${at + 1}/$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
     // ▲ previous match (up the list), ▼ next match (down the list).
-    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
-    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
-    Text("✕", color = C.muted, fontSize = 32.sp, modifier = Modifier.clickable { clear() }.padding(horizontal = 8.dp))
+    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
+    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
+    Text("✕", color = C.muted, fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { clear() }.padding(horizontal = 8.dp))
 }
 
 @Composable
@@ -863,10 +862,16 @@ fun Scaled(content: @Composable () -> Unit) {
 /** Symbol button (replaces IconButton). */
 @Composable
 fun SymButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp,
-              state: BtnState = BtnState.NORMAL, content: @Composable () -> Unit) = Scaled {
-    // Symbol buttons are just the symbol, no shape around it (2026-11-30 19:59); faded when they can't be pressed.
-    Box(modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick)
-        .then(if (!enabled) Modifier.alpha(0.4f) else Modifier), contentAlignment = Alignment.Center) { content() }
+              state: BtnState = BtnState.NORMAL, plain: Boolean = false, content: @Composable () -> Unit) = Scaled {
+    // A round body behind the symbol (2026-11-30 17:25), smaller than the touch area and with the screen; the touch
+    // area stays as large as set.
+    val st = if (!enabled) BtnState.INACTIVE else state
+    val ring = (size * 0.74f * btnK()).coerceAtMost(size)
+    Box(modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        // plain: just the symbol, where asked (2026-11-30 20:02: the ⋮ of a playlist's items).
+        if (!plain) Box(Modifier.size(ring).btnLook(st, CircleShape))
+        content()
+    }
 }
 
 /** Material symbol at the Button size setting. */
@@ -1171,7 +1176,7 @@ fun SDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Mod
                         App.instance.store.update { it.copy(settings = it.settings.copy(menuTextSp = sz)) }
                     }
                 }
-                Text("✓", color = C.text, fontSize = 20.sp, modifier = Modifier.clickable { UiPrefs.sizePick = false }.padding(horizontal = 8.dp))
+                Text("✓", color = C.text, fontSize = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { UiPrefs.sizePick = false }.padding(horizontal = 8.dp))
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalMenuFit provides fit) {
@@ -1543,7 +1548,7 @@ fun DragOrderList(
                     Text(name(id), color = C.text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
                     if (onRemove != null && canRemove(id))
-                        Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.clickable { onRemove(id) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.btnLook(BtnState.DANGER).clickable { onRemove(id) }.padding(horizontal = 14.dp, vertical = 8.dp))
                     else if (onRemove != null) Spacer(Modifier.width(44.dp))
                 }
             }

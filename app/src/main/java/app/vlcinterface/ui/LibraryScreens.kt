@@ -1272,7 +1272,7 @@ private fun AddFolderDialog(src: app.vlcinterface.data.Source, onDone: () -> Uni
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (uri.trimEnd('/') != root.trimEnd('/')) Text("‹", color = accent(), fontSize = 22.sp, modifier = Modifier.clickable {
+                    if (uri.trimEnd('/') != root.trimEnd('/')) Text("‹", color = accent(), fontSize = 22.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable {
                         uri = uri.trimEnd('/').substringBeforeLast('/') + "/"
                     }.padding(end = 10.dp))
                     Text(path, color = C.muted, fontSize = 12.sp, maxLines = 2)
