@@ -209,3 +209,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 157. **2026-11-30 20:07 — Long ReplayGain scans / indexing: status kept when the connection is lost, Pause / Resume on the ReplayGain scan window, resumed when possible and by hand.** Done after 1.138.0, not built yet.
 158. **2026-11-30 20:10 — Player buttons area in the app's button design (clock, visualisation, ⏮ ⏭, −10 / +10, sine, sound reset, Sleep, NAS chip); no scroll bar on the front players.** Done after 1.138.0, not built yet.
 159. **2026-11-30 20:12 — Player sections never touch each other, whatever their order (Sleep touched the Playlist button): the same small gap (6 dp) between sections shown, none for an empty section (20:14).** Done after 1.138.0, not built yet.
+160. **2026-11-30 20:19 — A button is never enlarged vertically: always its text plus the small padding, centred in whatever room it's given.** Done after 1.138.0, not built yet.

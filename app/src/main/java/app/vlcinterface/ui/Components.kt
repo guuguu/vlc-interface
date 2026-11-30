@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.pointer.pointerInput
@@ -432,6 +433,7 @@ private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled
     val act = { if (enabled) onClick() }
     Box(
         modifier
+            .noTaller()
             .liteShadow(shape)
             .btnLook(state, shape)
             .clip(shape)
@@ -961,7 +963,7 @@ private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Bool
     // A label without its own colour is in the app's main colour (2026-11-30 17:34), like OK / Create everywhere.
     val fg = if (st == BtnState.MAIN || st == BtnState.INACTIVE || st == BtnState.DANGER) btnText(st) else accent()
     val k = btnK()
-    Row(modifier.btnLook(st, shape).clip(shape)
+    Row(modifier.noTaller().btnLook(st, shape).clip(shape)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H * k, vertical = BTN_PAD_V * k)
         .oneLine(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg,
@@ -1989,6 +1991,12 @@ fun Modifier.hairEdge(color: Color, shape: androidx.compose.ui.graphics.Shape): 
     translate(hair / 2, hair / 2) { drawOutline(inner, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair)) }
 }
 
+/**
+ * A button is never made taller than its text and small padding (2026-11-30 20:19), whatever the row or column around it
+ * asks (a tall neighbour, a stretched row): it keeps its height and sits centred in the room.
+ */
+fun Modifier.noTaller(): Modifier = this.then(Modifier.wrapContentHeight(Alignment.CenterVertically))
+
 /** The text colour that goes with a button state (the content's own colour wins when it sets one). */
 @Composable
 fun btnText(state: BtnState): Color = when (state) {
@@ -2024,7 +2032,7 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
     val me = remember { Any() }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.btnLook(st, shape).clip(shape).then(click), contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.noTaller().btnLook(st, shape).clip(shape).then(click), contentAlignment = Alignment.Center) {
         // The largest size up to TILE_SP that fits the tile's width (measured bold, so selecting never changes it).
         val avail = constraints.maxWidth - with(density) { (2 * 8).dp.roundToPx() }
         // Sized for the longest label the tile can show ([alt], 2026-11-30 15:33): switching state (RGain: Off …) never

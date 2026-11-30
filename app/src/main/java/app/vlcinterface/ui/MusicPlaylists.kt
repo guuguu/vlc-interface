@@ -419,7 +419,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                         val left = if (p.sleepUntil > 0) "${((p.sleepUntil - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min"
                             else if (p.sleepSongs > 0) "${p.sleepSongs} song" + (if (p.sleepSongs == 1) "" else "s") else ""
                         // Set: solid accent (02:53, a strong sign it's acting); the time left stays in its fixed width.
-                        Box(Modifier.width(92.dp).btnLook(if (on) BtnState.MAIN else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+                        Box(Modifier.width(92.dp).noTaller().btnLook(if (on) BtnState.MAIN else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
                             .guardClick("sleep") { sleepMenu = true }
                             .padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
                             Text(if (left.isEmpty()) "Sleep" else "Sleep · $left", color = if (on) Color(0xFF101010) else C.text, fontSize = 11.sp,
