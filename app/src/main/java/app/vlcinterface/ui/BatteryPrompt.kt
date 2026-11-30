@@ -411,9 +411,7 @@ fun UseNasButton() {
         else -> "VPN-NAS off"
     }
     val lit = label == "NAS active" || label == "VPN - NAS active"
-    Box(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(12.dp))
-        .background(if (lit) accent() else C.tile)
-        .border(1.dp, if (lit) accent() else if (vpn) accent().copy(alpha = 0.6f) else C.muted.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+    Box(Modifier.padding(top = 2.dp).btnLook(if (lit) BtnState.MAIN else if (vpn) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
         .combinedClickable(onClick = {
             when {
                 !vpn -> needVpn = true

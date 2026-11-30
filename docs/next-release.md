@@ -2181,3 +2181,7 @@
 - Connection lost (no network, or Wi-Fi gone for home-network work): a scan reading network files, and indexing of network folders, pause instead of failing file after file; back on Wi-Fi they go on (indexing resumes at once, not in 5 minutes).
 - The server stops answering mid-scan (NAS off, router down): the scan pauses, kept, and goes on by itself when the server answers again (checked every 30 s) — or press Resume.
 - Indexing already kept what it had read when interrupted; it now also goes on as soon as the connection is back.
+
+## The player's buttons in the app's button design; no scroll bar on the players (requested 2026-11-30 20:10)
+- Song and radio player: the clock ⏰ and visualisation buttons (active when on), ⏮ ⏭ (inactive — dashed, faded — with one item), −10 / +10, the sine button, the sound-reset button (red while it flashes), Sleep (solid when set) and the NAS / VPN chip have the app's button body and thin edge, with the same states as everywhere.
+- The song and radio players' page has no scroll bar any more (it still scrolls); every other page keeps it.

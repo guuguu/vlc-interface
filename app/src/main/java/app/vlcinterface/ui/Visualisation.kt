@@ -183,8 +183,7 @@ fun VisButton(nav: Navigator, size: Int = 30) {
     // picture was found. A press while it shows switches it off (in both cases); a press while it doesn't shows it.
     val showing = (VisCover.on || (VisCover.fallback && !VisCover.off)) && !clockShown
     val lit = showing
-    Box(Modifier.size(size.dp).liteShadow(CircleShape).clip(CircleShape).background(if (lit) a.copy(alpha = 0.25f) else Color(0x24FFFFFF))
-        .border(1.dp, if (lit) a else Color.Transparent, CircleShape)
+    Box(Modifier.size(size.dp).liteShadow(CircleShape).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, CircleShape).clip(CircleShape)
         .guardClick("visBtn") {
             when {
                 clockShown -> { Alarms.toggleClock(); VisCover.on = true; VisCover.off = false }

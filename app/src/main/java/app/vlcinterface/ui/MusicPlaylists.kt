@@ -394,7 +394,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AutoFitRow(spacing = 12.dp) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(maxOf(62 * btnScale(), 46f).dp)) {
-                    Box(Modifier.alpha(if (!radio && p.queue.size <= 1) 0.35f else 1f)) { CtlBtn("⏮", 52) { NextBtn.tapPrev() } }
+                    CtlBtn("⏮", 52, enabled = radio || p.queue.size > 1) { NextBtn.tapPrev() }
                     Text(if (radio) "Prev\nstation" else "Prev in\n$within", color = C.muted, fontSize = 10.sp, textAlign = TextAlign.Center, lineHeight = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (!radio) Box(Modifier.padding(top = 4.dp)) { CtlBtn("−${st.settings.doubleTapSeekSec}", 44) { player.seekBy(-st.settings.doubleTapSeekSec * 1000L) } }
@@ -406,7 +406,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 if (!radio) Box(Modifier.padding(top = 4.dp)) { CtlBtn("+${st.settings.doubleTapSeekSec}", 44) { player.seekBy(st.settings.doubleTapSeekSec * 1000L) } }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(maxOf(62 * btnScale(), 46f).dp)) {
                     val noNext = !radio && p.queue.size <= 1
-                    Box(Modifier.alpha(if (noNext) 0.35f else 1f)) { CtlBtn("⏭", 52) { NextBtn.tap() } }
+                    CtlBtn("⏭", 52, enabled = !noNext) { NextBtn.tap() }
                     Text(if (radio) "Next\nstation" else "Next in\n$within", color = C.muted, fontSize = 10.sp, textAlign = TextAlign.Center, lineHeight = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
@@ -419,7 +419,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                         val left = if (p.sleepUntil > 0) "${((p.sleepUntil - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min"
                             else if (p.sleepSongs > 0) "${p.sleepSongs} song" + (if (p.sleepSongs == 1) "" else "s") else ""
                         // Set: solid accent (02:53, a strong sign it's acting); the time left stays in its fixed width.
-                        Box(Modifier.width(92.dp).clip(RoundedCornerShape(10.dp)).background(if (on) ac else Color(0x24FFFFFF))
+                        Box(Modifier.width(92.dp).btnLook(if (on) BtnState.MAIN else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
                             .guardClick("sleep") { sleepMenu = true }
                             .padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
                             Text(if (left.isEmpty()) "Sleep" else "Sleep · $left", color = if (on) Color(0xFF101010) else C.text, fontSize = 11.sp,
@@ -444,8 +444,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // reset-sound button (Sleep is under the play button since the 2026-11-28 mock-up). The sine button: scrolls the page to the tone sliders (centred in the free space; as far as
             // the page goes when they're near its end). Shown only when the tone sliders are on.
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
-                    .background(Color(0x24FFFFFF)).guardClick("sine") {
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).btnLook(BtnState.NORMAL, CircleShape).clip(CircleShape)
+                    .guardClick("sine") {
                         val vc = viewBox[0]?.takeIf { it.isAttached }; val tc = toneBox[0]?.takeIf { it.isAttached }
                         if (vc == null || tc == null) ShortNote.show("The tone sliders aren't on this page (Look → player rows)")
                         else {
@@ -482,8 +482,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 if (resetFlash) LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); resetFlash = false }
                 // Reset sound (2026-11-28 mock-up v3): the sine button crossed by a red line. A slightly long press puts
                 // Loudness, Treble and Preamp back to 0 and removes the item's own sound profile; a tap only says so.
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
-                    .background(if (resetFlash) Color(0xFFD64541) else Color(0x24FFFFFF)).combinedClickable(
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).btnLook(if (resetFlash) BtnState.DANGER else BtnState.NORMAL, CircleShape).clip(CircleShape)
+                    .then(if (resetFlash) Modifier.background(Color(0xFFD64541)) else Modifier).combinedClickable(
                         onClick = { ShortNote.hint("Hold to reset Loudness, Treble and Preamp to 0 (and forget this " + (if (radio) "station" else "song") + "'s sound profile)") },
                         onLongClick = { player.resetTone(); resetFlash = true; ShortNote.show("Sound reset: Loudness, Treble and Preamp at 0") }),
                     contentAlignment = Alignment.Center) {
@@ -665,21 +665,21 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // Clock alone on the left, as big as possible; titles, alarms and buttons on the right.
                 pinnedClock(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
-                    .scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp),
+                    .verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { allRows() }
             } else {
                 // Left half: everything fits without scrolling — the picture shrinks to the room left.
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { partA() }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
-                    .scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp),
+                    .verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { partB() }
             }
         } else {
             // Upright, clock pinned (Look switch off): it stays above the page; only the page scrolls.
             if (clockShown && !setsP.clockAutoHide) pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(horizontal = 16.dp, vertical = 4.dp))
             // Otherwise the clock is the top of the page and scrolls away with it (taken away once out of view).
-            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(rowGap)) {
                 if (clockShown && setsP.clockAutoHide) Box(Modifier.fillMaxWidth().keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) {
                     pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(vertical = 4.dp))
@@ -930,10 +930,11 @@ fun StereoVu(modifier: Modifier) {
 }
 
 @Composable
-private fun CtlBtn(t: String, size: Int, onClick: () -> Unit) {
+private fun CtlBtn(t: String, size: Int, enabled: Boolean = true, onClick: () -> Unit) {
     val k = btnScale()
-    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape).background(if (LocalInPlayer.current) Color(0xFF303035) else C.card2).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(t, color = C.text, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold)
+    // The app's button look (2026-11-30 20:10); inactive (dashed, faded) when there's nothing to go to.
+    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).btnLook(if (enabled) BtnState.NORMAL else BtnState.INACTIVE, CircleShape).clip(CircleShape).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(t, color = if (enabled) C.text else BtnLook.offText, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

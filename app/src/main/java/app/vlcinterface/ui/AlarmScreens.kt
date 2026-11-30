@@ -70,8 +70,8 @@ import kotlinx.coroutines.launch
 fun ClockToggleButton(size: Int = 30) {
     val d by Alarms.state.collectAsState()
     val a = accent()
-    Box(Modifier.size(size.dp).liteShadow(CircleShape).clip(CircleShape).background(if (d.showClock) a.copy(alpha = 0.25f) else Color(0x24FFFFFF))
-        .border(1.dp, if (d.showClock) a else Color.Transparent, CircleShape).guardClick("clockBtn") { Alarms.toggleClock() },
+    Box(Modifier.size(size.dp).liteShadow(CircleShape).btnLook(if (d.showClock) BtnState.ACTIVE else BtnState.NORMAL, CircleShape).clip(CircleShape)
+        .guardClick("clockBtn") { Alarms.toggleClock() },
         contentAlignment = Alignment.Center) {
         Text("⏰", fontSize = (size * 0.5f).sp)
     }
