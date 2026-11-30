@@ -2191,3 +2191,4 @@
 ## Fixes of 1.139.0 (reported 2026-11-30 20:29)
 - The title block (song name, NAS chip, ReplayGain line) stayed in the middle of the page while the rest scrolled over it: it again stays at the top under the header once scrolled up to it, drawn over what scrolls under it (the new section spacing had changed where it measured itself).
 - The ↺ (this song's own sound values) beside Loudness / Treble / Preamp was cut — the symbol doubling made it too big for its circle; back to its size.
+- (20:37) Preamp has its ↺ on the right like Loudness and Treble: brings back this song's / station's own preamp (dimmed when none is saved); Loudness and Treble aren't touched by it.

@@ -2054,7 +2054,8 @@ private fun ToneSliders() {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     @Composable
-    fun row(label: String, v: Float, range: ClosedFloatingPointRange<Float>, recall: Boolean = true, onDoubleTap: (() -> Unit)? = null, onSet: (Float, Boolean) -> Unit) {
+    fun row(label: String, v: Float, range: ClosedFloatingPointRange<Float>, recall: Boolean = true, onDoubleTap: (() -> Unit)? = null,
+            recallOn: Boolean = p.toneSaved, onRecall: () -> Unit = { player.recallTone() }, onSet: (Float, Boolean) -> Unit) {
         fun set(x: Float, done: Boolean) { touched = System.nanoTime(); onSet(x, done) }
         // Short tap on anything locked in this row: "Long press to unlock" for 3 s.
         val hintNow = remember { mutableStateOf(0L) }
@@ -2175,9 +2176,9 @@ private fun ToneSliders() {
                 // Recall: this song's own values (dimmed when it has none).
                 if (!recall) Box(Modifier.size(28.dp)) else
                 // 16 sp: it fits its 28 dp circle (doubled to 32 sp by the 17:31 change, it was cut — 2026-11-30 20:29).
-                Text("↺", color = if (p.toneSaved) accent() else C.muted.copy(alpha = 0.5f), fontSize = 16.sp, textAlign = TextAlign.Center,
+                Text("↺", color = if (recallOn) accent() else C.muted.copy(alpha = 0.5f), fontSize = 16.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.size(28.dp).clip(CircleShape).border(1.dp, C.line, CircleShape)
-                        .combinedClickable(onClick = { if (p.toneSaved) player.recallTone() },
+                        .combinedClickable(onClick = { if (recallOn) onRecall() },
                             onLongClick = { open = true; touched = System.nanoTime() }).wrapContentHeight())
             }
         }
@@ -2196,7 +2197,9 @@ private fun ToneSliders() {
         val nr = if (p.item?.isMusic == true || p.item?.isRadio == true) p.noRgShownDb else 0f
         row((if (p.item?.isRadio == true) "Preamp – this station" else "Preamp – this song") +
             (if (nr != 0f) " (no RG %s)".format("%+.1f".format(java.util.Locale.US, nr).replace("-", "−")) else ""),
-            (p.radioPreDb + nr).coerceIn(-12f, 12f), -12f..12f, recall = false) { x, done -> player.setRadioPre(x - nr, done) }
+            // Its ↺ too (2026-11-30 20:37): this song's / station's own preamp back (dimmed when it has none saved).
+            (p.radioPreDb + nr).coerceIn(-12f, 12f), -12f..12f,
+            recallOn = p.item?.let { app.vlcinterface.player.ToneStore.getPre(it.uri) } != null, onRecall = { player.recallPre() }) { x, done -> player.setRadioPre(x - nr, done) }
     }
 }
 

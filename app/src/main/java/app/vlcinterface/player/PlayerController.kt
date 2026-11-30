@@ -810,6 +810,14 @@ class PlayerController(private val context: Context, private val store: Store) {
         store.update { it.copy(settings = it.settings.copy(toneLoud = v.first, toneTreble = v.second)) }
     }
 
+    /** The preamp's ↺ (2026-11-30 20:37): this song's / station's own preamp back, loudness and treble left as they are. */
+    fun recallPre() {
+        val item = _state.value.item ?: return
+        val pre = ToneStore.getPre(item.uri) ?: return
+        _state.value = _state.value.copy(radioPreDb = pre)
+        applySoundChain()
+    }
+
     /** Leaving a song: values changed during it are saved with it. */
     private fun toneLeaving() {
         val s = _state.value
