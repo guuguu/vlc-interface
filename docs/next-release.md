@@ -2116,3 +2116,6 @@
 - The Close buttons are gone from the alarm screen.
 - Wake check (after Stop): "I'm awake" leaves the screen and the check goes on in the background — moving the phone (or unlocking it, the charger, headphones) ends it; no sign by the end → "Are you awake?" (30 s, vibrating) on the same screen, then it rings again there. A tap on "I'm awake" (screen or notification) no longer ends the check by itself; in "Are you awake?" the tap still answers it.
 - Snooze: the alarm screen closes and what was on screen before comes back; the alarm screen comes back on top when it rings again (the notification keeps Dismiss / the snooze time meanwhile).
+
+## New app icon (requested 2026-11-30 15:49 – 15:55, mock-up approved)
+- The dark background has a rounded white 1 px frame just inside its edge (rounded like the home screen's icon shape); the orange triangle has a black outline and an orange outline around it.
