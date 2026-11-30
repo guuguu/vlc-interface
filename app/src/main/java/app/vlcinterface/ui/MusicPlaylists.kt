@@ -643,9 +643,12 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 } }
             }
             }
-            // Sections never touch (2026-11-30 20:12: Sleep touched the Playlist button), whatever their order and the
-            // gap set in Look: at least 8 dp between one section and the next (the gap set is added on top).
-            ids.forEachIndexed { i, id -> if (i > 0) Box(Modifier.height(8.dp)); when (id) {
+            // Sections never touch (2026-11-30 20:12 / 20:14: Sleep touched the Playlist button), whatever their order:
+            // the same 6 dp between every two sections shown, nothing for a section that shows nothing; the gap set in
+            // Look stays between the lines inside a section.
+            // (Sideways, the picture shares the left half's height with the rest: its section takes the room left.)
+            ids.forEach { id -> Column((if (id == "picture" && landscape && !clockShown) Modifier.weight(1f) else Modifier).fillMaxWidth().gapAboveWhenShown(SECTION_GAP), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else rowGap)) { when (id) {
                 "picture" -> rowPicture()
                 "title" -> rowTitle()
                 "position" -> rowPosition()
@@ -655,7 +658,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 "playnext" -> rowPlayNext()
                 "extra" -> rowExtra()
                 "upnext" -> rowUpNext()
-            } }
+            } } }
             if (ids.any { it !in PLAYER_LEFT_ROWS }) Box(Modifier.height(if (landscape) 0.dp else 16.dp))
         }
         val rowOrder = playerRowOrder(setsP, item.isRadio)
@@ -668,21 +671,20 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 pinnedClock(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { allRows() }
+                    horizontalAlignment = Alignment.CenterHorizontally) { allRows() }
             } else {
                 // Left half: everything fits without scrolling — the picture shrinks to the room left.
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { partA() }
+                    horizontalAlignment = Alignment.CenterHorizontally) { partA() }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { partB() }
+                    horizontalAlignment = Alignment.CenterHorizontally) { partB() }
             }
         } else {
             // Upright, clock pinned (Look switch off): it stays above the page; only the page scrolls.
             if (clockShown && !setsP.clockAutoHide) pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(horizontal = 16.dp, vertical = 4.dp))
             // Otherwise the clock is the top of the page and scrolls away with it (taken away once out of view).
-            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(rowGap)) {
+            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (clockShown && setsP.clockAutoHide) Box(Modifier.fillMaxWidth().keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) {
                     pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(vertical = 4.dp))
                 }
@@ -2545,4 +2547,16 @@ fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier) {
     Text("On mobile data · $what ${app.vlcinterface.player.NetGuard.fmt(used)} · $all ${app.vlcinterface.player.NetGuard.fmt(total)}",
         color = C.bad, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+/** The space between two sections of the player (2026-11-30 20:14: constant, under 8 dp). */
+private val SECTION_GAP = 6.dp
+
+/** A gap above, only when the content shows something (a section with nothing to show takes no room at all). */
+private fun Modifier.gapAboveWhenShown(gap: androidx.compose.ui.unit.Dp): Modifier = this.layout { m, c ->
+    val g = gap.roundToPx()
+    // Room limited (the picture's section sideways): the gap comes out of it, never over it.
+    val p = m.measure(c.copy(minHeight = 0, maxHeight = if (c.hasBoundedHeight) (c.maxHeight - g).coerceAtLeast(0) else c.maxHeight))
+    if (p.height == 0) layout(p.width, 0) {}
+    else layout(p.width, p.height + g) { p.place(0, g) }
 }

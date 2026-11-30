@@ -2185,4 +2185,4 @@
 ## The player's buttons in the app's button design; no scroll bar on the players (requested 2026-11-30 20:10)
 - Song and radio player: the clock ⏰ and visualisation buttons (active when on), ⏮ ⏭ (inactive — dashed, faded — with one item), −10 / +10, the sine button, the sound-reset button (red while it flashes), Sleep (solid when set) and the NAS / VPN chip have the app's button body and thin edge, with the same states as everywhere.
 - The song and radio players' page has no scroll bar any more (it still scrolls); every other page keeps it.
-- (20:12) The player's sections never touch, in any order set in Look: at least 8 dp between one section and the next, on top of the gap set (Sleep no longer touches the Playlist button).
+- (20:12 / 20:14) The player's sections never touch, in any order set in Look: always the same 6 dp between two sections shown, nothing for a section that shows nothing (Sleep no longer touches the Playlist button). The gap set in Look stays between the lines inside a section.
