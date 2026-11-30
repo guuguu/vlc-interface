@@ -208,3 +208,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 156. **2026-11-30 20:05 — The Android button bar was drawn over the alarm screen: the bottom bar is hidden while the alarm screen shows (status bar stays; a swipe up shows it for a moment).** Done after 1.138.0, not built yet.
 157. **2026-11-30 20:07 — Long ReplayGain scans / indexing: status kept when the connection is lost, Pause / Resume on the ReplayGain scan window, resumed when possible and by hand.** Done after 1.138.0, not built yet.
 158. **2026-11-30 20:10 — Player buttons area in the app's button design (clock, visualisation, ⏮ ⏭, −10 / +10, sine, sound reset, Sleep, NAS chip); no scroll bar on the front players.** Done after 1.138.0, not built yet.
+159. **2026-11-30 20:12 — Player sections never touch each other, whatever their order (Sleep touched the Playlist button): at least 8 dp between sections.** Done after 1.138.0, not built yet.

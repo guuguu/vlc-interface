@@ -643,7 +643,9 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 } }
             }
             }
-            for (id in ids) when (id) {
+            // Sections never touch (2026-11-30 20:12: Sleep touched the Playlist button), whatever their order and the
+            // gap set in Look: at least 8 dp between one section and the next (the gap set is added on top).
+            ids.forEachIndexed { i, id -> if (i > 0) Box(Modifier.height(8.dp)); when (id) {
                 "picture" -> rowPicture()
                 "title" -> rowTitle()
                 "position" -> rowPosition()
@@ -653,7 +655,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 "playnext" -> rowPlayNext()
                 "extra" -> rowExtra()
                 "upnext" -> rowUpNext()
-            }
+            } }
             if (ids.any { it !in PLAYER_LEFT_ROWS }) Box(Modifier.height(if (landscape) 0.dp else 16.dp))
         }
         val rowOrder = playerRowOrder(setsP, item.isRadio)
