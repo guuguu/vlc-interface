@@ -2111,3 +2111,8 @@
 
 ## Visualisation ahead: per device and pattern, with a switch
 - The value is kept for each output device and each visualisation pattern, across Exit and restarts, until changed by hand. Settings → Visualisation: a switch "Pictures ahead of the sound" (on by default) and, while on, the slider showing the value for the output in use and the pattern shown. A swipe on the visualisation switches it on if it was off.
+
+## Alarm screen: no Close; the wake check decides; snooze leaves the screen (requested 2026-11-30 15:44)
+- The Close buttons are gone from the alarm screen.
+- Wake check (after Stop): "I'm awake" leaves the screen and the check goes on in the background — moving the phone (or unlocking it, the charger, headphones) ends it; no sign by the end → "Are you awake?" (30 s, vibrating) on the same screen, then it rings again there. A tap on "I'm awake" (screen or notification) no longer ends the check by itself; in "Are you awake?" the tap still answers it.
+- Snooze: the alarm screen closes and what was on screen before comes back; the alarm screen comes back on top when it rings again (the notification keeps Dismiss / the snooze time meanwhile).

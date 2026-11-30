@@ -456,6 +456,9 @@ object AlarmEngine {
         app = ctx.applicationContext
         val p = _ui.value.phase
         if (p != "watching" && p != "confirming") return
+        // 2026-11-30 15:44: during the wake check a tap on "I'm awake" (screen or notification) doesn't end it — only a
+        // real sign does (movement, unlock, charger, headphones); in "Are you awake?" the tap answers it.
+        if (p == "watching" && (why == "button" || why == "notification")) { log("\"I'm awake\" tapped: the check goes on in the background"); return }
         log("awake: $why")
         finishAll()
     }

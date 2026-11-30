@@ -188,3 +188,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 136. **2026-11-30 15:33 — Every short pop-up follows the "Short pop-ups stay for" setting.** Not built yet.
 137. **2026-11-30 15:33 — Album ReplayGain from the player did nothing (recent songs dropped despite re-scan).** Not built yet.
 138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** Not built yet.
+139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** Not built yet.

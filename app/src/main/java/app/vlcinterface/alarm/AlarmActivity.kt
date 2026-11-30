@@ -78,6 +78,8 @@ private fun AlarmScreen(close: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     LaunchedEffect(u.phase) { if (u.phase == "idle") { delay(400); close() } }
+    // Snoozed (2026-11-30 15:44): back to what was on screen before; the alarm screen comes back when it rings again.
+    LaunchedEffect(u.phase) { if (u.phase == "snoozed") { delay(600); close() } }
     var pattern by remember(u.phase) { mutableStateOf(false) }
     val g = Alarms.current.global
     fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
@@ -100,12 +102,14 @@ private fun AlarmScreen(close: () -> Unit) {
                 u.phase == "snoozed" -> {
                     Text("Snoozed until " + hm(u.until), color = GOLD, fontSize = 18.sp)
                     Btn("Dismiss alarm", Modifier.fillMaxWidth(), filled = true) { if (g.pattern) pattern = true else AlarmEngine.stop(ctx) }
-                    Btn("Close", Modifier.fillMaxWidth()) { close() }
                 }
                 u.phase == "watching" -> {
+                    // 2026-11-30 15:44: no Close; "I'm awake" leaves the screen while the check goes on in the background —
+                    // moving the phone (or unlocking it, the charger, headphones) ends it; no sign of that by the time
+                    // shown → "Are you awake?", then it rings again on this same screen.
                     Text("Wake check until " + hm(u.until), color = GOLD, fontSize = 18.sp)
-                    Btn("I'm awake", Modifier.fillMaxWidth(), filled = true) { AlarmEngine.awake(ctx, "button") }
-                    Btn("Close", Modifier.fillMaxWidth()) { close() }
+                    Text("Move the phone now and then — if it stays still, the alarm rings again.", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+                    Btn("I'm awake", Modifier.fillMaxWidth(), filled = true) { close() }
                 }
                 u.phase == "confirming" -> {
                     Text("Are you awake?", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
