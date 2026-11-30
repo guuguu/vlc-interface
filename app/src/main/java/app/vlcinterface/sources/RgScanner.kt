@@ -196,7 +196,8 @@ object RgScanner {
         waitServer = scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(30_000)
-                val next = queue.peekFirst() ?: run { waitingNet.value = false; break }
+                val next = queue.peekFirst()
+                if (next == null) { waitingNet.value = false; break }
                 if (_state.value.running || held.value || !waitingNet.value) break
                 val probe = next.items.firstOrNull { u -> u.uri.contains("://") && !u.uri.startsWith("content://") }
                 if (probe == null || !serverGone(probe)) {
