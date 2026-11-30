@@ -71,7 +71,7 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
         SMenuItem({ Text("Play next") }, { close { player.queueNext(item) } })
         SMenuItem({ Text("Add to queue") }, { close {
             val n = player.addToQueue(listOf(item))
-            if (n > 0) ShortNote.show("Added to the queue") else ShortNote.show("Duplicates weren't added")
+            if (n > 0) ShortNote.show("Added to the queue") else ShortNote.show("1 duplicate not added")
         } })
         SMenuItem({ Text("Add to playlist…") }, { close { FileDialogs.addTo = listOf(item) } })
         x.onSelect?.let { f -> SMenuItem({ Text("Select…") }, { close(f) }) }

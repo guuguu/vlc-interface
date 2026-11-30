@@ -2161,4 +2161,4 @@
 
 ## Never twice in a list, silently (requested 2026-11-30 17:44 – 17:45)
 - Whatever adds to a list, a duplicate never gets in, and nothing is said about it: a playlist holds each file once (a .cue track by its own start), a new playlist with a name already used joins the existing one, a station is kept once (by its address), a folder once in a library's folders; the queue already took each item once.
-- (17:48) The note after adding says what was added and, when some were left out, only "duplicates weren't added" (all of them duplicates: just "Duplicates weren't added") — for the queue (song menus, folders, Songs list, playlists, album) and Add to playlist.
+- (17:48) The note after adding says what was added and how many duplicates were left out (17:49): "8 added to the queue · 4 duplicates not added"; all of them duplicates: "4 duplicates not added" — for the queue (song menus, folders, Songs list, playlists, album) and Add to playlist.

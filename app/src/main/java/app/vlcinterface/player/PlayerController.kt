@@ -2016,7 +2016,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val s = _state.value
                 val have = s.queue.map { qKey(it) }.toHashSet()
                 val add = album.filter { have.add(qKey(it)) }
-                if (add.isEmpty()) { try { app.vlcinterface.ui.ShortNote.show("Duplicates weren't added") } catch (_: Exception) {}; return@post }
+                if (add.isEmpty()) { try { app.vlcinterface.ui.addedNote(0, album.size, "the queue") } catch (_: Exception) {}; return@post }
                 val at = (s.queue.indexOfFirst { qKey(it) == qKey(item) }.takeIf { it >= 0 } ?: s.index).coerceAtLeast(-1) + 1
                 val q = s.queue.toMutableList().apply { addAll(at.coerceAtMost(size), add) }
                 val playingAlbum = s.item?.let { qKey(it) == qKey(item) } == true

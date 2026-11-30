@@ -2056,9 +2056,12 @@ fun shortPopupMs(): Long = try { app.vlcinterface.App.instance.store.current.set
  */
 fun addedNote(added: Int, asked: Int, where: String, what: String = "") {
     val head = listOf("$added", what, "added to $where").filter { it.isNotEmpty() }.joinToString(" ")
+    // With the number of duplicates left out (2026-11-30 17:49).
+    val d = (asked - added).coerceAtLeast(0)
+    val dups = "$d duplicate${if (d == 1) "" else "s"} not added"
     ShortNote.show(when {
-        added <= 0 -> "Duplicates weren't added"
-        asked > added -> "$head · duplicates weren't added"
+        added <= 0 -> dups.replaceFirstChar { it.uppercase() }
+        d > 0 -> "$head · $dups"
         else -> head
     })
 }
