@@ -284,8 +284,8 @@ object ScreenOn {
 fun ScreenOnSign(tint: Color) {
     val on by ScreenOn.active.collectAsState()
     val off by ScreenOn.userOff.collectAsState()
-    // Bright orange when keeping the screen on (2026-11-29 20:45), grey when off.
-    val col = if (!off && on) Color(0xFFFF9500) else C.muted.copy(alpha = 0.55f)
+    // The app's main colour (Settings) when keeping the screen on (2026-11-30 17:35; was a fixed bright orange), grey when off.
+    val col = if (!off && on) accent() else C.muted.copy(alpha = 0.55f)
     Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
         ScreenOn.toggle()
         ShortNote.show(if (ScreenOn.userOff.value) "Screen on: off — the screen turns off as the phone's setting says"

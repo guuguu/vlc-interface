@@ -57,7 +57,7 @@ class AlarmActivity : ComponentActivity() {
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (AlarmEngine.ui.value.phase == "idle" && Alarms.active.isNotEmpty()) AlarmEngine.guardCheck(this)
-        setContent { MaterialTheme(colorScheme = app.vlcinterface.ui.scheme(GOLD)) { AlarmScreen { finish() } } }
+        setContent { MaterialTheme(colorScheme = app.vlcinterface.ui.scheme(GOLD)) { androidx.compose.runtime.CompositionLocalProvider(app.vlcinterface.ui.LocalAccent provides GOLD) { AlarmScreen { finish() } } } }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

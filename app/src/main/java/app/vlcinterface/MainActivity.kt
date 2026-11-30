@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.lifecycleScope
 import app.vlcinterface.data.CrashLog
 import kotlinx.coroutines.launch
@@ -54,6 +55,9 @@ class MainActivity : ComponentActivity() {
                 st.update { it.copy(settings = it.settings.copy(phoneFoldersSet = true)) }
         } catch (_: Exception) {}
         setContent {
+          // The main colour set in Settings for everything, also what sits outside the pages (help, the alarm banner) — 2026-11-30 17:35.
+          val acc = App.instance.store.state.collectAsState().value.settings.accent
+          androidx.compose.runtime.CompositionLocalProvider(app.vlcinterface.ui.LocalAccent provides androidx.compose.ui.graphics.Color(acc)) {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 app.vlcinterface.ui.ExplainHost { AppRoot(nav) { finish() } }
                 // An alarm ringing (or snoozed / being checked): always a way back to its screen, whatever page is open.
@@ -62,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 app.vlcinterface.ui.AlarmSetNoteHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter))
                 app.vlcinterface.ui.ShortNoteHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
             }
+          }
         }
     }
 
