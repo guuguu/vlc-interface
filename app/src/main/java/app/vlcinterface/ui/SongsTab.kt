@@ -346,7 +346,7 @@ fun SongsTab(nav: Navigator) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(listOf(s.artist.ifEmpty { "Unknown artist" }, s.title).joinToString("  –  "), color = C.text, fontSize = 14.sp,
                                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { selected = selected - s.uri }.padding(horizontal = 10.dp, vertical = 4.dp))
+                            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.clickable { selected = selected - s.uri }.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }

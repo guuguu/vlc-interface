@@ -2166,3 +2166,6 @@
 ## Calls of any app pause the players (reported 2026-11-30 19:28)
 - A WhatsApp call didn't pause the songs player: WhatsApp (and other call apps) may only ask the other apps to lower their sound, which the app ignores for notifications. Now a call pauses: when a call app asks for the sound, and also when the phone is in a call (ringing, phone call, voice / video call of any app) — checked once a second while something plays (Android 10 doesn't announce it).
 - When the call is over, playback goes on where it was — not if you paused by hand meanwhile. Pressing play during a call plays (that call doesn't pause it again). Each call pause is written to the app's log.
+
+## Symbol buttons: just the symbol (requested 2026-11-30 19:59)
+- Buttons that are only a symbol (⚙ ✕ ⋮ + ‹ › ▲ ▼ 🔍 ★ ✓ ⚠ ⏮ ⏭ and the round symbol buttons of the top bars, lists and players) show just the symbol again — no body, no edge. Red stays for remove / delete; faded when they can't be pressed. Buttons with words keep the button body.

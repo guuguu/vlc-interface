@@ -364,7 +364,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically) {
             Text("Analyse ${FormatCheck.VIDEOS} videos", color = accent(), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { startCheck() }.padding(horizontal = 14.dp, vertical = 10.dp))
-            Text("✕", color = Color.White, fontSize = 30.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
+            Text("✕", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         if (checkNote.isNotEmpty()) Text(checkNote, color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopCenter)
             .padding(top = 40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB0000000)).padding(horizontal = 10.dp, vertical = 5.dp))
@@ -628,8 +628,8 @@ private fun BoxScope.ControlsOverlayBody(
         OverlayChip(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }) { App.instance.player.rotateVideo(); onTouch() }
         if (tallVid && !landB) OverlayChip(if (App.instance.store.current.settings.videoTallFull) "Smaller" else "Full screen") {
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
-        Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tapPrev() }.padding(8.dp))
-        Text("⏭", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tap() }.padding(8.dp))
+        Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.clickable { NextBtn.tapPrev() }.padding(8.dp))
+        Text("⏭", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.clickable { NextBtn.tap() }.padding(8.dp))
     }
     // Sideways (17:18): the position bar runs under the side columns from edge to edge, 20 dp from each edge.
     if (!compact) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landB) 10.dp else 6.dp)) {
@@ -869,7 +869,7 @@ private fun OverlayChip(text: String, lit: Boolean = false, onClick: () -> Unit)
 @Composable
 private fun RoundBtn(text: String, sizeDp: Int, onClick: () -> Unit) {
     val k = btnScale()
-    Box(Modifier.size(maxOf(sizeDp * k, 44f).dp).hairEdge(Color(0x80FFFFFF), CircleShape).clip(CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(maxOf(sizeDp * k, 44f).dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = maxOf(15 * k, 14f).sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1564,7 +1564,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
                     Text("${i + 1}.", color = C.muted, maxLines = 1, modifier = Modifier.width(30.dp))
                     MarqueeText(n.title, C.text, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, list = "upnext")
                     if (n.durationMs > 0) Text(fmtTime(n.durationMs), color = C.muted, fontSize = 13.sp)
-                    Text("✕", color = C.bad, fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.DANGER).clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text("✕", color = C.bad, fontSize = 32.sp, modifier = Modifier.clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
                     Box { if (menu == i) FileMenu(nav, n, true, { menu = -1 }, FileMenuExtras(
                         onMoveUp = if (i > 0) ({ player.moveInQueue(p.index + 1 + i, -1) }) else null,
                         onMoveDown = if (p.index + 2 + i < p.queue.size) ({ player.moveInQueue(p.index + 1 + i, 1) }) else null,
@@ -1612,7 +1612,7 @@ private fun VideoHeader(nav: Navigator, locked: Boolean, openOutput: () -> Unit,
 /** Round button under the upright video (previous, −10, +10, next). */
 @Composable
 private fun UnderBtn(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).btnLook(BtnState.NORMAL, CircleShape).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

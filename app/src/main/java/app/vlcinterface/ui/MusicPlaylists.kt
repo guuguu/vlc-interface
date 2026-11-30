@@ -444,7 +444,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // reset-sound button (Sleep is under the play button since the 2026-11-28 mock-up). The sine button: scrolls the page to the tone sliders (centred in the free space; as far as
             // the page goes when they're near its end). Shown only when the tone sliders are on.
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).clip(CircleShape)
                     .background(Color(0x24FFFFFF)).guardClick("sine") {
                         val vc = viewBox[0]?.takeIf { it.isAttached }; val tc = toneBox[0]?.takeIf { it.isAttached }
                         if (vc == null || tc == null) ShortNote.show("The tone sliders aren't on this page (Look → player rows)")
@@ -482,7 +482,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 if (resetFlash) LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); resetFlash = false }
                 // Reset sound (2026-11-28 mock-up v3): the sine button crossed by a red line. A slightly long press puts
                 // Loudness, Treble and Preamp back to 0 and removes the item's own sound profile; a tap only says so.
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).clip(CircleShape)
                     .background(if (resetFlash) Color(0xFFD64541) else Color(0x24FFFFFF)).combinedClickable(
                         onClick = { ShortNote.hint("Hold to reset Loudness, Treble and Preamp to 0 (and forget this " + (if (radio) "station" else "song") + "'s sound profile)") },
                         onLongClick = { player.resetTone(); resetFlash = true; ShortNote.show("Sound reset: Loudness, Treble and Preamp at 0") }),
@@ -814,7 +814,7 @@ private fun JumpToTimeDialog(len: Long, onDismiss: () -> Unit, onJump0: (Long) -
                     cell(sec, "sec", atSec) { atSec = true }
                     // Jump to the time shown (e.g. the same place again).
                     val acc = accent()
-                    val goMod = Modifier.padding(start = 6.dp).size(44.dp).hairEdge(BtnLook.edge, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { go() }
+                    val goMod = Modifier.padding(start = 6.dp).size(44.dp).clip(RoundedCornerShape(8.dp)).clickable { go() }
                     androidx.compose.foundation.Canvas(goMod) {
                         val path = androidx.compose.ui.graphics.Path().apply {
                             moveTo(size.width * 0.23f, size.height * 0.14f)
@@ -932,7 +932,7 @@ fun StereoVu(modifier: Modifier) {
 @Composable
 private fun CtlBtn(t: String, size: Int, onClick: () -> Unit) {
     val k = btnScale()
-    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape).background(if (LocalInPlayer.current) Color(0xFF303035) else C.card2).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).clip(CircleShape).background(if (LocalInPlayer.current) Color(0xFF303035) else C.card2).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
         Text(t, color = C.text, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1242,7 +1242,7 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
             Pill("All") { selected = pl.items.indices.toSet() }
             Pill("RG scan", filled = true) { rgItems = selected.sorted().mapNotNull { pl.items.getOrNull(it) }.map { MusicLibrary.fromPlEntry(it) } }
             Pill("Remove") { val drop = selected; update { p -> p.copy(items = p.items.filterIndexed { j, _ -> j !in drop }) }; selected = emptySet() }
-            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { selected = emptySet() }.padding(6.dp))
+            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.clickable { selected = emptySet() }.padding(6.dp))
         } else if (pl.items.isNotEmpty()) PlayListButtons(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { random ->
             playPlaylist(nav, pl, if (random) pl.items.indices.random() else 0, random = random)
         }
@@ -1889,7 +1889,7 @@ private fun RadioPanel(nav: Navigator) {
                                     x.copy(stations = l)
                                 } }).padding(horizontal = 8.dp, vertical = lrDp(4)))
                         Box {
-                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { menu = s.id }.padding(horizontal = 10.dp))
+                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { menu = s.id }.padding(horizontal = 10.dp))
                             SDropdownMenu(menu == s.id, { menu = null }) {
                                 SMenuItem({ Text("▶  Play") }, { menu = null; player.playStation(s.name, s.url) })
                                 SMenuItem({ Text("Rename…") }, { menu = null; rename = s })
@@ -1996,11 +1996,11 @@ fun StationSearch() {
                         MarqueeText(r.name, C.text, Modifier.fillMaxWidth(), fontSize = 14.sp, lineHeight = 16.sp, list = "radioFind")
                         if (r.meta.isNotEmpty()) Text(stationMetaShort(r.meta), color = if (r.isFlac) C.bad.copy(alpha = 0.8f) else C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(if (fav) BtnState.ACTIVE else BtnState.NORMAL).clickable {
+                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable {
                         toggleFavourite(r.name, r.url, r.meta, r.favicon)
                     }.padding(horizontal = 8.dp))
                     Box {
-                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { rMenu = true }.padding(horizontal = 10.dp))
+                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { rMenu = true }.padding(horizontal = 10.dp))
                         SDropdownMenu(rMenu, { rMenu = false }) {
                             SMenuItem({ Text("▶  Play") }, { rMenu = false; player.playStation(r.name, r.url) })
                             SMenuItem({ Text(if (fav) "Remove from favourites" else "Add to favourites") }, { rMenu = false; toggleFavourite(r.name, r.url, r.meta, r.favicon) })

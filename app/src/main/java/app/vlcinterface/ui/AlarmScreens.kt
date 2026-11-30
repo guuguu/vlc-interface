@@ -111,13 +111,13 @@ fun AlarmMiniList(nav: Navigator, compact: Boolean = false) {
     val redBg = Color(0x40E53935)
     if (compact) {
         FlowRow(Modifier.fillMaxWidth().then(if (bad) Modifier.clip(RoundedCornerShape(10.dp)).background(redBg).border(1.dp, C.bad, RoundedCornerShape(10.dp)).padding(4.dp) else Modifier), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
-            if (warn || bad) Text("⚠", color = C.bad, fontSize = SYM, modifier = Modifier.btnLook(BtnState.DANGER).clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(4.dp))
+            if (warn || bad) Text("⚠", color = C.bad, fontSize = SYM, modifier = Modifier.clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(4.dp))
             list.forEach { al ->
                 Text(al.timeText, color = if (al.on) C.text else C.muted, fontSize = 13.sp, fontWeight = if (al.on) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF)).clickable { guard { nav.go(Screen.AlarmEdit(al.id)) } }.padding(horizontal = 8.dp, vertical = (3 * sg()).dp))
             }
-            Text("+", color = accent(), fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { guard { nav.go(Screen.AlarmEdit("")) } }.padding(horizontal = 6.dp, vertical = (2 * sg()).dp))
-            Text("⚙", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(horizontal = 6.dp, vertical = (2 * sg()).dp))
+            Text("+", color = accent(), fontSize = SYM, modifier = Modifier.clickable { guard { nav.go(Screen.AlarmEdit("")) } }.padding(horizontal = 6.dp, vertical = (2 * sg()).dp))
+            Text("⚙", color = C.text, fontSize = SYM, modifier = Modifier.clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(horizontal = 6.dp, vertical = (2 * sg()).dp))
         }
         return
     }
@@ -138,7 +138,7 @@ fun AlarmMiniList(nav: Navigator, compact: Boolean = false) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("+  Add alarm", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).clickable { guard { nav.go(Screen.AlarmEdit("")) } }.padding(12.dp))
-            Text("⚙", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(12.dp))
+            Text("⚙", color = C.text, fontSize = SYM, modifier = Modifier.clickable { guard { nav.go(Screen.AlarmSettings) } }.padding(12.dp))
         }
     }
 }
@@ -277,7 +277,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
                                 Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x1FFFFFFF)).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(Alarm.whenText(Alarm(mode = "once", date = d)), color = C.text, fontSize = 13.sp)
-                                    Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { a = a.copy(dates = a.dates - d); showHelp(a) }.padding(horizontal = 6.dp))
+                                    Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.clickable { a = a.copy(dates = a.dates - d); showHelp(a) }.padding(horizontal = 6.dp))
                                 }
                             }
                             Pill("+ Add dates") { datesAsk = true }
@@ -1112,9 +1112,9 @@ private fun MonthDatesDialog(initial: List<String>, onDone: (List<String>?) -> U
     AlertDialog(onDismissRequest = { onDone(null) }, containerColor = C.panel,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("‹", color = C.text, fontSize = 26.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { shift(-1) }.padding(horizontal = 12.dp))
+                Text("‹", color = C.text, fontSize = 26.sp, modifier = Modifier.clickable { shift(-1) }.padding(horizontal = 12.dp))
                 Text(title.replaceFirstChar { it.uppercase() }, color = C.text, fontSize = 17.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text("›", color = C.text, fontSize = 26.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { shift(1) }.padding(horizontal = 12.dp))
+                Text("›", color = C.text, fontSize = 26.sp, modifier = Modifier.clickable { shift(1) }.padding(horizontal = 12.dp))
             }
         },
         text = {
@@ -1216,7 +1216,7 @@ private fun AlarmHistory(nav: Navigator, exclude: String = "") {
                         AlarmSetNote.show(re)
                     }
                 })
-                Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.btnLook(BtnState.DANGER).clickable {
+                Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.clickable {
                     Alarms.delete(al.id); ShortNote.show("${al.timeText} deleted from the history")
                 }.padding(horizontal = 14.dp, vertical = 8.dp))
             }
