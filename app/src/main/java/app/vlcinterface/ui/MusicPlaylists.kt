@@ -189,7 +189,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     var ignoreScrollUntil by remember { mutableLongStateOf(0L) }
     // Look → "Player rows spacing": the gap between the player's rows (and around the title block's bottom).
     val rowGap = setsP.playerGap.coerceIn(0, 16).dp
-    val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { rowGap.toPx() }.toInt()
+    val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SECTION_GAP.toPx() }.toInt()
     val winFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(clockTop, landscape, topAuto) { topHidden = false }
     LaunchedEffect(scroll, landscape, topAuto) {
@@ -327,9 +327,10 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             }
             val rowTitle: @Composable () -> Unit = {
             // Upright: stays at the top (under the header) once scrolled up to it; the rest scrolls underneath.
-            // (2026-11-30 20:29: the staying at the top is done by its section — see rowsOf — so it's measured against
-            // the page and drawn over the sections that scroll under it.)
-            val stickMod = if (landscape) Modifier else Modifier.fillMaxWidth().padding(bottom = rowGap / 2)
+            val stickMod = if (landscape) Modifier else Modifier.fillMaxWidth()
+                .onGloballyPositioned { titleTopPx = it.positionInParent().y.toInt(); titleHpx = it.size.height }
+                .zIndex(2f).graphicsLayer { translationY = (scroll.value - titleTopPx).coerceAtLeast(0).toFloat() }
+                .background(PLAYER_BG).padding(bottom = SECTION_GAP / 2)
             Box(stickMod, contentAlignment = Alignment.TopCenter) {
             if (item.isRadio) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RadioHeader(item, p, tk)
@@ -642,19 +643,11 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 } }
             }
             }
-            // Sections never touch (2026-11-30 20:12 / 20:14: Sleep touched the Playlist button), whatever their order:
-            // the same 6 dp between every two sections shown, nothing for a section that shows nothing; the gap set in
-            // Look stays between the lines inside a section.
-            // (Sideways, the picture shares the left half's height with the rest: its section takes the room left.)
-            ids.forEach { id ->
-                // The title section, upright: stays at the top once scrolled up to it, over the rest (its place is
-                // measured in the page, and it's drawn above the sections after it).
-                val stick = if (id == "title" && !landscape) Modifier
-                    .onGloballyPositioned { titleTopPx = it.positionInParent().y.toInt(); titleHpx = it.size.height }
-                    .zIndex(2f).graphicsLayer { translationY = (scroll.value - titleTopPx).coerceAtLeast(0).toFloat() }
-                    .background(PLAYER_BG) else Modifier
-                Column((if (id == "picture" && landscape && !clockShown) Modifier.weight(1f) else Modifier).then(stick).fillMaxWidth().gapAboveWhenShown(SECTION_GAP), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else rowGap)) { when (id) {
+            // Sections never touch (2026-11-30 20:12 / 20:14), whatever their order: the page puts the same small gap
+            // (SECTION_GAP) between every two things it shows, and a section that shows nothing adds nothing. (20:42: the
+            // sections are no longer wrapped — the wrapping broke the title staying on top and the clock / picture hiding
+            // while scrolling.)
+            for (id in ids) when (id) {
                 "picture" -> rowPicture()
                 "title" -> rowTitle()
                 "position" -> rowPosition()
@@ -664,7 +657,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 "playnext" -> rowPlayNext()
                 "extra" -> rowExtra()
                 "upnext" -> rowUpNext()
-            } } }
+            }
             if (ids.any { it !in PLAYER_LEFT_ROWS }) Box(Modifier.height(if (landscape) 0.dp else 16.dp))
         }
         val rowOrder = playerRowOrder(setsP, item.isRadio)
@@ -677,20 +670,21 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 pinnedClock(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) { allRows() }
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { allRows() }
             } else {
                 // Left half: everything fits without scrolling — the picture shrinks to the room left.
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) { partA() }
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { partA() }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) { partB() }
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { partB() }
             }
         } else {
             // Upright, clock pinned (Look switch off): it stays above the page; only the page scrolls.
             if (clockShown && !setsP.clockAutoHide) pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(horizontal = 16.dp, vertical = 4.dp))
             // Otherwise the clock is the top of the page and scrolls away with it (taken away once out of view).
-            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                 if (clockShown && setsP.clockAutoHide) Box(Modifier.fillMaxWidth().keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) {
                     pinnedClock(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.46f).dp).padding(vertical = 4.dp))
                 }

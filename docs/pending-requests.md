@@ -212,3 +212,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 160. **2026-11-30 20:19 — A button is never enlarged vertically: always its text plus the small padding, centred in whatever room it's given.** In 1.139.0.
 161. **2026-11-30 20:29 — 1.139.0: the song title block stayed fixed in the middle and the page scrolled over it; the ↺ beside the sound sliders was cut — fixed.** In 1.140.0.
 162. **2026-11-30 20:37 — The Preamp slider had no ↺ on its right: added — this song's / station's own preamp back (dimmed when none is saved).** In 1.141.0.
+163. **2026-11-30 20:41 / 20:42 — Songs player broken on scrolling; on the radio player the clock came back drawn under the alarms and buttons: the section wrapping of 20:14 undone, the constant gap kept as the page's spacing.** In 1.142.0.
