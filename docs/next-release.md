@@ -2135,5 +2135,5 @@
 - Every pop-up window: the part between the title and the buttons scrolls when it's longer than the room — the buttons stay in view. Sideways (little height) nothing is cut any more. Windows with a list of their own keep scrolling that list as before.
 - The pop-ups that used Android's standard window (alarm settings, the setup guide, the exit question, some ReplayGain and subtitle windows …) now use the app's own: placed over the item pressed, above the keyboard, and scrolling like the others.
 - The "ReplayGain added" and "ReplayGain wasn't written" notes scroll when sideways.
-- Alarm screen: the buttons side (sideways) and the whole screen (upright, also the half screen while it flashes) scroll when they don't fit; when they fit they stay centred as before.
+- Alarm screen (16:54: resize, not scroll): when the clock, name and buttons don't fit — sideways, a short screen, the half screen while it flashes — they're drawn smaller, all of them, centred and still using the full width; never scrolled, never cut. When they fit nothing changes.
 - Already scrolling, checked: the menus opened by long press (they use the larger side of the touch and scroll), the players, Settings pages, the lists.

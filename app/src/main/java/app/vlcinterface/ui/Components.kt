@@ -869,18 +869,35 @@ fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
 }
 
 /**
- * A column that stays as laid out (centred, spaced) when it fits, and scrolls when it doesn't — on a short screen,
- * sideways, or half a screen (2026-11-30 16:49). Takes the room [modifier] gives it.
+ * Content that always fits the room it's given, never scrolled (2026-11-30 16:54, alarm screen): laid out as it wants;
+ * when taller than the room it's drawn smaller — all of it, every button, and touches go where they're seen — and
+ * centred. Re-laid out at the matching width, so it still uses the full width when made smaller.
  */
 @Composable
-fun ScrollFit(modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-              horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-              content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val h = maxHeight
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .then(if (h != androidx.compose.ui.unit.Dp.Infinity) Modifier.heightIn(min = h) else Modifier),
-            verticalArrangement = verticalArrangement, horizontalAlignment = horizontalAlignment, content = content)
+fun FitScale(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { ms, cs ->
+        val w = cs.maxWidth; val h = cs.maxHeight
+        val free = cs.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        var ps = ms.map { it.measure(free) }
+        var k = 1f
+        val tall = ps.maxOfOrNull { it.height } ?: 0
+        if (h != androidx.compose.ui.unit.Constraints.Infinity && tall > h && tall > 0) {
+            k = h.toFloat() / tall
+            if (w != androidx.compose.ui.unit.Constraints.Infinity) {
+                val wide = (w / k).toInt()
+                ps = ms.map { it.measure(free.copy(maxWidth = wide)) }
+                val t2 = ps.maxOfOrNull { it.height } ?: 0
+                if (t2 > 0) k = minOf(1f, h.toFloat() / t2)
+            }
+        }
+        val lw = if (w != androidx.compose.ui.unit.Constraints.Infinity) w else ((ps.maxOfOrNull { it.width } ?: 0) * k).toInt()
+        val lh = if (h != androidx.compose.ui.unit.Constraints.Infinity) h else ((ps.maxOfOrNull { it.height } ?: 0) * k).toInt()
+        layout(lw, lh) {
+            ps.forEach { p ->
+                // Scaled around its centre, then centred in the room.
+                p.placeWithLayer((lw - p.width) / 2, (lh - p.height) / 2) { scaleX = k; scaleY = k }
+            }
+        }
     }
 }
 

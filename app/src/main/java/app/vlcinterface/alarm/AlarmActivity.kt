@@ -124,17 +124,19 @@ private fun AlarmScreen(close: () -> Unit) {
                 app.vlcinterface.ui.ClockFace(aspect, Modifier.size(minOf(fullH - (if (u.name.isNotEmpty()) 40.dp else 0.dp), fullW / 2 - 20.dp).coerceAtLeast(60.dp)))
                 if (u.name.isNotEmpty()) Text(u.name, color = Color(0xFFB0B0B0), fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 1)
             }
-            // Scrolls when the buttons don't fit (short screen, half screen while flashing) — never cut.
-            app.vlcinterface.ui.ScrollFit(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                actions(fullH)
+            // Made smaller when the buttons don't fit (short screen, half screen while flashing) — never cut, never scrolled.
+            app.vlcinterface.ui.FitScale(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    actions(fullH)
+                }
             }
-        } else app.vlcinterface.ui.ScrollFit(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+        } else app.vlcinterface.ui.FitScale(Modifier.fillMaxSize()) { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // The clock as set in Settings → Alarm clock → Clock aspect (also for the test alarm), as big as fits.
             val side = minOf(fullW * 0.85f, fullH * (if (pattern) 0.3f else 0.42f))
             app.vlcinterface.ui.ClockFace(aspect, Modifier.size(side))
             if (u.name.isNotEmpty()) Text(u.name, color = Color(0xFFB0B0B0), fontSize = 18.sp, textAlign = TextAlign.Center)
             actions(fullH - side - 60.dp)
-        }
+        } }
     }
     }
     // Screen flash (alarm's light choice): half of the screen flashes in the chosen colour — the top half upright, the
