@@ -113,6 +113,8 @@ object FileDialogs {
     var folder by mutableStateOf<Pair<FolderInfo, suspend () -> List<PlayItem>>?>(null)
     /** Folder whose details are being shared. */
     var shareFolder by mutableStateOf<Pair<FolderInfo, suspend () -> List<PlayItem>>?>(null)
+    /** Playlist to delete (2026-11-30 16:47): asked from every place a playlist is shown. */
+    var deletePl by mutableStateOf<app.vlcinterface.data.Playlist?>(null)
 }
 
 /** What a folder's details start from: its name, where it is, which source. */
@@ -135,6 +137,7 @@ fun folderDetails(f: FolderInfo, items: List<PlayItem>?): Pair<String, List<Pair
 @Composable
 fun FileDialogsHost(nav: Navigator) {
     FileDialogs.addTo?.let { l -> AddToPlaylistDialog({ l }) { FileDialogs.addTo = null } }
+    FileDialogs.deletePl?.let { pl -> DeletePlaylistDialog(pl) { FileDialogs.deletePl = null } }
     FileDialogs.rg?.let { it0 -> RgScanDialog(nav, { listOf(it0) }) { FileDialogs.rg = null } }
     FileDialogs.info?.let { it0 -> TagInfoDialog(it0) { FileDialogs.info = null } }
     val ctx = LocalContext.current
@@ -459,4 +462,21 @@ private suspend fun allFolders(ctx: android.content.Context): List<FolderHit> {
         lan.getOrPut(u.trimEnd('/')) { FolderHit(Uri.decode(u.trimEnd('/')), u.trimEnd('/'), src = src) }
     } }
     return out + lan.values.filter { it.src?.proto == "smb" }.sortedBy { it.path.lowercase() }
+}
+
+/**
+ * Delete a playlist (2026-11-30 16:47): the same question wherever it's asked — Playlists page, a playlist's page, the
+ * player's "Playing from" window, the Add to playlist window. Only the list goes; the files stay where they are.
+ */
+@Composable
+fun DeletePlaylistDialog(pl: app.vlcinterface.data.Playlist, onDone: () -> Unit) {
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+        title = { Text("Delete \"${pl.name}\"?", color = C.text) },
+        text = { Text("${pl.items.size} items. Only the playlist is deleted; the music and video files stay where they are.", color = C.text, fontSize = 14.sp) },
+        confirmButton = { STextButton({
+            App.instance.store.update { s -> s.copy(playlists = s.playlists.filterNot { it.id == pl.id }) }
+            ShortNote.show("Playlist \"${pl.name}\" deleted")
+            onDone()
+        }) { Text("Delete", color = C.bad) } },
+        dismissButton = { STextButton(onDone) { Text("Cancel") } })
 }

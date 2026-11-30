@@ -2126,3 +2126,7 @@
 
 ## App icon fixed on the home screen (2026-11-30 16:44)
 - The phone put the icon, shrunk, on a white plate. It's now an adaptive icon: the phone's own icon shape is the dark background, the rounded white frame sits inside it, the triangle in the middle. Also used for themed (single-colour) icons on Android 13+.
+
+## Delete a playlist from everywhere it's shown (requested 2026-11-30 16:47)
+- Playlists page: long press a playlist → "Delete playlist…". A playlist's own page: ⋮ → "Delete playlist…". The player's "Playing from" window: "Delete…" next to Play / Random / Load. The Add to playlist window: long press a playlist.
+- The same question each time ("Delete "name"? N items"); only the list goes, the files stay. A short note confirms it.

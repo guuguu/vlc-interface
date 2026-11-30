@@ -1075,6 +1075,7 @@ fun PlaylistsScreen(nav: Navigator, openOutput: () -> Unit) {
                                     ShortNote.show("$n added to the queue")
                                 })
                                 SMenuItem({ Text("Open") }, { plMenu = null; nav.go(Screen.PlaylistDetail(pl.id)) })
+                                SMenuItem({ Text("Delete playlist…", color = C.bad) }, { plMenu = null; FileDialogs.deletePl = pl })
                             }
                         }
                     }
@@ -1185,7 +1186,6 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
     if (pl == null) { LaunchedEffect(Unit) { nav.back() }; return }
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
     var sendNas by remember { mutableStateOf(false) }
     var cueChoice by remember { mutableStateOf(false) }
     var cueResult by remember { mutableStateOf<CueResult?>(null) }
@@ -1228,7 +1228,7 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
                         menu = false
                     })
                     SMenuItem({ Text("Rename") }, { rename = pl.name; menu = false })
-                    SMenuItem({ Text("Delete playlist", color = C.bad) }, { confirmDelete = true; menu = false })
+                    SMenuItem({ Text("Delete playlist…", color = C.bad) }, { FileDialogs.deletePl = pl; menu = false })
                 }
             }
         }
@@ -1290,10 +1290,6 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
             confirmButton = { STextButton({ update { it.copy(name = n.ifBlank { it.name }) }; rename = null }) { Text("Save") } },
             dismissButton = { STextButton({ rename = null }) { Text("Cancel") } })
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete \"${pl.name}\"?") },
-        text = { Text("Only the playlist is deleted; the music and video files stay where they are.") },
-        confirmButton = { STextButton({ store.update { s -> s.copy(playlists = s.playlists.filterNot { it.id == pl.id }) }; confirmDelete = false; nav.back() }) { Text("Delete", color = C.bad) } },
-        dismissButton = { STextButton({ confirmDelete = false }) { Text("Cancel") } })
     if (cueChoice) AlertDialog(onDismissRequest = { cueChoice = false }, title = { Text("Add from .cue file") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1734,6 +1730,7 @@ fun OriginPickDialog(fromLabel: String, onOpen: () -> Unit, onDismiss: () -> Uni
                             Pill("▶ Play", filled = true) { onDismiss(); val l = items(); playListFast(l, 0, false, origin, pl.name) }
                             Pill("Random") { onDismiss(); val l = items(); playListFast(l, l.indices.random(), true, origin, pl.name) }
                             Pill("Load") { onDismiss(); player.loadQueue(items(), origin) }
+                            Pill("Delete…") { FileDialogs.deletePl = pl }
                         }
                     }
                 }
