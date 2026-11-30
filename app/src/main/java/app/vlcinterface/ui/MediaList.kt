@@ -363,7 +363,7 @@ fun MediaList(
                             .background(if (sel) accent().copy(alpha = 0.18f) else if (hl) accent().copy(alpha = 0.12f) else Color.Transparent)
                             .combinedClickable(onClick = { if (selected.isNotEmpty()) toggle(e) else play(e) }, onLongClick = { if (selected.isNotEmpty()) quickFromSelection() else menuFor = e }).padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (sel) Text("✓", color = accent(), fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp))
+                            if (sel) Text("✓", color = accent(), fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp))
                             else Text(if (e.track > 0) (if (r.multiDisc && e.disc > 0) "${e.disc}-%02d".format(e.track) else e.track.toString()) else "·",
                                 color = if (isCur) accent() else C.muted, fontSize = 13.sp, modifier = Modifier.width(36.dp))
                             Column(Modifier.weight(1f)) {
@@ -397,7 +397,7 @@ fun MediaList(
                         Row(Modifier.fillMaxWidth().heightIn(min = lrDp(60)).clip(RoundedCornerShape(8.dp))
                             .background(if (e.uri == highlightUri || playing.item?.uri == e.uri) accent().copy(alpha = 0.12f) else Color.Transparent)
                             .combinedClickable(onClick = { play(e) }, onLongClick = { menuFor = e }), verticalAlignment = Alignment.CenterVertically) {
-                            Text("▶", color = accent(), modifier = Modifier.padding(start = 6.dp, end = 14.dp))
+                            Text("▶", color = accent(), fontSize = 28.sp, modifier = Modifier.padding(start = 6.dp, end = 14.dp))
                             Column(Modifier.weight(1f)) {
                                 MarqueeText(e.name, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = if (e.isVideo) "videos" else "folders")
                                 val meta = listOfNotNull(if (e.durationMs > 0) fmtTime(e.durationMs) else null, if (e.size > 0) "%.0f MB".format(e.size / 1e6) else null).joinToString(" · ")

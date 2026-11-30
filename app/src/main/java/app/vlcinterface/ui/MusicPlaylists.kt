@@ -981,7 +981,7 @@ fun QueueScreen(nav: Navigator) {
                         { player.state.value.queue.indexOfFirst { it.uri == q.uri } }, { player.state.value.queue.size }) { a, d -> player.moveInQueue(a, d) })
                         .padding(horizontal = 10.dp, vertical = lrDp(10)))
                     if (q.durationMs > 0) Text(fmtTime(q.durationMs), color = C.muted, fontSize = 13.sp)
-                    if (i != p.index) SymButton({ player.removeFromQueue(i) }, size = lrBtn()) { Text("✕", color = C.muted) }
+                    if (i != p.index) SymButton({ player.removeFromQueue(i) }, size = lrBtn()) { Text("✕", color = C.muted, fontSize = 28.sp) }
                     androidx.compose.foundation.layout.Box {
                         FileMenu(nav, q, qMenu == i, { qMenu = -1 }, FileMenuExtras(
                             onMoveUp = if (i > 0) ({ player.moveInQueue(i, -1) }) else null,
@@ -2162,7 +2162,7 @@ private fun ToneSliders() {
                 }
                 // Recall: this song's own values (dimmed when it has none).
                 if (!recall) Box(Modifier.size(28.dp)) else
-                Text("↺", color = if (p.toneSaved) accent() else C.muted.copy(alpha = 0.5f), fontSize = 16.sp, textAlign = TextAlign.Center,
+                Text("↺", color = if (p.toneSaved) accent() else C.muted.copy(alpha = 0.5f), fontSize = 32.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.size(28.dp).clip(CircleShape).border(1.dp, C.line, CircleShape)
                         .combinedClickable(onClick = { if (p.toneSaved) player.recallTone() },
                             onLongClick = { open = true; touched = System.nanoTime() }).wrapContentHeight())

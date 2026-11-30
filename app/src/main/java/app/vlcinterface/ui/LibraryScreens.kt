@@ -345,7 +345,7 @@ fun MiniPlayer(nav: Navigator) {
         SymButton({ App.instance.player.togglePause() }) {
             Text(if (p.isPlaying) "❚❚" else "▶", color = accent(), fontSize = 18.sp)
         }
-        SymButton({ App.instance.player.stop() }) { Text("✕", color = C.muted, fontSize = 16.sp) }
+        SymButton({ App.instance.player.stop() }) { Text("✕", color = C.muted, fontSize = 32.sp) }
     }
     // Progress along the bottom edge of the bar (not for live radio/streams).
     val len = if (item.endMs > 0) item.endMs - item.startMs else p.length
@@ -398,7 +398,7 @@ fun InternalTab(nav: Navigator) {
             }.forEach { f ->
                 Row(Modifier.fillMaxWidth().heightIn(min = lrDp(64)).combinedClickable(onClick = { nav.go(Screen.Folder(f)) }, onLongClick = { menuFor = f }),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(C.card2), contentAlignment = Alignment.Center) { Text("▤", color = accent()) }
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(C.card2), contentAlignment = Alignment.Center) { Text("▤", color = accent(), fontSize = 28.sp) }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(f.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         val n = if (st.settings.libraryKind == "video") f.videos else f.songs
@@ -576,7 +576,7 @@ fun PlacesBar(nav: Navigator, onUp: (() -> Unit)?, upName: String, video: Boolea
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (onUp != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onUp() }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("⬆", color = accent(), fontSize = 16.sp, modifier = Modifier.padding(end = 8.dp))
+            Text("⬆", color = accent(), fontSize = 32.sp, modifier = Modifier.padding(end = 8.dp))
             Text("Up one level" + if (upName.isNotEmpty()) " · $upName" else "", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
@@ -1181,7 +1181,7 @@ fun StreamsTab(nav: Navigator) {
                         Text(s.host, color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text("Reload list", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    SymButton({ App.instance.store.update { x -> x.copy(sources = x.sources.filterNot { it.id == s.id }) } }) { Text("✕", color = C.muted) }
+                    SymButton({ App.instance.store.update { x -> x.copy(sources = x.sources.filterNot { it.id == s.id }) } }) { Text("✕", color = C.muted, fontSize = 28.sp) }
                 }
             }
         }

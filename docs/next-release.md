@@ -2149,3 +2149,6 @@
 - Five states, the same everywhere: Normal (can be pressed, off) · Active (on / chosen now: thin accent edge, accent tint — Random, Repeat All / One, RGain, chosen choices, a favourite ★) · Main (solid accent: the main action) · Danger (thin red edge, red text: Delete, Drop, Clear, Remove ✕) · Inactive (no fill, dashed edge, faded text: can't be pressed now — ▲ ▼ with one result, ⏮ ⏭ with one item, Add selected with nothing picked, Continue without a valid time, disabled window buttons …).
 - The player's round buttons and the buttons over the video keep their own look with the same very thin edge.
 - Small or low-resolution screens: the space inside and between buttons shrinks with the screen width (never bigger than before); texts shrink to fit one line; symbol buttons keep their touch area.
+
+## The smallest symbols doubled (requested 2026-11-30 17:31)
+- Every symbol shown on its own at 16 sp or less (or at the default text size) is twice as big: ✕ (search bars, queue and Up next rows, sources, settings search history, panels), ▲ ▼ of the search bars, 🔍 🔎 📁 📂, ⬆, ↺ (tone reset), ▤, ⚠, the ▶ and ✓ marks of the folder and video lists. Labels that start with a symbol and go on with a name keep their text size.

@@ -922,7 +922,7 @@ private fun AlarmSoundDialog(onDone: () -> Unit) {
                         SRadioButton(own, null)
                         Text(if (own) "My file: " + g.toneName else "Browse… (your own file)", color = if (own) accent() else C.text, fontSize = 14.sp,
                             modifier = Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("📂", fontSize = 16.sp)
+                        Text("📂", fontSize = 32.sp)
                     }
                     (listOf("Phone's alarm (default)" to "") + sounds).forEach { (title, uri) ->
                         val on = g.toneUri == uri

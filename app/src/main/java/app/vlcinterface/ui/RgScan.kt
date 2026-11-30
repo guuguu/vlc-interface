@@ -433,7 +433,7 @@ private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack:
                             .filter { it !in tops }.sortedBy { it.path.length }.take(4)
                         (tops + near).distinctBy { it.path }.forEach { p ->
                             Row(Modifier.fillMaxWidth().clickable { onPick(p.path) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("📁", fontSize = 16.sp, modifier = Modifier.padding(end = 10.dp))
+                                Text("📁", fontSize = 32.sp, modifier = Modifier.padding(end = 10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(p.label, color = if (p.path == asked) accent() else C.text, fontSize = 15.sp)
                                     Text("${p.songs} songs" + if (p.path == asked) " · suggested" else "", color = C.muted, fontSize = 12.sp)
@@ -441,7 +441,7 @@ private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack:
                             }
                         }
                         Row(Modifier.fillMaxWidth().clickable { browse = "" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("🔎", fontSize = 16.sp, modifier = Modifier.padding(end = 10.dp))
+                            Text("🔎", fontSize = 32.sp, modifier = Modifier.padding(end = 10.dp))
                             Text("Browse the phone's music folders…", color = accent(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -463,7 +463,7 @@ private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack:
                         }
                         kids.forEach { p ->
                             Row(Modifier.fillMaxWidth().clickable { browse = p.path }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("📁", fontSize = 16.sp, modifier = Modifier.padding(end = 10.dp))
+                                Text("📁", fontSize = 32.sp, modifier = Modifier.padding(end = 10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(p.path.substringAfterLast('/'), color = C.text, fontSize = 15.sp)
                                     Text("${p.songs} songs", color = C.muted, fontSize = 12.sp)

@@ -66,7 +66,7 @@ fun VideosTab(nav: Navigator) {
                         App.instance.player.playQueue(listOf(v), 0, app.vlcinterface.player.Origin("single"))
                         nav.go(Screen.Player)
                     }, onLongClick = { menu = true }), verticalAlignment = Alignment.CenterVertically) {
-                    Text("▶", color = accent(), modifier = Modifier.padding(start = 6.dp, end = 14.dp))
+                    Text("▶", color = accent(), fontSize = 28.sp, modifier = Modifier.padding(start = 6.dp, end = 14.dp))
                     Column(Modifier.weight(1f)) {
                         MarqueeText(v.title.ifEmpty { v.fileName }, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = "videos")
                         val folder = android.net.Uri.decode(v.folderKey.trimEnd('/').substringAfterLast('/')).substringAfterLast(':')

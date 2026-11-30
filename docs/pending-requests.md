@@ -197,3 +197,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 145. **2026-11-30 17:08 — Scroll bar (the Songs list's: thin line on the right, drag along it to jump) on every window, menu and submenu, and page that scrolls.** Done after 1.137.0, not built yet.
 146. **2026-11-30 17:14 — Player Repeat button: three states All → One → Off (Off stops after the last item).** Done after 1.137.0, not built yet.
 147. **2026-11-30 17:25 / 17:26 — Every button looks like a button (body + very thin edge), five states app-wide (normal / active / main / danger / inactive), sizes follow the screen (mock-up approved).** Done after 1.137.0, not built yet.
+148. **2026-11-30 17:31 — The smallest symbols doubled in size (symbol-only marks of 16 sp or less, and those at the default size).** Done after 1.137.0, not built yet.

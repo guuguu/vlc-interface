@@ -364,7 +364,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically) {
             Text("Analyse ${FormatCheck.VIDEOS} videos", color = accent(), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { startCheck() }.padding(horizontal = 14.dp, vertical = 10.dp))
-            Text("✕", color = Color.White, fontSize = 15.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
+            Text("✕", color = Color.White, fontSize = 30.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         if (checkNote.isNotEmpty()) Text(checkNote, color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopCenter)
             .padding(top = 40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB0000000)).padding(horizontal = 10.dp, vertical = 5.dp))
@@ -420,7 +420,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
                                         SymButton({ panel = if (panel == Panel.TRACKS || panel == Panel.PICTURE) Panel.NONE else Panel.TRACKS }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
                                         Text(when (panel) { Panel.DOWNLOAD -> "Download subtitles"; Panel.STYLE -> "Subtitle style"; Panel.PICTURE -> "Picture colour"; else -> "Audio & subtitles" },
                                             color = C.text, fontSize = (17 * btnScale()).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                                        SymButton({ panel = Panel.NONE }) { Text("✕", color = C.text) }
+                                        SymButton({ panel = Panel.NONE }) { Text("✕", color = C.text, fontSize = 28.sp) }
                                     }
                                     PanelContent(panel, p, nav, onPanel = { panel = it })
                                 }
@@ -1564,7 +1564,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
                     Text("${i + 1}.", color = C.muted, maxLines = 1, modifier = Modifier.width(30.dp))
                     MarqueeText(n.title, C.text, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, list = "upnext")
                     if (n.durationMs > 0) Text(fmtTime(n.durationMs), color = C.muted, fontSize = 13.sp)
-                    Text("✕", color = C.bad, fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.DANGER).clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text("✕", color = C.bad, fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.DANGER).clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
                     Box { if (menu == i) FileMenu(nav, n, true, { menu = -1 }, FileMenuExtras(
                         onMoveUp = if (i > 0) ({ player.moveInQueue(p.index + 1 + i, -1) }) else null,
                         onMoveDown = if (p.index + 2 + i < p.queue.size) ({ player.moveInQueue(p.index + 1 + i, 1) }) else null,
@@ -1711,7 +1711,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).clickable {
                         if (zipFiles != null) zipFiles = null else where = where.trimEnd('/').substringBeforeLast('/') + if (start.first != null) "/" else ""
                     }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⬆", color = accent(), fontSize = 16.sp, modifier = Modifier.padding(end = 10.dp))
+                        Text("⬆", color = accent(), fontSize = 32.sp, modifier = Modifier.padding(end = 10.dp))
                         Text(if (zipFiles != null) "Back to $parentName" else "Up one level · $parentName", color = accent(), fontSize = 14.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }

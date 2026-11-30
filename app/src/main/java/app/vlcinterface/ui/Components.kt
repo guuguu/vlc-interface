@@ -282,7 +282,7 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() }))
         }
-        if (onSearch != null) Text("🔍", fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onSearch() }.padding(horizontal = 8.dp))
+        if (onSearch != null) Text("🔍", fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onSearch() }.padding(horizontal = 8.dp))
         // With onClose: the result count and ✕ (no arrows); ✕ which closes the search (clears it and shrinks the box back).
         if (onClose != null) { if (value.isNotEmpty() || count > 0) {
             Text(if (count == 0) "0" else "$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
@@ -296,9 +296,9 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
 fun SearchSteps(count: Int, at: Int, prev: () -> Unit, next: () -> Unit, clear: () -> Unit) {
     Text(if (count == 0) "0" else "${at + 1}/$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
     // ▲ previous match (up the list), ▼ next match (down the list).
-    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
-    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
-    Text("✕", color = C.muted, fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { clear() }.padding(horizontal = 8.dp))
+    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
+    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 30.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
+    Text("✕", color = C.muted, fontSize = 32.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { clear() }.padding(horizontal = 8.dp))
 }
 
 @Composable
