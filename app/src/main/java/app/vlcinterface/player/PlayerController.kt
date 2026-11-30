@@ -2493,7 +2493,10 @@ class PlayerController(private val context: Context, private val store: Store) {
         // The queue is never used up (19:13): after the last item comes the first — by ⏭ and at the end of the last item —
         // so a listening session circles round the queue; Repeat one still repeats the item.
         // Songs only (19:18): videos don't go round (a series doesn't start over by itself); Repeat one still repeats.
-        val repeat = store.current.settings.repeat.let { if (it == "one") "one" else if (s.item?.isMusic == true) "all" else "off" }
+        // Three states (2026-11-30 17:14): One · All · Off ("stop": the list ends after its last item; ⏭ on the last
+        // item still goes round). Older saved "off" / "all" = All, as before.
+        val set = store.current.settings.repeat
+        val repeat = if (set == "one") "one" else if (set == "stop" && !manual) "off" else if (s.item?.isMusic == true) "all" else "off"
         if (!manual && repeat == "one") return s.index
         // Radio stations: next one in the list, round.
         if (manual && s.item?.isRadio == true && s.queue.size > 1) return (s.index + 1) % s.queue.size

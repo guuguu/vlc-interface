@@ -184,7 +184,7 @@ data class Settings(
     val rgPreampDb: Float = 0f,
     val rgClipProtect: Boolean = true,
     val allowSmb1: Boolean = true,
-    val repeat: String = "off", // off, all, one
+    val repeat: String = "off", // "off" / "all" = All (round), "one", "stop" = Off (2026-11-30 17:14)
     val shuffle: Boolean = false,
     /** "app" = the app's own output (balance, preamp, meters), falls back by itself; "libvlc" = libVLC's output. */
     val soundEngine: String = "app",

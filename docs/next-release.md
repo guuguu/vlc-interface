@@ -2140,3 +2140,6 @@
 
 ## Scroll bar everywhere something scrolls (requested 2026-11-30 17:08)
 - Every pop-up window, information pop-up, long-press menu and submenu, and every page that scrolls (Settings, alarms, help, the player's page …) shows the Songs list's scroll bar on the right while there's more to see: the width set in Settings; drag along the right edge to jump anywhere (accent colour while held). A tap on the edge still goes to what's there.
+
+## Repeat: All / One / Off (requested 2026-11-30 17:14)
+- The song player's Repeat button goes All → One → Off → All. All: the queue goes round (as before). One: the item plays again. Off: playback stops after the last item of the queue (⏭ on the last item still goes to the first). All and One in the accent colour, Off plain. The setting you had stays (All or One).

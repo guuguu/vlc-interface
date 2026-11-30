@@ -578,9 +578,12 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 // 2026-11-28 01:16: an active Random / Repeat / RGain is in the app's main (accent) colour.
                 // 2026-11-29 15:20: three equal tiles across the width, thin frames (mock-up approved).
                 Tile(if (st.settings.shuffle) "Random" else "Sequential", Modifier.weight(1f), selected = st.settings.shuffle, guard = "mode-shuffle", alt = listOf("Random", "Sequential")) { player.setShuffle(!st.settings.shuffle) }
-                // The queue always circles (19:13), so Repeat is All (the whole queue, round) or One (this item again).
-                Tile(if (st.settings.repeat == "one") "Repeat: One" else "Repeat: All", Modifier.weight(1f), selected = true, guard = "mode-repeat", alt = listOf("Repeat: One", "Repeat: All")) {
-                    val next = if (st.settings.repeat == "one") "all" else "one"
+                // Three states in turn (2026-11-30 17:14): All (the whole queue, round) → One (this item again) → Off (stops
+                // after the last item) → All. Saved as "all" / "one" / "stop" (older "off" = All).
+                val repNow = when (st.settings.repeat) { "one" -> "One"; "stop" -> "Off"; else -> "All" }
+                Tile("Repeat: $repNow", Modifier.weight(1f), selected = repNow != "Off", guard = "mode-repeat",
+                    alt = listOf("Repeat: All", "Repeat: One", "Repeat: Off")) {
+                    val next = when (repNow) { "All" -> "one"; "One" -> "stop"; else -> "all" }
                     App.instance.store.update { it.copy(settings = it.settings.copy(repeat = next)) }
                 }
                 // ReplayGain on / off, applied at once (the song continues from where it is).
