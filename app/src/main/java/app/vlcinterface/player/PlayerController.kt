@@ -1242,6 +1242,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** Sleep: before playback stops the volume goes down by itself in 40 steps — over the last 7 minutes when the
      *  sleep time is 30 minutes or more, otherwise over the last 2 minutes (one step every 10.5 s / 3 s). */
     private var fadeK = 1f
+    /** The sleep fade is turning the sound down now. */
+    fun isSleepFading(): Boolean = fadeK < 1f || sleepClosing
     private var fadeLocked = false
     /** Length of the sleep fade: 7 minutes for a sleep time of 30 minutes or more, otherwise 2 minutes (40 steps either way). */
     private var fadeWindowMs = 120_000L

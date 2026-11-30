@@ -190,3 +190,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** Not built yet.
 139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** Not built yet.
 140. **2026-11-30 15:55 — App icon: rounded white frame, triangle with black + orange outlines.** Not built yet.
+141. **2026-11-30 16:01 — Phone volume at max: app digital volume back to 100 %.** Not built yet.
