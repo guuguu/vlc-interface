@@ -45,8 +45,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// The app's main colour (2026-11-30 17:34: the same main colour everywhere, the alarm screen included).
-private val GOLD: Color get() = try { Color(app.vlcinterface.App.instance.store.current.settings.accent) } catch (_: Throwable) { Color(0xFFFF8A3D) }
+// The alarm screen keeps its own yellow (2026-11-30 17:40: Stop and the rest stay yellow, not the Settings colour).
+private val GOLD = Color(0xFFE0B52E)
 private val DARK = Color(0xFF1A1A1A)
 
 /** The ringing screen: minimal (time, name, 3 snooze buttons, Stop → random pattern). Shown over the lock screen. */

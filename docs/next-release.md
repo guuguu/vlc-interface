@@ -2155,6 +2155,5 @@
 
 ## The app's main colour everywhere (requested 2026-11-30 17:34)
 - Window buttons whose label had no colour of its own (Cancel, Close, Back …) now use the app's main colour, like OK / Create; red stays for Delete and the like, faded for inactive ones.
-- The alarm screen uses the main colour set in Settings → Look instead of its own gold (Stop / Snooze / I'm awake, the times, the pattern dots).
 - The playback notification's colour follows the main colour set in Settings.
-- (17:35) Everything follows the main colour set in Settings → Look: also what sits outside the pages (help pop-ups, the alarm banner, the short notes), the alarm screen and the playback notification. The keep-screen-on symbol (bright orange) and the background-work button (red) stay as they were (17:37). The radio player keeps its own main colour when one is set for it. Colours that mean something (red for delete / errors, the green ✓ of notes, yellow → red of a recording) stay as they are.
+- (17:35) Everything follows the main colour set in Settings → Look: also what sits outside the pages (help pop-ups, the short notes) and the playback notification. The alarm screen keeps its yellow (Stop …) (17:40). The keep-screen-on symbol (bright orange) and the background-work button (red) stay as they were (17:37). The radio player keeps its own main colour when one is set for it. Colours that mean something (red for delete / errors, the green ✓ of notes, yellow → red of a recording) stay as they are.
