@@ -427,7 +427,7 @@ private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled
                 else Modifier.combinedClickable(onLongClick = { showFullText(text) }, onClick = onClick))
             .padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center
-    ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, minSize = 10.sp)   // one weight in every state (2026-11-30) }
+    ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, minSize = 10.sp) }   // one weight in every state (2026-11-30)
 }
 
 @Composable
