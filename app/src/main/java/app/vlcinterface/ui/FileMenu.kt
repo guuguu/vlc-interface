@@ -311,7 +311,7 @@ fun DeleteFileDialog(onDone: () -> Unit) {
                                 "Deleted ${Uri.decode(target.uri)}", target.uri)
                         }
                     }
-                }) { Text("Delete", color = C.bad) } },
+                }, danger = true) { Text("Delete", color = C.bad) } },
                 dismissButton = { STextButton({ pick = null }) { Text("Cancel") } })
             else -> { note = "This kind of location can't be deleted from here"; pick = null }
         }
@@ -477,6 +477,6 @@ fun DeletePlaylistDialog(pl: app.vlcinterface.data.Playlist, onDone: () -> Unit)
             App.instance.store.update { s -> s.copy(playlists = s.playlists.filterNot { it.id == pl.id }) }
             ShortNote.show("Playlist \"${pl.name}\" deleted")
             onDone()
-        }) { Text("Delete", color = C.bad) } },
+        }, danger = true) { Text("Delete", color = C.bad) } },
         dismissButton = { STextButton(onDone) { Text("Cancel") } })
 }

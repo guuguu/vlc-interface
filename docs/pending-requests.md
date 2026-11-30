@@ -196,3 +196,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 144. **2026-11-30 16:49 / 16:50 — Scrolling everywhere it's needed, upright and sideways: every pop-up's text scrolls when longer than the room; the alarm screen is made smaller to fit instead (16:54: resize, not scroll).** In 1.137.0.
 145. **2026-11-30 17:08 — Scroll bar (the Songs list's: thin line on the right, drag along it to jump) on every window, menu and submenu, and page that scrolls.** Done after 1.137.0, not built yet.
 146. **2026-11-30 17:14 — Player Repeat button: three states All → One → Off (Off stops after the last item).** Done after 1.137.0, not built yet.
+147. **2026-11-30 17:25 / 17:26 — Every button looks like a button (body + very thin edge), five states app-wide (normal / active / main / danger / inactive), sizes follow the screen (mock-up approved).** Done after 1.137.0, not built yet.

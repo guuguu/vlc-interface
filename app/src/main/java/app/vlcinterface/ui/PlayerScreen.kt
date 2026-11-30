@@ -364,7 +364,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically) {
             Text("Analyse ${FormatCheck.VIDEOS} videos", color = accent(), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { startCheck() }.padding(horizontal = 14.dp, vertical = 10.dp))
-            Text("✕", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
+            Text("✕", color = Color.White, fontSize = 15.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         if (checkNote.isNotEmpty()) Text(checkNote, color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopCenter)
             .padding(top = 40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB0000000)).padding(horizontal = 10.dp, vertical = 5.dp))
@@ -628,8 +628,8 @@ private fun BoxScope.ControlsOverlayBody(
         OverlayChip(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }) { App.instance.player.rotateVideo(); onTouch() }
         if (tallVid && !landB) OverlayChip(if (App.instance.store.current.settings.videoTallFull) "Smaller" else "Full screen") {
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
-        Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.clickable { NextBtn.tapPrev() }.padding(8.dp))
-        Text("⏭", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.clickable { NextBtn.tap() }.padding(8.dp))
+        Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tapPrev() }.padding(8.dp))
+        Text("⏭", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tap() }.padding(8.dp))
     }
     // Sideways (17:18): the position bar runs under the side columns from edge to edge, 20 dp from each edge.
     if (!compact) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landB) 10.dp else 6.dp)) {
@@ -697,7 +697,7 @@ private fun SideChip(text: String, lit: Boolean, h: androidx.compose.ui.unit.Dp,
                      onClick: () -> Unit, output: Boolean = false) {
     val a = accent()
     Box(Modifier.width(w).height(h).clip(RoundedCornerShape(h / 2)).background(if (lit) a.copy(alpha = 0.3f) else Color(0x55000000))
-        .border(1.dp, if (lit || output) a else Color(0x88FFFFFF), RoundedCornerShape(h / 2)).clickable(onClick = onClick).padding(horizontal = 6.dp),
+        .hairEdge(if (lit || output) a else Color(0x88FFFFFF), RoundedCornerShape(h / 2)).clickable(onClick = onClick).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (lit || output) a else Color.White, fontSize = font, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             overflow = TextOverflow.Ellipsis)
@@ -862,14 +862,14 @@ private fun OverlayChip(text: String, lit: Boolean = false, onClick: () -> Unit)
     val a = accent()
     // Never smaller than readable: at least 34 dp high and 13 sp text. [lit]: highlighted in the accent colour.
     Box(Modifier.heightIn(min = maxOf(40 * k, 34f).dp).clip(RoundedCornerShape(18.dp)).background(if (lit) a.copy(alpha = 0.35f) else Color(0x33FFFFFF))
-        .then(if (lit) Modifier.border(1.dp, a, RoundedCornerShape(18.dp)) else Modifier).clickable(onClick = onClick).padding(horizontal = maxOf(14 * k, 12f).dp),
+        .hairEdge(if (lit) a else Color(0x80FFFFFF), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = maxOf(14 * k, 12f).dp),
         contentAlignment = Alignment.Center) { Text(text, color = Color.White, fontSize = maxOf(14 * k, 13f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable
 private fun RoundBtn(text: String, sizeDp: Int, onClick: () -> Unit) {
     val k = btnScale()
-    Box(Modifier.size(maxOf(sizeDp * k, 44f).dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(maxOf(sizeDp * k, 44f).dp).hairEdge(Color(0x80FFFFFF), CircleShape).clip(CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = maxOf(15 * k, 14f).sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1215,7 +1215,7 @@ private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () ->
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("‹ Back", color = accent(), modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
+            Text("‹ Back", color = accent(), modifier = Modifier.btnLook(BtnState.NORMAL).clickable(onClick = onBack).padding(8.dp))
             Text("Detected: $title0 ${if (year0.isNotEmpty()) "($year0)" else ""}" + if (hash != null) " · file hash" else "", color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // ▲ ▼ step through the results (highlighted, scrolled into view).
@@ -1458,7 +1458,7 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
 
 @Composable
 private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (highlight) accent().copy(alpha = 0.35f) else Color(0x24FFFFFF))
+    Box(Modifier.btnLook(if (highlight) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
         .clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
@@ -1553,7 +1553,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
         MarqueeText(p.item?.title ?: "", C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = "upnext")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Up next · ${next.size}", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (next.isNotEmpty()) STextButton({ for (i in p.queue.lastIndex downTo p.index + 1) player.removeFromQueue(i) }) { Text("Clear the rest", color = C.bad) }
+            if (next.isNotEmpty()) STextButton({ for (i in p.queue.lastIndex downTo p.index + 1) player.removeFromQueue(i) }, danger = true) { Text("Clear the rest", color = C.bad) }
         }
         Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).vScroll()) {
             if (next.isEmpty()) Text("Nothing after this video. Use Browse to add files.", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
@@ -1564,7 +1564,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
                     Text("${i + 1}.", color = C.muted, maxLines = 1, modifier = Modifier.width(30.dp))
                     MarqueeText(n.title, C.text, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, list = "upnext")
                     if (n.durationMs > 0) Text(fmtTime(n.durationMs), color = C.muted, fontSize = 13.sp)
-                    Text("✕", color = C.bad, fontSize = 16.sp, modifier = Modifier.clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text("✕", color = C.bad, fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.DANGER).clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
                     Box { if (menu == i) FileMenu(nav, n, true, { menu = -1 }, FileMenuExtras(
                         onMoveUp = if (i > 0) ({ player.moveInQueue(p.index + 1 + i, -1) }) else null,
                         onMoveDown = if (p.index + 2 + i < p.queue.size) ({ player.moveInQueue(p.index + 1 + i, 1) }) else null,
@@ -1612,7 +1612,7 @@ private fun VideoHeader(nav: Navigator, locked: Boolean, openOutput: () -> Unit,
 /** Round button under the upright video (previous, −10, +10, next). */
 @Composable
 private fun UnderBtn(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).clip(CircleShape).background(C.card).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(46.dp).btnLook(BtnState.NORMAL, CircleShape).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

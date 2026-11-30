@@ -121,7 +121,7 @@ fun EditSourceScreen(nav: Navigator, e: Screen.EditSource) {
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (existing != null) STextButton({
                 store.update { st -> st.copy(sources = st.sources.filterNot { it.id == existing.id }) }; nav.back()
-            }) { Text("Delete", color = C.bad) }
+            }, danger = true) { Text("Delete", color = C.bad) }
             SOutlinedButton({
                 testing = true; test = ""
                 scope.launch {

@@ -544,7 +544,7 @@ fun DeleteDialog(uris: List<String>, name: String, totalBytes: Long, count: Int,
                     val sender = app.vlcinterface.sources.PhoneDelete.request(ctx, uris.map { Uri.parse(it) })
                     if (sender == null) onDone(true) else launcher.launch(IntentSenderRequest.Builder(sender).build())
                 } catch (e: Exception) { onDone(false) }
-            }) { Text("Delete", color = C.bad) }
+            }, danger = true) { Text("Delete", color = C.bad) }
         },
         dismissButton = { STextButton({ onDone(false) }) { Text("Cancel") } },
     )

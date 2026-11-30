@@ -169,7 +169,7 @@ fun HelpScreen(nav: Navigator, start: String) {
                     HeadBtn("◀", g.pos > 0) { g.pos-- }
                     HeadBtn("▶", g.pos < g.history.lastIndex) { g.pos++ }
                     Box(Modifier.weight(1f))
-                    if (cid.isNotEmpty()) Text("Contents", color = accent(), fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { g.open("") }.padding(10.dp))
+                    if (cid.isNotEmpty()) Text("Contents", color = accent(), fontSize = 14.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clip(RoundedCornerShape(14.dp)).clickable { g.open("") }.padding(10.dp))
                 }
             }
         }
@@ -190,10 +190,10 @@ fun HelpScreen(nav: Navigator, start: String) {
                 Text(ch.pages[p].second, color = C.text, fontSize = 16.sp, lineHeight = 24.sp)
                 Box(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    if (p > 0) Text("◀ Previous page", color = accent(), fontSize = 15.sp, modifier = Modifier.clickable { g.open(cid, p - 1) }.padding(8.dp))
+                    if (p > 0) Text("◀ Previous page", color = accent(), fontSize = 15.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { g.open(cid, p - 1) }.padding(8.dp))
                     Box(Modifier.weight(1f))
                     val ci = g.chapters.indexOf(ch)
-                    if (p < ch.pages.lastIndex) Text("Next page ▶", color = accent(), fontSize = 15.sp, modifier = Modifier.clickable { g.open(cid, p + 1) }.padding(8.dp))
+                    if (p < ch.pages.lastIndex) Text("Next page ▶", color = accent(), fontSize = 15.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { g.open(cid, p + 1) }.padding(8.dp))
                     else if (ci < g.chapters.lastIndex) Text("${g.chapters[ci + 1].title} ▶", color = accent(), fontSize = 15.sp,
                         modifier = Modifier.clickable { g.open(g.chapters[ci + 1].id) }.padding(8.dp))
                 }
@@ -204,7 +204,7 @@ fun HelpScreen(nav: Navigator, start: String) {
 
 @Composable
 private fun HeadBtn(t: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
+    Box(Modifier.padding(horizontal = 2.dp).btnLook(if (enabled) BtnState.NORMAL else BtnState.INACTIVE, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center) {
         Text(t, color = if (enabled) C.text else C.muted.copy(alpha = 0.4f), fontSize = 18.sp, maxLines = 1, softWrap = false)
     }

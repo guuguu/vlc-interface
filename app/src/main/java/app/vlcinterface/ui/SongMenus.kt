@@ -281,7 +281,7 @@ fun SaveSongDialog(onDone: () -> Unit) {
         },
         // While saving: the window's own buttons — Stop and save (while recording), Cancel — forget it (always).
         dismissButton = if (pend != null || q.isNotEmpty()) ({
-            STextButton({ say(RadioCapture.forgetAll()); onDone() }) { Text("Cancel — forget it", color = C.bad) }
+            STextButton({ say(RadioCapture.forgetAll()); onDone() }, danger = true) { Text("Cancel — forget it", color = C.bad) }
         }) else null,
         confirmButton = {
             if (pend != null) STextButton({ say(RadioCapture.stopNow()); onDone() }) { Text("Stop and save", color = accent(), fontWeight = FontWeight.Bold) }
@@ -355,11 +355,11 @@ fun SaveEndQuestionHost() {
                 // The field across the full width so its digit pad opens whole (20:38); Continue under it.
                 DigitField(custom, "Minutes", 3, Modifier.fillMaxWidth()) { custom = it }
                 val m = custom.toIntOrNull() ?: 0
-                Pill("Continue", filled = m in 1..180) { if (m in 1..180) say(RadioCapture.answerContinue(m)) }
+                Pill("Continue", filled = m in 1..180, enabled = m in 1..180) { if (m in 1..180) say(RadioCapture.answerContinue(m)) }
             }
         },
         confirmButton = { STextButton({ say(RadioCapture.answerStop()) }) { Text("Stop and save", color = accent(), fontWeight = FontWeight.Bold) } },
-        dismissButton = { STextButton({ RadioCapture.answerDiscard(); say("Discarded") }) { Text("Discard everything", color = C.bad) } },
+        dismissButton = { STextButton({ RadioCapture.answerDiscard(); say("Discarded") }, danger = true) { Text("Discard everything", color = C.bad) } },
     )
 }
 
@@ -408,7 +408,7 @@ fun SavedSongsDialog(onDone: () -> Unit) {
         AlertDialog(onDismissRequest = { confirm = null }, containerColor = C.panel,
             title = { Text("Delete ${items.size} saved song${if (items.size == 1) "" else "s"}?", color = C.text) },
             text = { Text("The files are deleted for good, and taken out of the playlists.", color = C.muted, fontSize = 13.sp) },
-            confirmButton = { STextButton({ confirm = null; delete(items) }) { Text("Delete", color = C.bad, fontWeight = FontWeight.Bold) } },
+            confirmButton = { STextButton({ confirm = null; delete(items) }, danger = true) { Text("Delete", color = C.bad, fontWeight = FontWeight.Bold) } },
             dismissButton = { STextButton({ confirm = null }) { Text("Cancel") } })
     }
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,

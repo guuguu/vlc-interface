@@ -117,5 +117,5 @@ fun MediaFoldersCard() {
         }
     } else Text("Every media folder found is already in the Library.", color = C.muted, fontSize = 13.sp)
     if (note.isNotEmpty()) Text(note, color = WIZ_GREEN, fontSize = 13.sp)
-    Text("Search again", color = accent(), fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { note = ""; roots = null; reload++ }.padding(8.dp))
+    Text("Search again", color = accent(), fontSize = 14.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clip(RoundedCornerShape(8.dp)).clickable { note = ""; roots = null; reload++ }.padding(8.dp))
 }

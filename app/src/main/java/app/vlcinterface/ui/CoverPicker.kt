@@ -85,7 +85,7 @@ fun CoverPicker(item: PlayItem, onNone: () -> Unit, onDone: (note: String, chang
                 // The picture shown is wrong for this album: never used for it again (another is found, or the
                 // artist's photo). Or: pictures marked wrong allowed again.
                 if (onBan != null) {
-                    if (CoverArt.canBan(item.uri, artPath)) STextButton({ onBan(false) }) { Text("Wrong picture — never use it for this album", color = C.bad, fontWeight = FontWeight.SemiBold) }
+                    if (CoverArt.canBan(item.uri, artPath)) STextButton({ onBan(false) }, danger = true) { Text("Wrong picture — never use it for this album", color = C.bad, fontWeight = FontWeight.SemiBold) }
                     if (CoverArt.hasBans(item.artist, item.album)) STextButton({ onBan(true) }) { Text("Allow pictures marked wrong again") }
                 }
                 if (searching) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

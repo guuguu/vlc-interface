@@ -2143,3 +2143,9 @@
 
 ## Repeat: All / One / Off (requested 2026-11-30 17:14)
 - The song player's Repeat button goes All → One → Off → All. All: the queue goes round (as before). One: the item plays again. Off: playback stops after the last item of the queue (⏭ on the last item still goes to the first). All and One in the accent colour, Off plain. The setting you had stays (All or One).
+
+## Buttons look like buttons, everywhere (requested 2026-11-30 17:25 – 17:26, mock-up approved)
+- Every button has a body: a slightly raised grey fill, a very thin edge (half a dp — never under one pixel, so it never vanishes on any screen) and a faint shine along the top. The window buttons (Cancel, OK, Delete …), the round symbol buttons (⋮ ✕ ← …), the symbols and words that were only coloured text (✕, ⚙, +, ‹ ›, ▲ ▼, "Search again", "Contents", "How to get them?" …) and the setup guide / help / Save buttons all have it now.
+- Five states, the same everywhere: Normal (can be pressed, off) · Active (on / chosen now: thin accent edge, accent tint — Random, Repeat All / One, RGain, chosen choices, a favourite ★) · Main (solid accent: the main action) · Danger (thin red edge, red text: Delete, Drop, Clear, Remove ✕) · Inactive (no fill, dashed edge, faded text: can't be pressed now — ▲ ▼ with one result, ⏮ ⏭ with one item, Add selected with nothing picked, Continue without a valid time, disabled window buttons …).
+- The player's round buttons and the buttons over the video keep their own look with the same very thin edge.
+- Small or low-resolution screens: the space inside and between buttons shrinks with the screen width (never bigger than before); texts shrink to fit one line; symbol buttons keep their touch area.

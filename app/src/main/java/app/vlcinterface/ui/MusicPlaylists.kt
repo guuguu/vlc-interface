@@ -884,7 +884,7 @@ internal fun QueueTimeLeft(item: PlayItem, modifier: Modifier = Modifier, tile: 
         else -> "${tl}s"
     }
     if (tile) Tile("Queue · " + (if (missing > 0) "≥ " else "") + leftTxt, modifier, color = accent(), alt = listOf("Queue · ≥ 88h 88m 88s"), onClick = onClick)
-    else Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
+    else Text("Queue ›  " + (if (missing > 0) "≥ " else "") + leftTxt, color = accent(), fontSize = 13.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable(onClick = onClick).padding(8.dp))
 }
 
 @Composable
@@ -931,7 +931,7 @@ fun StereoVu(modifier: Modifier) {
 @Composable
 private fun CtlBtn(t: String, size: Int, onClick: () -> Unit) {
     val k = btnScale()
-    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).clip(CircleShape).background(if (LocalInPlayer.current) Color(0xFF303035) else C.card2).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size((size * k).dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape).background(if (LocalInPlayer.current) Color(0xFF303035) else C.card2).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {
         Text(t, color = C.text, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1241,7 +1241,7 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
             Pill("All") { selected = pl.items.indices.toSet() }
             Pill("RG scan", filled = true) { rgItems = selected.sorted().mapNotNull { pl.items.getOrNull(it) }.map { MusicLibrary.fromPlEntry(it) } }
             Pill("Remove") { val drop = selected; update { p -> p.copy(items = p.items.filterIndexed { j, _ -> j !in drop }) }; selected = emptySet() }
-            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.clickable { selected = emptySet() }.padding(6.dp))
+            Text("✕", color = C.muted, fontSize = 18.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { selected = emptySet() }.padding(6.dp))
         } else if (pl.items.isNotEmpty()) PlayListButtons(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { random ->
             playPlaylist(nav, pl, if (random) pl.items.indices.random() else 0, random = random)
         }
@@ -1518,7 +1518,7 @@ fun LogPageScreen(nav: Navigator, key: String) {
     }) { shareAsk = false }
     if (confirmEmpty) AlertDialog(onDismissRequest = { confirmEmpty = false }, title = { Text("Empty the log for $key?") },
         text = { Text("Only this log is cleared.") },
-        confirmButton = { STextButton({ ServerLog.clear(key); confirmEmpty = false }) { Text("Empty", color = C.bad) } },
+        confirmButton = { STextButton({ ServerLog.clear(key); confirmEmpty = false }, danger = true) { Text("Empty", color = C.bad) } },
         dismissButton = { STextButton({ confirmEmpty = false }) { Text("Cancel") } })
     if (saveNas) {
         // What the page shows (Errors only followed).
@@ -1635,7 +1635,7 @@ fun PickMediaScreen(nav: Navigator, p: Screen.PickMedia) {
                 color = C.text, modifier = Modifier.weight(1f), fontSize = 14.sp)
             if (done.isNotEmpty()) Pill("Back to playlist", filled = true) {
                 while (nav.top is Screen.PickMedia) nav.back()
-            } else Pill("Add selected", filled = true) { if (PickBasket.picks.isNotEmpty() && adding.isEmpty()) addAll() }
+            } else Pill("Add selected", filled = true, enabled = PickBasket.picks.isNotEmpty() && adding.isEmpty()) { if (PickBasket.picks.isNotEmpty() && adding.isEmpty()) addAll() }
         }
     }
 }
@@ -1888,7 +1888,7 @@ private fun RadioPanel(nav: Navigator) {
                                     x.copy(stations = l)
                                 } }).padding(horizontal = 8.dp, vertical = lrDp(4)))
                         Box {
-                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { menu = s.id }.padding(horizontal = 10.dp))
+                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { menu = s.id }.padding(horizontal = 10.dp))
                             SDropdownMenu(menu == s.id, { menu = null }) {
                                 SMenuItem({ Text("▶  Play") }, { menu = null; player.playStation(s.name, s.url) })
                                 SMenuItem({ Text("Rename…") }, { menu = null; rename = s })
@@ -1995,11 +1995,11 @@ fun StationSearch() {
                         MarqueeText(r.name, C.text, Modifier.fillMaxWidth(), fontSize = 14.sp, lineHeight = 16.sp, list = "radioFind")
                         if (r.meta.isNotEmpty()) Text(stationMetaShort(r.meta), color = if (r.isFlac) C.bad.copy(alpha = 0.8f) else C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable {
+                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(if (fav) BtnState.ACTIVE else BtnState.NORMAL).clickable {
                         toggleFavourite(r.name, r.url, r.meta, r.favicon)
                     }.padding(horizontal = 8.dp))
                     Box {
-                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { rMenu = true }.padding(horizontal = 10.dp))
+                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { rMenu = true }.padding(horizontal = 10.dp))
                         SDropdownMenu(rMenu, { rMenu = false }) {
                             SMenuItem({ Text("▶  Play") }, { rMenu = false; player.playStation(r.name, r.url) })
                             SMenuItem({ Text(if (fav) "Remove from favourites" else "Add to favourites") }, { rMenu = false; toggleFavourite(r.name, r.url, r.meta, r.favicon) })
@@ -2477,14 +2477,14 @@ fun ClearQueueButton(big: Boolean = false) {
     val p by App.instance.player.state.collectAsState()
     var ask by remember { mutableStateOf(false) }
     if (p.queue.size < 2) return
-    if (big) STextButton({ ask = true }) { Text("Empty", color = C.bad) }
+    if (big) STextButton({ ask = true }, danger = true) { Text("Empty", color = C.bad) }
     else Text("Empty", color = C.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V))
     if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.panel,
         title = { Text("Empty the queue?", color = C.text) },
         text = { Text(if (p.item != null) "All ${p.queue.size - 1} other items leave the queue. \"${p.item?.title}\" plays on."
             else "All ${p.queue.size} items leave the queue.", color = C.muted) },
-        confirmButton = { STextButton({ App.instance.player.clearQueue(); ask = false; ShortNote.show("Queue emptied") }) { Text("Empty", color = C.bad) } },
+        confirmButton = { STextButton({ App.instance.player.clearQueue(); ask = false; ShortNote.show("Queue emptied") }, danger = true) { Text("Empty", color = C.bad) } },
         dismissButton = { STextButton({ ask = false }) { Text("Cancel") } })
 }
 

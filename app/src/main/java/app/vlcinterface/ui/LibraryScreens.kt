@@ -172,9 +172,9 @@ object SettingsNav {
 @Composable
 fun SaveTopButton(enabled: Boolean = true, label: String = "Save", onClick: () -> Unit) {
     val a = accent()
-    Box(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(18.dp)).background(if (enabled) a else a.copy(alpha = 0.35f))
+    Box(Modifier.padding(end = 8.dp).btnLook(if (enabled) BtnState.MAIN else BtnState.INACTIVE, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
-        Text(label, color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(label, color = if (enabled) Color(0xFF1A0E05) else BtnLook.offText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -834,7 +834,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                 AlertDialog(onDismissRequest = { removing = null }, containerColor = C.panel,
                     title = { Text("Remove $h?", color = C.text) },
                     text = { Text("${s.name.ifBlank { s.host }} keeps its other addresses.", color = C.muted, fontSize = 13.sp) },
-                    confirmButton = { STextButton({ vl.removeAddress(s, h); removing = null }) { Text("Remove", color = C.bad) } },
+                    confirmButton = { STextButton({ vl.removeAddress(s, h); removing = null }, danger = true) { Text("Remove", color = C.bad) } },
                     dismissButton = { STextButton({ removing = null }) { Text("Cancel") } })
             }
         }
@@ -885,7 +885,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                 askDel = false
                 App.instance.store.update { st -> st.copy(sources = st.sources.filterNot { it.id == s.id }) }
                 try { app.vlcinterface.sources.NetIndex.forgetSource(s.id) } catch (_: Exception) {}
-            }) { Text("Delete", color = C.bad) } },
+            }, danger = true) { Text("Delete", color = C.bad) } },
             dismissButton = { STextButton({ askDel = false }) { Text("Cancel") } })
         if (s.proto == "smb" && !twin) { CardSection(""); WriteAccessRow(s) }
         Box(Modifier.height(12.dp))
@@ -1272,7 +1272,7 @@ private fun AddFolderDialog(src: app.vlcinterface.data.Source, onDone: () -> Uni
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (uri.trimEnd('/') != root.trimEnd('/')) Text("‹", color = accent(), fontSize = 22.sp, modifier = Modifier.clickable {
+                    if (uri.trimEnd('/') != root.trimEnd('/')) Text("‹", color = accent(), fontSize = 22.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable {
                         uri = uri.trimEnd('/').substringBeforeLast('/') + "/"
                     }.padding(end = 10.dp))
                     Text(path, color = C.muted, fontSize = 12.sp, maxLines = 2)

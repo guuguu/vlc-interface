@@ -308,8 +308,7 @@ fun WizardScreen(nav: Navigator, page: Int) {
 @Composable
 private fun HeaderPill(t: String, filled: Boolean, onClick: () -> Unit) {
     val a = accent()
-    Box(Modifier.padding(start = 4.dp).clip(RoundedCornerShape(18.dp)).background(if (filled) a else Color.Transparent)
-        .border(1.dp, if (filled) a else C.line, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
+    Box(Modifier.padding(start = 4.dp).btnLook(if (filled) BtnState.MAIN else BtnState.NORMAL, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
         contentAlignment = Alignment.Center) {
         Text(t, color = if (filled) Color(0xFF1A0E05) else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }

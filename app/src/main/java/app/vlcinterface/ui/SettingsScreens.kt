@@ -136,7 +136,7 @@ fun SettingsScreen(nav: Navigator) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(w, color = C.text, fontSize = 12.sp, maxLines = 1,
                         modifier = Modifier.clickable { SettingsSearch.query = w }.padding(start = 10.dp, end = 4.dp))
-                    Text("✕", color = C.muted, fontSize = 11.sp, modifier = Modifier.clickable { SettingsSearch.forget(w) }.padding(start = 2.dp, end = 9.dp))
+                    Text("✕", color = C.muted, fontSize = 11.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { SettingsSearch.forget(w) }.padding(start = 2.dp, end = 9.dp))
                 }
             }
         }
@@ -832,7 +832,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                                         replacing = null
                                         set(s.copy(customAccents = s.customAccents.toMutableList().also { it[i] = c }, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent))
                                     })
-                                    Text("Drop", color = C.bad, fontSize = 12.sp, modifier = Modifier.clickable {
+                                    Text("Drop", color = C.bad, fontSize = 12.sp, modifier = Modifier.btnLook(BtnState.DANGER).clickable {
                                         set(s.copy(customAccents = s.customAccents.filterIndexed { k, _ -> k != i } + c, accent = if (forRadio) s.accent else c, radioAccent = if (forRadio || accMode == "both") c else s.radioAccent)); replacing = null
                                     })
                                 }
@@ -1133,7 +1133,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     Text(if (on) "On: song links include Spotify" else "Off: no Spotify anywhere until both keys are set", color = if (on) accent() else C.muted, fontSize = 12.sp)
                     var help by remember { mutableStateOf(false) }
                     var helped by remember { mutableStateOf(false) }
-                    Text("How to get them?", color = accent(), fontSize = 13.sp, modifier = Modifier.clickable { help = true })
+                    Text("How to get them?", color = accent(), fontSize = 13.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { help = true })
                     var id by remember { mutableStateOf(s.spotifyId) }
                     var sec by remember { mutableStateOf(s.spotifySecret) }
                     // The first tap on a box: the help.
@@ -1282,7 +1282,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             askClear = false
                             val freed = app.vlcinterface.sources.RadioCapture.clearAllCaches(cctx)
                             ShortNote.show("Caches cleared: ${"%.1f".format(java.util.Locale.US, freed / 1048576.0)} MB freed")
-                        }) { Text("Clear", color = C.bad, fontWeight = FontWeight.Bold) } },
+                        }, danger = true) { Text("Clear", color = C.bad, fontWeight = FontWeight.Bold) } },
                         dismissButton = { STextButton({ askClear = false }) { Text("Cancel") } })
                 }
             }
@@ -1629,7 +1629,7 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
                 grants.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("▤  " + g.path.removePrefix("/storage/emulated/0").ifEmpty { "/" }, color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2)
-                        STextButton({ app.vlcinterface.sources.MusicFolderAccess.remove(ctxA, g); grants = app.vlcinterface.sources.MusicFolderAccess.grants(ctxA) }) { Text("Remove", color = C.bad) }
+                        STextButton({ app.vlcinterface.sources.MusicFolderAccess.remove(ctxA, g); grants = app.vlcinterface.sources.MusicFolderAccess.grants(ctxA) }, danger = true) { Text("Remove", color = C.bad) }
                     }
                 }
                 STextButton({ try { pick.launch(app.vlcinterface.sources.MusicFolderAccess.pickerIntent("/storage/emulated/0/Music")) } catch (_: Exception) {} }) {
@@ -1819,7 +1819,7 @@ fun ColorPickDialog(start: Long, onDismiss: () -> Unit, onRemove: (() -> Unit)? 
         confirmButton = { STextButton({ onPick(argb) }) { Text("Save", color = Color(argb)) } },
         dismissButton = {
             Row {
-                onRemove?.let { STextButton(it) { Text("Remove", color = C.bad) } }
+                onRemove?.let { STextButton(it, danger = true) { Text("Remove", color = C.bad) } }
                 STextButton(onDismiss) { Text("Cancel") }
             }
         },

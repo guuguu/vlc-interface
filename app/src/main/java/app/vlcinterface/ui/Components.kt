@@ -282,11 +282,11 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() }))
         }
-        if (onSearch != null) Text("🔍", fontSize = 16.sp, modifier = Modifier.clickable { onSearch() }.padding(horizontal = 8.dp))
+        if (onSearch != null) Text("🔍", fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onSearch() }.padding(horizontal = 8.dp))
         // With onClose: the result count and ✕ (no arrows); ✕ which closes the search (clears it and shrinks the box back).
         if (onClose != null) { if (value.isNotEmpty() || count > 0) {
             Text(if (count == 0) "0" else "$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
-            Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.clickable { onClose() }.padding(horizontal = 10.dp)) } }
+            Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { onClose() }.padding(horizontal = 10.dp)) } }
         else if (value.isNotEmpty() || count > 0) SearchSteps(count, at, prev, next) { onChange("") }
     }
 }
@@ -296,9 +296,9 @@ fun SmallSearchBar(value: String, onChange: (String) -> Unit, placeholder: Strin
 fun SearchSteps(count: Int, at: Int, prev: () -> Unit, next: () -> Unit, clear: () -> Unit) {
     Text(if (count == 0) "0" else "${at + 1}/$count", color = if (count == 0) C.bad else C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
     // ▲ previous match (up the list), ▼ next match (down the list).
-    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
-    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
-    Text("✕", color = C.muted, fontSize = 16.sp, modifier = Modifier.clickable { clear() }.padding(horizontal = 8.dp))
+    Text("▲", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { prev() }.padding(horizontal = 8.dp))
+    Text("▼", color = if (count > 1) C.text else C.muted, fontSize = 15.sp, modifier = Modifier.btnLook(if (count > 1) BtnState.NORMAL else BtnState.INACTIVE).clickable(enabled = count > 1) { next() }.padding(horizontal = 8.dp))
+    Text("✕", color = C.muted, fontSize = 16.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { clear() }.padding(horizontal = 8.dp))
 }
 
 @Composable
@@ -415,25 +415,29 @@ fun Pill(
     selected: Boolean = false,
     modifier: Modifier = Modifier,
     filled: Boolean = false,
+    /** false: shown inactive (2026-11-30 17:25) — a tap does nothing; long press still shows the whole text. */
+    enabled: Boolean = true,
+    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Scaled { PillBody(text, selected, modifier, filled, onClick) }
+    Scaled { PillBody(text, selected, modifier, filled, enabled, danger, onClick) }
 }
 
 @Composable
-private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled: Boolean, onClick: () -> Unit) {
-    val a = accent()
-    val bg = when { filled -> a; selected -> a.copy(alpha = 0.14f); else -> Color.Transparent }
-    val fg = if (filled) Color(0xFF1A0E05) else C.text
+private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled: Boolean, enabled: Boolean, danger: Boolean, onClick: () -> Unit) {
+    val state = when { !enabled -> BtnState.INACTIVE; filled -> BtnState.MAIN; selected -> BtnState.ACTIVE; danger -> BtnState.DANGER; else -> BtnState.NORMAL }
+    val fg = if (state == BtnState.ACTIVE) C.text else btnText(state)
+    val shape = RoundedCornerShape(18.dp)
+    val k = btnK()
+    val act = { if (enabled) onClick() }
     Box(
         modifier
-            .liteShadow(RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
-            .background(bg)
-            .border(1.dp, if (selected || filled) a else C.line, RoundedCornerShape(18.dp))
-            .then(if (LocalGuard.current) Modifier.guardClick("pill:$text", onLong = { showFullText(text) }, onClick = onClick)
-                else Modifier.combinedClickable(onLongClick = { showFullText(text) }, onClick = onClick))
-            .padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V),
+            .liteShadow(shape)
+            .btnLook(state, shape)
+            .clip(shape)
+            .then(if (LocalGuard.current) Modifier.guardClick("pill:$text", onLong = { showFullText(text) }, onClick = act)
+                else Modifier.combinedClickable(onLongClick = { showFullText(text) }, onClick = act))
+            .padding(horizontal = BTN_PAD_H * k, vertical = BTN_PAD_V * k),
         contentAlignment = Alignment.Center
     ) { FitText(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, minSize = 10.sp) }   // one weight in every state (2026-11-30)
 }
@@ -787,8 +791,7 @@ private fun OutputPillBody(onClick: () -> Unit) {
     val active = devices.firstOrNull { it.active }
     val name = active?.name ?: "Sound output"
     Row(
-        Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(20.dp)).background(C.card2)
-            .border(1.dp, C.line, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(start = BTN_PAD_H, end = 6.dp, top = BTN_PAD_V, bottom = BTN_PAD_V),
+        Modifier.widthIn(max = 180.dp).btnLook(BtnState.NORMAL, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(start = BTN_PAD_H, end = 6.dp, top = BTN_PAD_V, bottom = BTN_PAD_V),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
@@ -858,8 +861,16 @@ fun Scaled(content: @Composable () -> Unit) {
 
 /** Symbol button (replaces IconButton). */
 @Composable
-fun SymButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp, content: @Composable () -> Unit) = Scaled {
-    Box(modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) { content() }
+fun SymButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp,
+              state: BtnState = BtnState.NORMAL, content: @Composable () -> Unit) = Scaled {
+    // A round body behind the symbol (2026-11-30 17:25), smaller than the touch area and with the screen; the touch
+    // area stays as large as set.
+    val st = if (!enabled) BtnState.INACTIVE else state
+    val ring = (size * 0.74f * btnK()).coerceAtMost(size)
+    Box(modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(ring).btnLook(st, CircleShape))
+        content()
+    }
 }
 
 /** Material symbol at the Button size setting. */
@@ -873,8 +884,9 @@ fun SymIcon(imageVector: androidx.compose.ui.graphics.vector.ImageVector, conten
 @Composable
 fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                 colors: androidx.compose.material3.ButtonColors = androidx.compose.material3.ButtonDefaults.textButtonColors(),
+                danger: Boolean = false,
                 content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Scaled {
-    TextHugButton(onClick, modifier, enabled, colors, null, content)
+    TextHugButton(onClick, modifier, enabled, colors, null, content, if (danger) BtnState.DANGER else BtnState.NORMAL)
 }
 
 /**
@@ -940,12 +952,15 @@ fun Modifier.oneLine(): Modifier = this.layout { m, c ->
  */
 @Composable
 private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, colors: androidx.compose.material3.ButtonColors,
-                          border: androidx.compose.foundation.BorderStroke?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+                          border: androidx.compose.foundation.BorderStroke?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+                          state: BtnState = BtnState.NORMAL) {
     val shape = RoundedCornerShape(16.dp)
-    val bg = if (enabled) colors.containerColor else colors.disabledContainerColor
-    val fg = if (enabled) colors.contentColor else colors.disabledContentColor
-    Row(modifier.clip(shape).background(bg).then(if (border != null) Modifier.border(border, shape) else Modifier)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V)
+    // Every text button has the app's button body (2026-11-30 17:25); inactive when it can't be pressed.
+    val st = if (!enabled) BtnState.INACTIVE else state
+    val fg = if (st == BtnState.MAIN || st == BtnState.INACTIVE || st == BtnState.DANGER) btnText(st) else C.text
+    val k = btnK()
+    Row(modifier.btnLook(st, shape).clip(shape)
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H * k, vertical = BTN_PAD_V * k)
         .oneLine(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg,
             androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.MaterialTheme.typography.labelLarge) { content() }
@@ -956,7 +971,7 @@ private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Bool
 fun SButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
             colors: androidx.compose.material3.ButtonColors = androidx.compose.material3.ButtonDefaults.buttonColors(),
             content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Scaled {
-    TextHugButton(onClick, modifier, enabled, colors, null, content)
+    TextHugButton(onClick, modifier, enabled, colors, null, content, BtnState.MAIN)
 }
 
 @Composable
@@ -1159,7 +1174,7 @@ fun SDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Mod
                         App.instance.store.update { it.copy(settings = it.settings.copy(menuTextSp = sz)) }
                     }
                 }
-                Text("✓", color = C.text, fontSize = 20.sp, modifier = Modifier.clickable { UiPrefs.sizePick = false }.padding(horizontal = 8.dp))
+                Text("✓", color = C.text, fontSize = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { UiPrefs.sizePick = false }.padding(horizontal = 8.dp))
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalMenuFit provides fit) {
@@ -1324,7 +1339,7 @@ fun ExitDialogHost() {
         confirmButton = {
             androidx.compose.foundation.layout.Row {
                 STextButton({ ExitPrompt.visible = false; exitApp(restart = true) }) { Text("Restart", color = accent()) }
-                STextButton({ ExitPrompt.visible = false; exitApp() }) { Text("Exit", color = C.bad) }
+                STextButton({ ExitPrompt.visible = false; exitApp() }, danger = true) { Text("Exit", color = C.bad) }
             }
         },
         dismissButton = { STextButton({ ExitPrompt.visible = false }) { Text("Cancel") } },
@@ -1531,7 +1546,7 @@ fun DragOrderList(
                     Text(name(id), color = C.text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
                     if (onRemove != null && canRemove(id))
-                        Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.clickable { onRemove(id) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.btnLook(BtnState.DANGER).clickable { onRemove(id) }.padding(horizontal = 14.dp, vertical = 8.dp))
                     else if (onRemove != null) Spacer(Modifier.width(44.dp))
                 }
             }
@@ -1912,6 +1927,72 @@ object AutoHelp {
  */
 val BTN_PAD_V = 6.dp
 val BTN_PAD_H = 12.dp
+
+/**
+ * What a button shows (2026-11-30 17:25, mock-up approved): every button has a body, so it's never mistaken for text.
+ * NORMAL can be pressed (off) · ACTIVE on / chosen now · MAIN the one main action · DANGER deletes or removes ·
+ * INACTIVE can't be pressed now.
+ */
+enum class BtnState { NORMAL, ACTIVE, MAIN, DANGER, INACTIVE }
+
+object BtnLook {
+    val fill = Color(0xFF22262E)
+    val edge = Color(0xFF5A606B)
+    val shine = Color(0x1AFFFFFF)
+    val dangerEdge = Color(0xFFE5534B)
+    val offEdge = Color(0xFF3E434C)
+    val offText = Color(0x73A3A8B1)
+}
+
+/**
+ * Buttons follow the screen (2026-11-30 17:26): on a narrow screen (or a low resolution) the space inside and between
+ * buttons gets smaller, never bigger than set; the text shrinks to fit one line on its own.
+ */
+@Composable
+fun btnK(): Float = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 400f).coerceIn(0.72f, 1f)
+
+/**
+ * A button's body: its fill, a very thin edge (half a dp, never under one pixel, so it never vanishes) and a faint
+ * shine along the top. Drawn behind the content, not clipped. Dashed edge when inactive.
+ */
+fun Modifier.btnLook(state: BtnState = BtnState.NORMAL, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier = composed {
+    val a = accent()
+    val (bg, edge) = when (state) {
+        BtnState.NORMAL -> BtnLook.fill to BtnLook.edge
+        BtnState.ACTIVE -> a.copy(alpha = 0.12f) to a
+        BtnState.MAIN -> a to a
+        BtnState.DANGER -> BtnLook.fill to BtnLook.dangerEdge
+        BtnState.INACTIVE -> Color.Transparent to BtnLook.offEdge
+    }
+    this.drawBehind {
+        val hair = maxOf(1f, 0.5.dp.toPx())
+        val outline = shape.createOutline(size, layoutDirection, this)
+        drawOutline(outline, bg)
+        if (state == BtnState.NORMAL || state == BtnState.DANGER) {
+            val r = minOf(size.height / 2, 14.dp.toPx())
+            drawLine(BtnLook.shine, Offset(r, hair), Offset(size.width - r, hair), strokeWidth = hair)
+        }
+        // The edge just inside the body, so a clip on the button never halves it.
+        val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - hair, size.height - hair), layoutDirection, this)
+        translate(hair / 2, hair / 2) { drawOutline(inner, edge, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair,
+            pathEffect = if (state == BtnState.INACTIVE) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())) else null)) }
+    }
+}
+
+/** A very thin edge (half a dp, never under one pixel) for buttons that keep their own fill (players, over the video). */
+fun Modifier.hairEdge(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier = this.drawBehind {
+    val hair = maxOf(1f, 0.5.dp.toPx())
+    // Drawn just inside the edge, so a clip on the button never halves it.
+    val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - hair, size.height - hair), layoutDirection, this)
+    translate(hair / 2, hair / 2) { drawOutline(inner, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair)) }
+}
+
+/** The text colour that goes with a button state (the content's own colour wins when it sets one). */
+@Composable
+fun btnText(state: BtnState): Color = when (state) {
+    BtnState.MAIN -> Color(0xFF1A0E05); BtnState.ACTIVE -> accent(); BtnState.DANGER -> C.bad
+    BtnState.INACTIVE -> BtnLook.offText; else -> C.text
+}
 /** One text size for every tile in the app; a row of tiles shrinks it together when a label doesn't fit. */
 val TILE_SP = 15f
 
@@ -1930,17 +2011,18 @@ fun TileRow(modifier: Modifier = Modifier, content: @Composable androidx.compose
 
 @Composable
 fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false,
-         color: Color = C.text, guard: String? = null, alt: List<String> = emptyList(), onClick: () -> Unit) {
+         color: Color = C.text, guard: String? = null, alt: List<String> = emptyList(), enabled: Boolean = true, onClick: () -> Unit) {
     val a = accent()
     val shape = RoundedCornerShape(12.dp)
-    val click = if (guard != null) Modifier.guardClick(guard, onLong = { showFullText(label) }, onClick = onClick)
-        else Modifier.combinedClickable(onLongClick = { showFullText(label) }, onClick = onClick)
+    val act = { if (enabled) onClick() }
+    val click = if (guard != null) Modifier.guardClick(guard, onLong = { showFullText(label) }, onClick = act)
+        else Modifier.combinedClickable(onLongClick = { showFullText(label) }, onClick = act)
+    val st = when { !enabled -> BtnState.INACTIVE; selected -> BtnState.ACTIVE; else -> BtnState.NORMAL }
     val group = LocalTileGroup.current
     val me = remember { Any() }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clip(shape).background(if (selected) a.copy(alpha = 0.20f) else C.card2)
-        .border(1.dp, if (selected) a else C.line, shape).then(click), contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.btnLook(st, shape).clip(shape).then(click), contentAlignment = Alignment.Center) {
         // The largest size up to TILE_SP that fits the tile's width (measured bold, so selecting never changes it).
         val avail = constraints.maxWidth - with(density) { (2 * 8).dp.roundToPx() }
         // Sized for the longest label the tile can show ([alt], 2026-11-30 15:33): switching state (RGain: Off …) never
@@ -1957,7 +2039,7 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
             androidx.compose.runtime.DisposableEffect(group) { onDispose { group.sizes.remove(me) } }
         }
         val sp = group?.sizes?.values?.minOrNull()?.coerceAtMost(fit) ?: fit
-        Text(label, color = if (selected) a else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
+        Text(label, color = if (!enabled) BtnLook.offText else if (selected) a else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = BTN_PAD_V))
