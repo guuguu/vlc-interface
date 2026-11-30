@@ -2119,6 +2119,3 @@
 
 ## New app icon (requested 2026-11-30 15:49 – 15:55, mock-up approved)
 - The dark background has a rounded white 1 px frame just inside its edge (rounded like the home screen's icon shape); the orange triangle has a black outline and an orange outline around it.
-
-## Phone volume at maximum: the app's own volume never left turned down (reported 2026-11-30 15:58 / 16:01)
-- On a Bluetooth DAC the sound stayed weak with the phone's media volume at maximum. The app has its own digital volume as well (used on an output picked in the Sound output sheet, and set by the start volume there); a value below 100 % kept the signal low whatever the phone's volume said. Now, whenever the phone's media volume is at its maximum, the app's own volume goes back to 100 % (not during the sleep fade), written to the Player log with the value it had.

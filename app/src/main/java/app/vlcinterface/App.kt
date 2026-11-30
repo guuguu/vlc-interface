@@ -150,17 +150,6 @@ class App : Application() {
         android.os.Handler(android.os.Looper.getMainLooper()).let { h ->
             h.post(object : Runnable { override fun run() {
                 try { output.active?.name?.let { n -> volByOutput.put(n, output.volumePercent()) } } catch (_: Exception) {}
-                // 2026-11-30 16:01 (phone volume at maximum, the app still too low on a Bluetooth DAC): the phone's media
-                // volume at its maximum never leaves the app's own volume turned down — it goes back to 100 % (logged).
-                try {
-                    val am = getSystemService(AudioManager::class.java)
-                    val atMax = am.getStreamVolume(AudioManager.STREAM_MUSIC) >= am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                    if (atMax && player.appVolume < 0.99f && !player.isSleepFading()) {
-                        ServerLog.log("player", "volume", "", "", true, "Phone volume at maximum: the app's own volume was " +
-                            (player.appVolume * 100).toInt() + " % — set back to 100 %")
-                        player.setAppVolume(1f)
-                    }
-                } catch (_: Exception) {}
                 h.postDelayed(this, 1_000)
             } })
         }
