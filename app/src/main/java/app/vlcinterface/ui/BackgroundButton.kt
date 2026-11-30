@@ -65,7 +65,7 @@ fun BackgroundWorkButton() {
             } else drawRoundRect(c, Offset(size.width * 0.12f, size.height * 0.12f), Size(size.width * 0.76f, size.height * 0.76f), CornerRadius(5f))
         }
     }
-    if (show) AlertDialog(onDismissRequest = { show = false }, containerColor = C.panel,
+    if (show) AlertDialog(scrollText = false, onDismissRequest = { show = false }, containerColor = C.panel,
         title = { Text(if (paused) "Background work paused" else "No background work", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

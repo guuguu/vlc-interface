@@ -483,7 +483,7 @@ fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onDone: () -> Uni
         }
         onDone()
     }
-    AlertDialog(
+    AlertDialog(scrollText = false, 
         onDismissRequest = onDone,
         title = { Text("Add to playlist") },
         text = {

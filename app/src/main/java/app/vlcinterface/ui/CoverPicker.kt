@@ -74,7 +74,7 @@ fun CoverPicker(item: PlayItem, onNone: () -> Unit, onDone: (note: String, chang
         }
     }
     val l = list
-    AlertDialog(onDismissRequest = { onDone("", false) }, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = { onDone("", false) }, containerColor = C.panel,
         title = { Text(if (l == null) "Album picture" else "Choose the album picture (${l.size})", color = C.text) },
         text = {
             if (l == null || saving) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

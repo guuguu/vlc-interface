@@ -124,10 +124,11 @@ private fun AlarmScreen(close: () -> Unit) {
                 app.vlcinterface.ui.ClockFace(aspect, Modifier.size(minOf(fullH - (if (u.name.isNotEmpty()) 40.dp else 0.dp), fullW / 2 - 20.dp).coerceAtLeast(60.dp)))
                 if (u.name.isNotEmpty()) Text(u.name, color = Color(0xFFB0B0B0), fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 1)
             }
-            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            // Scrolls when the buttons don't fit (short screen, half screen while flashing) — never cut.
+            app.vlcinterface.ui.ScrollFit(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                 actions(fullH)
             }
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        } else app.vlcinterface.ui.ScrollFit(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
             // The clock as set in Settings → Alarm clock → Clock aspect (also for the test alarm), as big as fits.
             val side = minOf(fullW * 0.85f, fullH * (if (pattern) 0.3f else 0.42f))
             app.vlcinterface.ui.ClockFace(aspect, Modifier.size(side))

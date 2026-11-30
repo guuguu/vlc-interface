@@ -323,7 +323,7 @@ fun SongsTab(nav: Navigator) {
     if (showSel) {
         val sel = songs.filter { it.uri in selected }
         if (sel.isEmpty()) showSel = false
-        else AlertDialog(onDismissRequest = { showSel = false }, containerColor = C.panel,
+        else AlertDialog(scrollText = false, onDismissRequest = { showSel = false }, containerColor = C.panel,
             title = { Text("${sel.size} selected · ${fmtLong(sel.sumOf { it.durationMs.coerceAtLeast(0) })}", color = C.text) },
             text = {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

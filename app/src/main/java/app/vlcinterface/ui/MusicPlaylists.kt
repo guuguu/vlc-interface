@@ -1711,7 +1711,7 @@ fun OriginPickDialog(fromLabel: String, onOpen: () -> Unit, onDismiss: () -> Uni
     val player = App.instance.player
     val ps by player.state.collectAsState()
     val curId = ps.origin.let { if (it.kind == "playlist") it.playlistId else null }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDismiss, containerColor = C.panel,
         title = { Text("Playing from", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

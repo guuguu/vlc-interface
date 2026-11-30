@@ -193,3 +193,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 141. **2026-11-30 16:43 — Add all songs of a folder (or list) to a playlist / the queue without selecting; the Add to playlist window scrolls to every playlist.** Done after 1.136.0, not built yet.
 142. **2026-11-30 16:44 — App icon on the phone: shrunk onto a white plate (old-style icon) → adaptive icon, the phone's icon shape is dark with the white frame inside.** Done after 1.136.0, not built yet.
 143. **2026-11-30 16:47 — Delete a playlist everywhere: Playlists page (long press), the playlist's page, the player's "Playing from" window, the Add to playlist window (long press) — one confirmation.** Done after 1.136.0, not built yet.
+144. **2026-11-30 16:49 / 16:50 — Scrolling everywhere it's needed, upright and sideways: every pop-up's text scrolls when longer than the room; the alarm screen scrolls when its buttons don't fit.** Done after 1.136.0, not built yet.

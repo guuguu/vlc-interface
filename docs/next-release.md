@@ -2130,3 +2130,10 @@
 ## Delete a playlist from everywhere it's shown (requested 2026-11-30 16:47)
 - Playlists page: long press a playlist → "Delete playlist…". A playlist's own page: ⋮ → "Delete playlist…". The player's "Playing from" window: "Delete…" next to Play / Random / Load. The Add to playlist window: long press a playlist.
 - The same question each time ("Delete "name"? N items"); only the list goes, the files stay. A short note confirms it.
+
+## Scrolling everywhere, upright and sideways (requested 2026-11-30 16:49 – 16:50)
+- Every pop-up window: the part between the title and the buttons scrolls when it's longer than the room — the buttons stay in view. Sideways (little height) nothing is cut any more. Windows with a list of their own keep scrolling that list as before.
+- The pop-ups that used Android's standard window (alarm settings, the setup guide, the exit question, some ReplayGain and subtitle windows …) now use the app's own: placed over the item pressed, above the keyboard, and scrolling like the others.
+- The "ReplayGain added" and "ReplayGain wasn't written" notes scroll when sideways.
+- Alarm screen: the buttons side (sideways) and the whole screen (upright, also the half screen while it flashes) scroll when they don't fit; when they fit they stay centred as before.
+- Already scrolling, checked: the menus opened by long press (they use the larger side of the touch and scroll), the players, Settings pages, the lists.

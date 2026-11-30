@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -287,7 +286,7 @@ fun WizardScreen(nav: Navigator, page: Int) {
     }
     }
 
-    if (missing.isNotEmpty()) AlertDialog(onDismissRequest = { missing = emptyList() }, containerColor = C.panel,
+    if (missing.isNotEmpty()) AlertDialog(scrollText = false, onDismissRequest = { missing = emptyList() }, containerColor = C.panel,
         title = { Text("Not everything is set", color = C.text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {

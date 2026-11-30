@@ -1,6 +1,5 @@
 package app.vlcinterface.ui
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.layout
@@ -870,6 +869,22 @@ fun STextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
 }
 
 /**
+ * A column that stays as laid out (centred, spaced) when it fits, and scrolls when it doesn't — on a short screen,
+ * sideways, or half a screen (2026-11-30 16:49). Takes the room [modifier] gives it.
+ */
+@Composable
+fun ScrollFit(modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+              horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+              content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val h = maxHeight
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .then(if (h != androidx.compose.ui.unit.Dp.Infinity) Modifier.heightIn(min = h) else Modifier),
+            verticalArrangement = verticalArrangement, horizontalAlignment = horizontalAlignment, content = content)
+    }
+}
+
+/**
  * A list inside a pop-up window (2026-11-30 16:43): never taller than part of the screen, and it scrolls when longer
  * (playlists to add to, devices, results …) — every entry can be reached. Not for windows that already scroll their text.
  */
@@ -1522,7 +1537,7 @@ fun DetailsDialog(title: String, sections: List<Pair<String, List<Pair<String, S
         ShortNote.show("$what copied")
     }
     fun report() = detailsText(title, sections, note)
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text(title, color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1597,7 +1612,7 @@ fun shareTextFile(ctx: android.content.Context, fileName: String, text: String, 
 @Composable
 fun LogShareDialog(title: String, all: Int, errors: Int, errorsFirst: Boolean, onPick: (Boolean) -> Unit, onDismiss: () -> Unit) {
     var errOnly by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(errorsFirst && errors > 0) }
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss, containerColor = C.panel,
+    AlertDialog(onDismissRequest = onDismiss, containerColor = C.panel,
         title = { Text(title, color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

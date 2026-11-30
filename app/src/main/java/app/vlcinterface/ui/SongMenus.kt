@@ -120,7 +120,7 @@ fun SongLinksDialog(artist: String, title: String, lengthMs: Long, album: String
             }
         }
     }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Song links", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,7 +199,7 @@ fun SaveSongDialog(onDone: () -> Unit) {
     val sub = if (st.settings.saveFormat == "original") "raw" else "mp3"
     val where = (if (st.settings.saveFolder.isEmpty()) "the library root" else Uri.decode(st.settings.saveFolder).substringAfterLast(':').ifEmpty { "your folder" }) + " /$sub"
     val label = @Composable { t: String, c: androidx.compose.ui.graphics.Color -> Text(t, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text(if (pend != null || q.isNotEmpty()) "Saving" else "Save this song", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -411,7 +411,7 @@ fun SavedSongsDialog(onDone: () -> Unit) {
             confirmButton = { STextButton({ confirm = null; delete(items) }) { Text("Delete", color = C.bad, fontWeight = FontWeight.Bold) } },
             dismissButton = { STextButton({ confirm = null }) { Text("Cancel") } })
     }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Saved songs (${list.size})", color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -91,7 +91,7 @@ fun RgScanDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, initialM
     }
     LaunchedEffect(wholeFolder, folder) { val f = folder; val one = single; if (one != null) items = if (wholeFolder && f != null) f else listOf(one) }
     val rgRunning = RgScanner.state.collectAsState().value.running
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text(title, color = C.text) },
         text = {
             val scroll = rememberScrollState()
@@ -268,7 +268,7 @@ fun LibraryRgDialog(nav: Navigator, onDone: () -> Unit) {
         }, app.vlcinterface.sources.RgMode.ALBUMS_BY_TAGS, "ReplayGain — entire library", onDone)
         return
     }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("ReplayGain — entire library", color = C.text) },
         text = {
             val scroll = rememberScrollState()
@@ -315,7 +315,7 @@ fun RgFailureReport(nav: Navigator) {
     idxAsk?.let { q ->
         val names = q.pins.joinToString(", ") { "\"" + it.trim('/').substringAfterLast('/') + "\"" }
         val whenT = remember(q) { java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(q.at)) }
-        androidx.compose.material3.AlertDialog(onDismissRequest = { app.vlcinterface.sources.NetIndex.ask.value = null }, containerColor = C.panel,
+        AlertDialog(onDismissRequest = { app.vlcinterface.sources.NetIndex.ask.value = null }, containerColor = C.panel,
             title = { Text("Resume indexing?", color = C.text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,7 +350,7 @@ fun RgFailureReport(nav: Navigator) {
     }
     if (!choosingNow) folderAsk?.let { a ->
         val name = a.path.substringAfterLast('/')
-        androidx.compose.material3.AlertDialog(onDismissRequest = {}, containerColor = C.panel,
+        AlertDialog(onDismissRequest = {}, containerColor = C.panel,
             title = { Text("Write ReplayGain into \"$name\"?", color = C.text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1143,7 +1143,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     androidx.compose.material3.OutlinedTextField(sec, { sec = it.trim(); set(s.copy(spotifySecret = sec)) }, singleLine = true,
                         modifier = Modifier.fillMaxWidth().then(firstTap), label = { Text("Client Secret") },
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                    if (help) AlertDialog(onDismissRequest = { help = false }, containerColor = C.panel,
+                    if (help) AlertDialog(scrollText = false, onDismissRequest = { help = false }, containerColor = C.panel,
                         title = { Text("Spotify keys", color = C.text, modifier = Modifier.anchor("Spotify keys")) },
                         text = {
                             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
@@ -1321,7 +1321,7 @@ fun BackupScreen(nav: Navigator) {
     var preview by remember { mutableStateOf<Store.ImportPreview?>(null) }
     // Parts read when the app starts were imported (per-video choices, ReplayGain values, saved songs…): restart offered.
     var askRestart by remember { mutableStateOf(false) }
-    if (askRestart) androidx.compose.material3.AlertDialog(onDismissRequest = { askRestart = false }, containerColor = C.panel,
+    if (askRestart) AlertDialog(onDismissRequest = { askRestart = false }, containerColor = C.panel,
         title = { Text("Restart to finish the import?", color = C.text) },
         text = { Text("Some imported parts (per-video choices, ReplayGain values, saved radio songs, page choices…) are read when the app starts. Restart now to use them; otherwise they apply the next time the app opens.", color = C.text, fontSize = 14.sp) },
         confirmButton = { STextButton({ askRestart = false; exitApp(restart = true) }) { Text("Restart now", color = accent()) } },
@@ -1394,7 +1394,7 @@ fun BackupScreen(nav: Navigator) {
     }
 
     val pv = preview
-    if (pv != null) AlertDialog(
+    if (pv != null) AlertDialog(scrollText = false, 
         onDismissRequest = { preview = null },
         title = { Text("Import setup?") },
         text = {

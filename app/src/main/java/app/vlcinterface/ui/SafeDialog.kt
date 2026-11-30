@@ -1,5 +1,7 @@
 package app.vlcinterface.ui
 
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,6 +53,8 @@ fun AlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     containerColor: Color = C.panel,
+    /** false when the content scrolls by itself (a list, its own scroll) — two scrolls one in another would crash. */
+    scrollText: Boolean = true,
 ) {
     Dialog(onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -68,7 +72,9 @@ fun AlertDialog(
                     title?.let { ProvideTextStyle(MaterialTheme.typography.headlineSmall.copy(color = C.text)) { it() } }
                     // The content takes what is left and shrinks first when space gets short.
                     text?.let {
-                        Box(Modifier.weight(1f, fill = false)) {
+                        // Scrolls when longer than the room (2026-11-30 16:49), so every part of it can be reached.
+                        Box(Modifier.weight(1f, fill = false).then(if (scrollText)
+                            Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
                             CompositionLocalProvider(LocalContentColor provides C.muted) {
                                 ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = C.muted)) { it() }
                             }

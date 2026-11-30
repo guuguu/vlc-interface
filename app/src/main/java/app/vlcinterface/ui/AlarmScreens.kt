@@ -29,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -679,7 +678,7 @@ private fun CityDialog(onDone: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun search() { if (q.isBlank()) return; busy = true; note = ""; scope.launch {
         res = app.vlcinterface.alarm.Weather.search(q); busy = false; if (res.isEmpty()) note = "Nothing found (or no internet)" } }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("City", color = C.text, modifier = Modifier.anchor("City")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
@@ -845,7 +844,7 @@ private fun RootFolderDialog(onDone: () -> Unit) {
     // Top folders first (with all their songs), then each folder with songs.
     val roots = folders.orEmpty().groupBy { it.volume to (it.relativePath.substringBefore('/') + "/") }
         .map { (k, l) -> Triple(k.second, k.first, l.sumOf { it.songs }) }.sortedByDescending { it.third }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Music folder for alarms", color = C.text, modifier = Modifier.anchor("Music folder for alarms")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
@@ -912,7 +911,7 @@ private fun AlarmSoundDialog(onDone: () -> Unit) {
         }
     }
     val own = g.toneUri.isNotEmpty() && g.toneUri.startsWith("content://") && !g.toneUri.startsWith("content://media/")
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Alarm sound", color = C.text, modifier = Modifier.anchor("Alarm sound")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
@@ -1154,7 +1153,7 @@ private fun CalendarPickDialog(onDone: () -> Unit) {
     val cals = remember { app.vlcinterface.alarm.AlarmCalendar.calendars(ctx) }
     val g = Alarms.current.global
     var sel by remember { mutableStateOf(cals.firstOrNull { it.id == g.calId } ?: cals.firstOrNull()) }
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Show alarms in", color = C.text, modifier = Modifier.anchor("Show alarms in")) },
         text = {
             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
@@ -1429,7 +1428,7 @@ private fun ShortAlarmDialog(a0: ShortAlarm, onClose: () -> Unit) {
     var hh by remember { mutableStateOf("%02d".format(a0.hour)) }
     var mm by remember { mutableStateOf("%02d".format(a0.minute)) }
     val exists = ShortAlarms.list.collectAsState().value.any { it.id == a0.id }
-    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = C.panel,
+    AlertDialog(onDismissRequest = onClose, containerColor = C.panel,
         title = { Text(if (exists) "Short alarm" else "New short alarm", color = C.text) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Field("Name (e.g. Pills)", a.label) { a = a.copy(label = it) }

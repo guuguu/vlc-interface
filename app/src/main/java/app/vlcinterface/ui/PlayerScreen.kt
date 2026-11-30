@@ -1697,7 +1697,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
         onPicked(); onDone()
     }
     val canUp = start != null && zipFiles == null && where.trimEnd('/') != start.third.trimEnd('/') && where.trimEnd('/').length > start.third.trimEnd('/').length
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Subtitles from a folder", color = C.text, modifier = Modifier.anchor("Subtitles from a folder")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

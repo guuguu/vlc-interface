@@ -393,7 +393,7 @@ fun FolderContentConfirm(title: String, folderPath: String, danger: Boolean, con
     var list by remember { mutableStateOf<List<String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) { list = try { collect().sorted() } catch (_: Exception) { emptyList() } }
     val l = list
-    AlertDialog(onDismissRequest = onCancel, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onCancel, containerColor = C.panel,
         title = { Text(title, color = if (danger) C.bad else C.text) },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -470,7 +470,7 @@ private suspend fun allFolders(ctx: android.content.Context): List<FolderHit> {
  */
 @Composable
 fun DeletePlaylistDialog(pl: app.vlcinterface.data.Playlist, onDone: () -> Unit) {
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Delete \"${pl.name}\"?", color = C.text) },
         text = { Text("${pl.items.size} items. Only the playlist is deleted; the music and video files stay where they are.", color = C.text, fontSize = 14.sp) },
         confirmButton = { STextButton({

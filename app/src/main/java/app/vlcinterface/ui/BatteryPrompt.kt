@@ -202,6 +202,7 @@ fun RgAutoSummaryHost() {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
             .border(1.dp, accent().copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text("✓  ReplayGain added", color = accent(), fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(if (ok == s.songs.size) "All ${s.songs.size} song${if (s.songs.size == 1) "" else "s"} of \"${s.folder}\" were scanned."
@@ -243,6 +244,7 @@ fun RgRecentAskHost() {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
             .border(1.dp, C.bad.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text("⚠  ReplayGain wasn't written", color = C.bad, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text("\"$t\"", color = C.text, fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -290,7 +292,7 @@ fun WifiLostHost() {
     val radio = cur?.isRadio == true
     val curMeta = st.stations.firstOrNull { it.url == cur?.uri }?.meta ?: ""
     val light = if (!radio) emptyList() else st.stations.filter { s -> g.bitrateOf(s.meta).let { it in 1..128 } && !s.meta.contains("flac", true) && s.url != cur?.uri }
-    AlertDialog(onDismissRequest = {}, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = {}, containerColor = C.panel,
         title = { Text("Wi-Fi lost — mobile data in use", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,7 +339,7 @@ fun MobileIdleHost() {
     val ask by g.idleAsk.collectAsState()
     if (!ask) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    AlertDialog(onDismissRequest = {}, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = {}, containerColor = C.panel,
         title = { Text("Use mobile data again?", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -477,7 +479,7 @@ fun NasPickDialog(onClose: () -> Unit) {
             confirmButton = { STextButton({ if (ip.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))) { v.addAddress(src, ip); addFor = null; recheck++ } }) { Text("Add", color = accent()) } },
             dismissButton = { STextButton({ addFor = null }) { Text("Cancel") } })
     }
-    AlertDialog(onDismissRequest = onClose, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onClose, containerColor = C.panel,
         title = { Text("NAS and network shares", color = C.text) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

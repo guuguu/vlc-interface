@@ -534,7 +534,7 @@ fun SubZipPickDialog(nav: Navigator) {
     val z by SubZipPick.files.collectAsState()
     val (name, files) = z ?: return
     val item = App.instance.player.state.collectAsState().value.item
-    androidx.compose.material3.AlertDialog(onDismissRequest = { SubZipPick.files.value = null }, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = { SubZipPick.files.value = null }, containerColor = C.panel,
         title = { Text(name, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
@@ -1267,7 +1267,7 @@ private fun AddFolderDialog(src: app.vlcinterface.data.Source, onDone: () -> Uni
     }
     val path = android.net.Uri.decode(uri.substringAfter("://").substringAfter('/', "")).let { "/" + it.trimEnd('/') }
     val already = path in src.pins
-    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+    AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
         title = { Text("Add a folder · ${src.name.ifBlank { src.host }}", color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
