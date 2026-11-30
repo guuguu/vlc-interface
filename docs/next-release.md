@@ -2169,3 +2169,6 @@
 
 ## Just the symbol on two buttons (requested 2026-11-30 19:59 / 20:02)
 - The alarms page ⚙ and the ⋮ of each item in a playlist (song and radio playlists) show only the symbol, no button shape. All other buttons keep the button body.
+
+## Snoozed alarm: the screen can be opened again to stop it (reported 2026-11-30 20:04)
+- After Snooze, opening the alarm screen again (the banner on top of the app, the notification) closed it again after a moment, so the snoozed alarm couldn't be stopped. Now the screen goes away only right after Snooze is pressed on it; opened again while snoozed it stays, showing "Snoozed until …" and Dismiss alarm (with the pattern, when one is set).

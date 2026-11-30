@@ -80,7 +80,13 @@ private fun AlarmScreen(close: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     LaunchedEffect(u.phase) { if (u.phase == "idle") { delay(400); close() } }
     // Snoozed (2026-11-30 15:44): back to what was on screen before; the alarm screen comes back when it rings again.
-    LaunchedEffect(u.phase) { if (u.phase == "snoozed") { delay(600); close() } }
+    // Only when Snooze was pressed on this screen (2026-11-30 20:04): opened again while snoozed (banner, notification)
+    // it stays, so the alarm can be stopped.
+    var seenPhase by remember { mutableStateOf(u.phase) }
+    LaunchedEffect(u.phase) {
+        val was = seenPhase; seenPhase = u.phase
+        if (u.phase == "snoozed" && was != "snoozed") { delay(600); close() }
+    }
     var pattern by remember(u.phase) { mutableStateOf(false) }
     val g = Alarms.current.global
     fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
