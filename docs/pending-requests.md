@@ -181,12 +181,12 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 129. **2026-11-29 20:45 — Screen-on sun bright orange and 20 % bigger.** In 1.135.0.
 130. **2026-11-29 20:47 — Settings sliders for video Audio sync per Bluetooth device (in step with the player bar).** In 1.135.0.
 131. **2026-11-29 20:49 — Rotate: still picture left on screen — the unused surface hidden.** In 1.135.0.
-132. **2026-11-30 15:33 — Output change: no old-level bit before the start volume.** Not built yet.
-133. **2026-11-30 15:33 — RGain button Track / Album / Off; Album without a value → note, then Off.** Not built yet.
-134. **2026-11-30 15:33 — Buttons keep their size in every state (tiles sized for all labels, one pill weight).** Not built yet.
-135. **2026-11-30 15:33 — Scans set album values for songs of the same album; only a missing track value starts the automatic scan.** Not built yet.
-136. **2026-11-30 15:33 — Every short pop-up follows the "Short pop-ups stay for" setting.** Not built yet.
-137. **2026-11-30 15:33 — Album ReplayGain from the player did nothing (recent songs dropped despite re-scan).** Not built yet.
-138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** Not built yet.
-139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** Not built yet.
-140. **2026-11-30 15:55 — App icon: rounded white frame, triangle with black + orange outlines.** Not built yet.
+132. **2026-11-30 15:33 — Output change: no old-level bit before the start volume.** In 1.136.0.
+133. **2026-11-30 15:33 — RGain button Track / Album / Off; Album without a value → note, then Off.** In 1.136.0.
+134. **2026-11-30 15:33 — Buttons keep their size in every state (tiles sized for all labels, one pill weight).** In 1.136.0.
+135. **2026-11-30 15:33 — Scans set album values for songs of the same album; only a missing track value starts the automatic scan.** In 1.136.0.
+136. **2026-11-30 15:33 — Every short pop-up follows the "Short pop-ups stay for" setting.** In 1.136.0.
+137. **2026-11-30 15:33 — Album ReplayGain from the player did nothing (recent songs dropped despite re-scan).** In 1.136.0.
+138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** In 1.136.0.
+139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** In 1.136.0.
+140. **2026-11-30 15:55 — App icon: rounded white frame, triangle with black + orange outlines.** In 1.136.0.
