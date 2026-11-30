@@ -202,3 +202,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 150. **2026-11-30 17:35 — The main colour set in Settings used everywhere: also outside the pages (help pop-ups, short notes) and the notification; alarm screen stays yellow (17:37: keep-screen-on symbol and background-work button stay as they were).** In 1.138.0.
 151. **2026-11-30 17:42 — The new button look, states, symbols and colours also on the radio and video players.** In 1.138.0.
 152. **2026-11-30 17:44 / 17:45 — Never twice in a list, silently: playlists (same file once; one playlist per name), stations, library folders; the queue as before; the note after adding gives the number of duplicates not added (17:48 / 17:49).** In 1.138.0.
+153. **2026-11-30 19:28 — A WhatsApp call didn't pause the songs player: calls of any app pause the players, playback goes on after the call.** Done after 1.138.0, not built yet.

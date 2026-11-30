@@ -2162,3 +2162,7 @@
 ## Never twice in a list, silently (requested 2026-11-30 17:44 – 17:45)
 - Whatever adds to a list, a duplicate never gets in, and nothing is said about it: a playlist holds each file once (a .cue track by its own start), a new playlist with a name already used joins the existing one, a station is kept once (by its address), a folder once in a library's folders; the queue already took each item once.
 - (17:48) The note after adding says what was added and how many duplicates were left out (17:49): "8 added to the queue · 4 duplicates not added"; all of them duplicates: "4 duplicates not added" — for the queue (song menus, folders, Songs list, playlists, album) and Add to playlist.
+
+## Calls of any app pause the players (reported 2026-11-30 19:28)
+- A WhatsApp call didn't pause the songs player: WhatsApp (and other call apps) may only ask the other apps to lower their sound, which the app ignores for notifications. Now a call pauses: when a call app asks for the sound, and also when the phone is in a call (ringing, phone call, voice / video call of any app) — checked once a second while something plays (Android 10 doesn't announce it).
+- When the call is over, playback goes on where it was — not if you paused by hand meanwhile. Pressing play during a call plays (that call doesn't pause it again). Each call pause is written to the app's log.

@@ -1404,12 +1404,49 @@ class PlayerController(private val context: Context, private val store: Store) {
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; pause() }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (mp.isPlaying) { resumeOnGain = true; mp.pause() } }
-                // Pop-ups and notifications never lower the sound.
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {}
+                // Pop-ups and notifications never lower the sound — but a call (WhatsApp and other call apps can ask
+                // only this) pauses, like a phone call (2026-11-30 19:28).
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() }
                 AudioManager.AUDIOFOCUS_GAIN -> { ducked = false; mp.setVolume((100 * fadeK).toInt()); if (resumeOnGain) { resumeOnGain = false; if (!BatteryGuard.blocked(silent = true)) mp.play() } }
             }
         }, main)
         .build()
+
+    /**
+     * Calls of any app pause the players (2026-11-30 19:28: a WhatsApp call didn't). Not every call app takes the sound
+     * from the players, so the phone's call state is watched too (ringing, in a call, in a voice / video call), once a
+     * second while something plays or a call paused it — Android 10 has no notice for it. Paused by a call: plays on
+     * when the call is over (not if paused by hand in between).
+     */
+    @Volatile private var callPaused = false
+    /** Played by hand during a call: that call doesn't pause it again. */
+    @Volatile private var callOverride = false
+    private fun inCallMode(): Boolean = try {
+        am.mode == AudioManager.MODE_RINGTONE || am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
+            || (android.os.Build.VERSION.SDK_INT >= 30 && am.mode == AudioManager.MODE_CALL_SCREENING)
+    } catch (_: Exception) { false }
+    private fun callPause() {
+        if (!mp.isPlaying || callOverride) return
+        callPaused = true; resumeOnGain = false; mp.pause()
+        try { ServerLog.log(CrashLog.KEY, "info", "player", "", false, "Paused for a call") } catch (_: Exception) {}
+    }
+    private val callWatch = object : Runnable {
+        override fun run() {
+            try {
+                if (mp.isPlaying && inCallMode()) callPause()
+                else if (!inCallMode() && (callPaused || callOverride)) {
+                    callOverride = false
+                    if (!callPaused) { main.postDelayed(this, 1000); return }
+                    callPaused = false
+                    // Back after the call, unless paused by hand meanwhile or something else holds the sound.
+                    if (!_state.value.userPaused && _state.value.item != null && !BatteryGuard.blocked(silent = true)) {
+                        am.requestAudioFocus(focusRequest); mp.play()
+                    }
+                }
+            } catch (_: Exception) {}
+            main.postDelayed(this, 1000)
+        }
+    }
 
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) { if (store.current.settings.pauseOnDisconnect) pause() }
@@ -1417,6 +1454,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     init {
         context.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
+        main.postDelayed(callWatch, 1500)
     }
 
     // ---------- login prompts from libVLC (SMB, FTP, SFTP, HTTP auth) ----------
@@ -2884,10 +2922,10 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     fun togglePause() {
         if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() }
-        else { if (BatteryGuard.blocked()) return; am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
+        else { if (BatteryGuard.blocked()) return; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
     }
-    fun resume() { if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() } }
-    fun pause() { if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() } }
+    fun resume() { callPaused = false; callOverride = inCallMode(); if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() } }
+    fun pause() { callPaused = false; if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() } }
     /**
      * Set when the sleep timer closed the player. Kept across the app being closed, so the pop-up shows when the app
      * is opened next; cleared when seen.
