@@ -186,7 +186,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 134. **2026-11-30 15:33 — Buttons keep their size in every state (tiles sized for all labels, one pill weight).** In 1.136.0.
 135. **2026-11-30 15:33 — Scans set album values for songs of the same album; only a missing track value starts the automatic scan.** In 1.136.0.
 136. **2026-11-30 15:33 — Every short pop-up follows the "Short pop-ups stay for" setting.** In 1.136.0.
-137. **2026-11-30 15:33 — Album ReplayGain from the player did nothing (recent songs dropped despite re-scan).** In 1.136.0 — still to be seen on the phone.
+137. **2026-11-30 15:33 — Album ReplayGain from the player did nothing (recent songs dropped despite re-scan).** In 1.136.0 — confirmed working on the phone (2026-11-30).
 138. **2026-11-30 15:33 — Visualisation ahead per device and pattern, kept; on / off switch (on by default).** In 1.136.0.
 139. **2026-11-30 15:44 — Alarm screen: Close removed; I'm awake keeps the background check (ring again if not moved); snooze returns to the previous screen.** In 1.136.0.
 140. **2026-11-30 15:55 — App icon: rounded white frame, triangle with black + orange outlines.** In 1.136.0.
