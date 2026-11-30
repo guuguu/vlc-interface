@@ -387,7 +387,7 @@ fun VisArea(modifier: Modifier) {
     var acc by remember { mutableStateOf(0f) }
     val dens = androidx.compose.ui.platform.LocalDensity.current
     Box(modifier.pointerInput(Unit) {
-        detectHorizontalDragGestures(onDragStart = { if (!VisSync.enabled) VisSync.setEnabled(true); dragging = true; acc = VisSync.shown.toFloat() },
+        detectHorizontalDragGestures(onDragStart = { if (!VisSync.enabled) VisSync.turn(true); dragging = true; acc = VisSync.shown.toFloat() },
             onDragEnd = { dragging = false }, onDragCancel = { dragging = false }) { ch, dx ->
             ch.consume()
             acc = (acc + with(dens) { dx.toDp().value } * 4f).coerceIn(0f, VisSync.MAX.toFloat())
@@ -1200,7 +1200,7 @@ fun VisualisationSettings() {
             Column(Modifier.padding(horizontal = 4.dp, vertical = (6 * sg()).dp)) {
                 LaunchedEffect(v.effect) { VisSync.apply() }
                 ToggleRow("Pictures ahead of the sound", if (VisSync.enabled) "On: the value below is used" else "Off: the pictures follow the sound as it's heard",
-                    VisSync.enabled) { VisSync.setEnabled(it) }
+                    VisSync.enabled) { VisSync.turn(it) }
                 if (VisSync.enabled) SliderArea("Ahead by", "${VisSync.shown} ms", Modifier.padding(horizontal = 8.dp), labelMod = Modifier.explain("Pictures ahead of the sound")) {
                     ThinSlider(VisSync.shown.toFloat(), { VisSync.set(Math.round(it / 10f) * 10) }, valueRange = 0f..VisSync.MAX.toFloat(),
                         onHoldStill = { if (AutoHelp.ok("vis", "syncHelp")) syncHelp = true })
@@ -1551,7 +1551,7 @@ object VisSync {
         try { prefs().edit().putInt(key(device, effect()), c).apply() } catch (_: Exception) {}
         app.vlcinterface.player.NativeAudio.visAhead(if (enabled) c else 0)
     }
-    fun setEnabled(on: Boolean) { try { prefs().edit().putBoolean("on", on).apply() } catch (_: Exception) {}; apply() }
+    fun turn(on: Boolean) { try { prefs().edit().putBoolean("on", on).apply() } catch (_: Exception) {}; apply() }
     fun deviceName() = device.ifEmpty { "this output" }
     const val MAX = 3000
 }
