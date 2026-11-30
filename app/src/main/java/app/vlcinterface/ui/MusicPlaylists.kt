@@ -399,7 +399,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 }
                 if (!radio) Box(Modifier.padding(top = 4.dp)) { CtlBtn("−${st.settings.doubleTapSeekSec}", 44) { player.seekBy(-st.settings.doubleTapSeekSec * 1000L) } }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size((76 * btnScale()).dp).liteShadow(CircleShape).clip(CircleShape).background(accent()).guardClick("play") { player.togglePause() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size((76 * btnScale()).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("play") { player.togglePause() }, contentAlignment = Alignment.Center) {
                     Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (26 * btnScale()).sp, fontWeight = FontWeight.Bold)
                 }
                 }
@@ -444,7 +444,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // reset-sound button (Sleep is under the play button since the 2026-11-28 mock-up). The sine button: scrolls the page to the tone sliders (centred in the free space; as far as
             // the page goes when they're near its end). Shown only when the tone sliders are on.
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).clip(CircleShape)
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
                     .background(Color(0x24FFFFFF)).guardClick("sine") {
                         val vc = viewBox[0]?.takeIf { it.isAttached }; val tc = toneBox[0]?.takeIf { it.isAttached }
                         if (vc == null || tc == null) ShortNote.show("The tone sliders aren't on this page (Look → player rows)")
@@ -482,7 +482,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 if (resetFlash) LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); resetFlash = false }
                 // Reset sound (2026-11-28 mock-up v3): the sine button crossed by a red line. A slightly long press puts
                 // Loudness, Treble and Preamp back to 0 and removes the item's own sound profile; a tap only says so.
-                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).clip(CircleShape)
+                if (st.settings.toneSliders && "tone" in playerRowOrder(setsP, radio)) Box(Modifier.size(30.dp).liteShadow(CircleShape).hairEdge(BtnLook.edge, CircleShape).clip(CircleShape)
                     .background(if (resetFlash) Color(0xFFD64541) else Color(0x24FFFFFF)).combinedClickable(
                         onClick = { ShortNote.hint("Hold to reset Loudness, Treble and Preamp to 0 (and forget this " + (if (radio) "station" else "song") + "'s sound profile)") },
                         onLongClick = { player.resetTone(); resetFlash = true; ShortNote.show("Sound reset: Loudness, Treble and Preamp at 0") }),
@@ -814,7 +814,8 @@ private fun JumpToTimeDialog(len: Long, onDismiss: () -> Unit, onJump0: (Long) -
                     cell(sec, "sec", atSec) { atSec = true }
                     // Jump to the time shown (e.g. the same place again).
                     val acc = accent()
-                    androidx.compose.foundation.Canvas(Modifier.padding(start = 6.dp).size(44.dp).clip(RoundedCornerShape(8.dp)).clickable { go() }) {
+                    val goMod = Modifier.padding(start = 6.dp).size(44.dp).hairEdge(BtnLook.edge, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { go() }
+                    androidx.compose.foundation.Canvas(goMod) {
                         val path = androidx.compose.ui.graphics.Path().apply {
                             moveTo(size.width * 0.23f, size.height * 0.14f)
                             lineTo(size.width * 0.86f, size.height * 0.5f)
@@ -2479,7 +2480,7 @@ fun ClearQueueButton(big: Boolean = false) {
     if (p.queue.size < 2) return
     if (big) STextButton({ ask = true }, danger = true) { Text("Empty", color = C.bad) }
     else Text("Empty", color = C.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V))
+        modifier = Modifier.btnLook(BtnState.DANGER, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V))
     if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.panel,
         title = { Text("Empty the queue?", color = C.text) },
         text = { Text(if (p.item != null) "All ${p.queue.size - 1} other items leave the queue. \"${p.item?.title}\" plays on."
@@ -2501,7 +2502,7 @@ fun SaveQueueButton(modifier: Modifier = Modifier, tile: Boolean = false) {
     }
     if (tile) Tile("Save queue", modifier, color = accent()) { pick() }
     else Text("Save", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+        modifier = Modifier.btnLook(BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable {
             val cur = p.item
             val ser = cur?.let { app.vlcinterface.player.Episodes.parse(it.fileName.ifEmpty { android.net.Uri.decode(it.uri.substringAfterLast('/')) }) }?.series
             name = ser?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }?.takeIf { it.isNotBlank() }

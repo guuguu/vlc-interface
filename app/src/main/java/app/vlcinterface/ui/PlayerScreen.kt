@@ -611,7 +611,7 @@ private fun BoxScope.ControlsOverlayBody(
         Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { RoundBtn("⏮", 44) { NextBtn.tapPrev(); onTouch() } }
         RoundBtn("−10", 52) { player.seekBy(-10_000); onTouch() }
         val k = btnScale()
-        Box(Modifier.size(maxOf((if (compact) 60 else 76) * k, 56f).dp).clip(CircleShape).background(accent()).guardClick("vplay") { player.togglePause(); onTouch() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(maxOf((if (compact) 60 else 76) * k, 56f).dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay") { player.togglePause(); onTouch() }, contentAlignment = Alignment.Center) {
             Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = maxOf(24 * k, 20f).sp, fontWeight = FontWeight.Bold)
         }
         RoundBtn("+10", 52) { player.seekBy(10_000); onTouch() }
@@ -832,7 +832,7 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
                 listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "→")).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { k ->
-                            Box(Modifier.size(width = keyW.dp, height = keyH.dp).clip(RoundedCornerShape(10.dp)).background(C.card).clickable { key(k) },
+                            Box(Modifier.size(width = keyW.dp, height = keyH.dp).btnLook(BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { key(k) },
                                 contentAlignment = Alignment.Center) {
                                 Text(k, color = if (k == "→") accent() else C.text, fontSize = keyFont.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -894,7 +894,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         FitRow(Modifier.fillMaxWidth(), arrangement = Arrangement.SpaceEvenly, minGap = 8.dp) {
             Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { UnderBtn("⏮") { NextBtn.tapPrev() } }
             UnderBtn("−10") { player.seekBy(-10_000) }
-            Box(Modifier.size(60.dp).clip(CircleShape).background(accent()).guardClick("vplay2") { player.togglePause() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(60.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay2") { player.togglePause() }, contentAlignment = Alignment.Center) {
                 Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
             UnderBtn("+10") { player.seekBy(10_000) }
@@ -1231,7 +1231,7 @@ private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () ->
         if (status.isNotEmpty()) Text(status, color = C.muted, fontSize = 13.sp)
         results?.forEachIndexed { ri, r ->
             Row(Modifier.fillMaxWidth().then(if (ri < reqs.size) Modifier.bringIntoViewRequester(reqs[ri]) else Modifier)
-                .clip(RoundedCornerShape(10.dp)).background(if (ri == at) accent().copy(alpha = 0.25f) else C.card).clickable { use(r) }
+                .btnLook(if (ri == at) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { use(r) }
                 .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.match, color = if (r.hashMatch) C.ok else C.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (r.hashMatch) Color(0xFF1E3A27) else Color(0xFF2A2F38)).padding(horizontal = 6.dp, vertical = 3.dp))
@@ -1494,7 +1494,7 @@ private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, on
         SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.bg).padding(3.dp)) {
             listOf("Subtitle sync", "Sound sync").forEachIndexed { i, l ->
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (which == i) Color(0xFF2A2F38) else Color.Transparent).clickable { onSwitch(i) },
+                Box(Modifier.weight(1f).btnLook(if (which == i) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { onSwitch(i) },
                     contentAlignment = Alignment.Center) { Text(l, color = if (which == i) C.text else C.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(vertical = BTN_PAD_V)) }
             }
@@ -1708,7 +1708,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                 if (zipFiles != null || canUp) {
                     val parentName = if (zipFiles != null) android.net.Uri.decode(where.trimEnd('/').substringAfterLast('/'))
                         else android.net.Uri.decode(where.trimEnd('/').substringBeforeLast('/').trimEnd('/').substringAfterLast('/')).ifEmpty { "/" }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).clickable {
+                    Row(Modifier.fillMaxWidth().btnLook(BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable {
                         if (zipFiles != null) zipFiles = null else where = where.trimEnd('/').substringBeforeLast('/') + if (start.first != null) "/" else ""
                     }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("⬆", color = accent(), fontSize = 32.sp, modifier = Modifier.padding(end = 10.dp))

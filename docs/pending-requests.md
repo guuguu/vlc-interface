@@ -200,3 +200,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 148. **2026-11-30 17:31 — The smallest symbols doubled in size (symbol-only marks of 16 sp or less, and those at the default size).** Done after 1.137.0, not built yet.
 149. **2026-11-30 17:34 — Button labels without their own colour in the app's main colour; the same main colour everywhere (notification; 17:40: alarm screen stays yellow).** Done after 1.137.0, not built yet.
 150. **2026-11-30 17:35 — The main colour set in Settings used everywhere: also outside the pages (help pop-ups, short notes) and the notification; alarm screen stays yellow (17:37: keep-screen-on symbol and background-work button stay as they were).** Done after 1.137.0, not built yet.
+151. **2026-11-30 17:42 — The new button look, states, symbols and colours also on the radio and video players.** Done after 1.137.0, not built yet.
