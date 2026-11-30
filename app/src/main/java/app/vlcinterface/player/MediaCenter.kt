@@ -209,7 +209,7 @@ class MediaCenter(private val ctx: Context, private val player: PlayerController
             // The same orange square in every state, only the symbol changes (▶ playing, ⏸ paused) — 2026-11-21 11:44.
             // Android draws status-bar symbols white only; the orange shows in the shade and on the lock screen.
             .setSmallIcon(if (st.isPlaying) app.vlcinterface.R.drawable.ic_stat_play else app.vlcinterface.R.drawable.ic_stat_pause)
-            .setColor(0xFFFF8A3D.toInt())
+            .setColor(appAccent())
             .setContentTitle(title)
             .setContentText(text)
             .apply { if (sub.isNotEmpty()) setSubText(sub) }
@@ -250,7 +250,7 @@ class MediaCenter(private val ctx: Context, private val player: PlayerController
         lines.forEach { style.addLine(it) }
         val n = Notification.Builder(ctx, CHANNEL_NEXT)
             .setSmallIcon(app.vlcinterface.R.drawable.ic_stat_next)      // same orange square, ⏭
-            .setColor(0xFFFF8A3D.toInt())
+            .setColor(appAccent())
             .setContentTitle("Up next")
             .setContentText(lines.joinToString("   "))
             .setStyle(style)
@@ -278,3 +278,6 @@ class MediaCenter(private val ctx: Context, private val player: PlayerController
         const val A_FWD = "fwd10"
     }
 }
+
+/** The app's main colour (Settings → Look), for the notification too (2026-11-30 17:34). */
+private fun appAccent(): Int = try { app.vlcinterface.App.instance.store.current.settings.accent.toInt() } catch (_: Throwable) { 0xFFFF8A3D.toInt() }

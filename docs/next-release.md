@@ -2152,3 +2152,8 @@
 
 ## The smallest symbols doubled (requested 2026-11-30 17:31)
 - Every symbol shown on its own at 16 sp or less (or at the default text size) is twice as big: ✕ (search bars, queue and Up next rows, sources, settings search history, panels), ▲ ▼ of the search bars, 🔍 🔎 📁 📂, ⬆, ↺ (tone reset), ▤, ⚠, the ▶ and ✓ marks of the folder and video lists. Labels that start with a symbol and go on with a name keep their text size.
+
+## The app's main colour everywhere (requested 2026-11-30 17:34)
+- Window buttons whose label had no colour of its own (Cancel, Close, Back …) now use the app's main colour, like OK / Create; red stays for Delete and the like, faded for inactive ones.
+- The alarm screen uses the main colour set in Settings → Look instead of its own gold (Stop / Snooze / I'm awake, the times, the pattern dots).
+- The playback notification's colour follows the main colour set in Settings.

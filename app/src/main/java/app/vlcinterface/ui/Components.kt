@@ -957,7 +957,8 @@ private fun TextHugButton(onClick: () -> Unit, modifier: Modifier, enabled: Bool
     val shape = RoundedCornerShape(16.dp)
     // Every text button has the app's button body (2026-11-30 17:25); inactive when it can't be pressed.
     val st = if (!enabled) BtnState.INACTIVE else state
-    val fg = if (st == BtnState.MAIN || st == BtnState.INACTIVE || st == BtnState.DANGER) btnText(st) else C.text
+    // A label without its own colour is in the app's main colour (2026-11-30 17:34), like OK / Create everywhere.
+    val fg = if (st == BtnState.MAIN || st == BtnState.INACTIVE || st == BtnState.DANGER) btnText(st) else accent()
     val k = btnK()
     Row(modifier.btnLook(st, shape).clip(shape)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = BTN_PAD_H * k, vertical = BTN_PAD_V * k)

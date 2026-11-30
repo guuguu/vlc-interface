@@ -198,3 +198,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 146. **2026-11-30 17:14 — Player Repeat button: three states All → One → Off (Off stops after the last item).** Done after 1.137.0, not built yet.
 147. **2026-11-30 17:25 / 17:26 — Every button looks like a button (body + very thin edge), five states app-wide (normal / active / main / danger / inactive), sizes follow the screen (mock-up approved).** Done after 1.137.0, not built yet.
 148. **2026-11-30 17:31 — The smallest symbols doubled in size (symbol-only marks of 16 sp or less, and those at the default size).** Done after 1.137.0, not built yet.
+149. **2026-11-30 17:34 — Button labels without their own colour in the app's main colour; the same main colour everywhere (alarm screen, notification).** Done after 1.137.0, not built yet.
