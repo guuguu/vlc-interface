@@ -194,11 +194,11 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 142. **2026-11-30 16:44 — App icon on the phone: shrunk onto a white plate (old-style icon) → adaptive icon, the phone's icon shape is dark with the white frame inside.** In 1.137.0.
 143. **2026-11-30 16:47 — Delete a playlist everywhere: Playlists page (long press), the playlist's page, the player's "Playing from" window, the Add to playlist window (long press) — one confirmation.** In 1.137.0.
 144. **2026-11-30 16:49 / 16:50 — Scrolling everywhere it's needed, upright and sideways: every pop-up's text scrolls when longer than the room; the alarm screen is made smaller to fit instead (16:54: resize, not scroll).** In 1.137.0.
-145. **2026-11-30 17:08 — Scroll bar (the Songs list's: thin line on the right, drag along it to jump) on every window, menu and submenu, and page that scrolls.** Done after 1.137.0, not built yet.
-146. **2026-11-30 17:14 — Player Repeat button: three states All → One → Off (Off stops after the last item).** Done after 1.137.0, not built yet.
-147. **2026-11-30 17:25 / 17:26 — Every button looks like a button (body + very thin edge), five states app-wide (normal / active / main / danger / inactive), sizes follow the screen (mock-up approved).** Done after 1.137.0, not built yet.
-148. **2026-11-30 17:31 — The smallest symbols doubled in size (symbol-only marks of 16 sp or less, and those at the default size).** Done after 1.137.0, not built yet.
-149. **2026-11-30 17:34 — Button labels without their own colour in the app's main colour; the same main colour everywhere (notification; 17:40: alarm screen stays yellow).** Done after 1.137.0, not built yet.
-150. **2026-11-30 17:35 — The main colour set in Settings used everywhere: also outside the pages (help pop-ups, short notes) and the notification; alarm screen stays yellow (17:37: keep-screen-on symbol and background-work button stay as they were).** Done after 1.137.0, not built yet.
-151. **2026-11-30 17:42 — The new button look, states, symbols and colours also on the radio and video players.** Done after 1.137.0, not built yet.
-152. **2026-11-30 17:44 / 17:45 — Never twice in a list, silently: playlists (same file once; one playlist per name), stations, library folders; the queue as before; the note after adding gives the number of duplicates not added (17:48 / 17:49).** Done after 1.137.0, not built yet.
+145. **2026-11-30 17:08 — Scroll bar (the Songs list's: thin line on the right, drag along it to jump) on every window, menu and submenu, and page that scrolls.** In 1.138.0.
+146. **2026-11-30 17:14 — Player Repeat button: three states All → One → Off (Off stops after the last item).** In 1.138.0.
+147. **2026-11-30 17:25 / 17:26 — Every button looks like a button (body + very thin edge), five states app-wide (normal / active / main / danger / inactive), sizes follow the screen (mock-up approved).** In 1.138.0.
+148. **2026-11-30 17:31 — The smallest symbols doubled in size (symbol-only marks of 16 sp or less, and those at the default size).** In 1.138.0.
+149. **2026-11-30 17:34 — Button labels without their own colour in the app's main colour; the same main colour everywhere (notification; 17:40: alarm screen stays yellow).** In 1.138.0.
+150. **2026-11-30 17:35 — The main colour set in Settings used everywhere: also outside the pages (help pop-ups, short notes) and the notification; alarm screen stays yellow (17:37: keep-screen-on symbol and background-work button stay as they were).** In 1.138.0.
+151. **2026-11-30 17:42 — The new button look, states, symbols and colours also on the radio and video players.** In 1.138.0.
+152. **2026-11-30 17:44 / 17:45 — Never twice in a list, silently: playlists (same file once; one playlist per name), stations, library folders; the queue as before; the note after adding gives the number of duplicates not added (17:48 / 17:49).** In 1.138.0.
