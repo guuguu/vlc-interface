@@ -535,6 +535,9 @@ class PlayerController(private val context: Context, private val store: Store) {
             _state.value.item?.let { if (it.endMs <= 0) QueueLength.noteLength(it.uri, ms) }
         }
         override fun m3Buffering(pct: Float) { if (m3Active) _state.value = _state.value.copy(buffering = pct) }
+        override fun m3Note(msg: String, ok: Boolean) {
+            ServerLog.log("sound-engine", "m3", "Media3", "", ok, msg, _state.value.item?.uri ?: "")
+        }
         override fun m3Error(msg: String) {
             if (!m3Active) return
             val s = _state.value; val item = s.item ?: return

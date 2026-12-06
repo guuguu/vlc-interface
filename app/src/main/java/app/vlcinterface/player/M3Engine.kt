@@ -46,6 +46,8 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         fun m3Time(ms: Long)
         fun m3Length(ms: Long)
         fun m3Buffering(pct: Float)
+        /** A line for the Sound engine log (ok = information, else shown as an error). */
+        fun m3Note(msg: String, ok: Boolean)
     }
 
     val dsp = AppDsp()
@@ -59,13 +61,14 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
 
     private fun player(): ExoPlayer {
         exo?.let { return it }
-        val hi = bits >= 24
+        val hi = bits >= 24 && !floatBad
         // 24-bit: the decoder hands over float samples (FLAC 24-bit etc. kept whole), the app's processing works on them
         // and a float track goes to Android's mixer. 16-bit: 16-bit samples, processed in float, dithered back to 16.
         // The processing sits in the output sink itself (DspSink), in front of Media3's own steps, in both modes.
         val rf = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp)
+                DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp,
+                    { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } })
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setEnableAudioFloatOutput(hi)
         val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper()).build()
         // Audio focus, ducking, calls and notifications are handled by the app's own player (as with libVLC).
@@ -123,8 +126,21 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
     }
 
+    /** 24-bit output found not to work on this phone (timing check): 16-bit for the rest of this run. */
+    @Volatile var floatBad = false
+        private set
+    private fun floatFailed() {
+        if (floatBad || bits < 24) return
+        floatBad = true
+        val p = exo ?: return
+        val was = active; val pos = p.currentPosition; val play = p.playWhenReady
+        stopTicks(); p.release(); exo = null
+        cb.m3Note("24-bit output didn't play right on this phone — the new engine plays 16-bit until the app restarts", false)
+        if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
+    }
+
     /** What reaches the output now, for the Sound engine card and the log. */
-    fun outInfo(): String = dsp.info()
+    fun outInfo(): String = dsp.info() + if (floatBad && bits >= 24) " — 24-bit didn't work on this phone, 16-bit used" else ""
 
     /** Stereo peaks (0…1) of the sound being heard now — matched by playing time, not by what was just decoded. */
     fun peaks(out: FloatArray) {
@@ -170,28 +186,85 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
 /**
  * The output sink with the app's processing in front: each decoded buffer is processed once (into its own copy) before
  * Media3's sink gets it. Buffers arrive with their playing time, which the meters use.
+ *
+ * Checks (2026-12-06 23:36 — log of prj007 0.2.0, Samsung A56 / Android 17: every buffer reached the output lasting
+ * half its playing time — "Unexpected audio track timestamp discontinuity", expected +209 ms, got +418 ms):
+ * - samples the decoder calls 24-bit (float) are looked at before anything is played: 16-bit samples handed over as
+ *   float (out-of-range / NaN / denormal values) → the output is set up again as 16-bit and they're read as 16-bit;
+ * - each buffer's length is compared with the time to the next one: if they keep disagreeing (6 in a row), [onMismatch]
+ *   is told once (the engine then goes on in 16-bit).
  */
 @UnstableApi
-class DspSink(sink: AudioSink, private val dsp: AppDsp) : ForwardingAudioSink(sink) {
+class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (String, Boolean) -> Unit, private val onMismatch: () -> Unit) : ForwardingAudioSink(sink) {
     private var pcm = false
     private var lastIn: ByteBuffer? = null
     private var lastPts = Long.MIN_VALUE
     private var copy: ByteBuffer = ByteBuffer.allocateDirect(0)
+    private var fmt: Format? = null
+    private var bufSize = 0
+    private var outCh: IntArray? = null
+    private var floatChecks = 0
+    private var prevPts = -1L; private var prevUs = 0L; private var off = 0; private var told = false; private var good = 0
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         pcm = inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW && inputFormat.pcmEncoding in
             intArrayOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT)
+        fmt = inputFormat; bufSize = specifiedBufferSize; outCh = outputChannels
         if (pcm) dsp.configure(inputFormat.sampleRate, inputFormat.channelCount, inputFormat.pcmEncoding)
         else dsp.info = "not PCM (" + (inputFormat.sampleMimeType ?: "?") + ") — no processing"
-        lastIn = null
+        floatChecks = if (pcm && inputFormat.pcmEncoding == C.ENCODING_PCM_FLOAT) 6 else 0
+        lastIn = null; prevPts = -1L; off = 0; good = 0; told = false
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
+
+    /** 1 = not float audio (16-bit samples called float), 0 = real float audio, -1 = too quiet to tell. */
+    private fun floatVerdict(b: ByteBuffer): Int {
+        val d = b.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        var n = 0; var bad = 0; var k = 0
+        while (d.remaining() >= 4 && k < 4096) {
+            val x = d.float; k++
+            if (x == 0f) continue
+            n++
+            val a = abs(x)
+            if (x.isNaN() || x.isInfinite() || a > 8f || a < 1e-12f) bad++
+        }
+        if (n < 64) return -1
+        return if (bad * 5 > n) 1 else 0
+    }
+
+    private fun as16() {
+        val f = fmt ?: return
+        val f16 = f.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+        fmt = f16; floatChecks = 0
+        dsp.configure(f16.sampleRate, f16.channelCount, C.ENCODING_PCM_16BIT)
+        dsp.info = dsp.info + " (the decoder said 24-bit, gave 16-bit)"
+        super.configure(f16, bufSize, outCh)
+        onNote("The phone's decoder said 24-bit (float) but gave 16-bit samples — read as 16-bit (" + f16.sampleRate + " Hz)", false)
+    }
+
+    private fun frameBytes(): Int = when (fmt?.pcmEncoding) { C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_32BIT -> 4; C.ENCODING_PCM_24BIT -> 3; else -> 2 } * (fmt?.channelCount ?: 2).coerceAtLeast(1)
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         if (!pcm) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         // The same buffer offered again (the sink was full): hand over the same processed copy, not a second pass.
         if (buffer !== lastIn || presentationTimeUs != lastPts) {
+            if (floatChecks > 0) when (floatVerdict(buffer)) { 1 -> as16(); 0 -> floatChecks-- }
             val n = buffer.remaining()
+            // Length check: this buffer's length (as the format says) against the time to the next buffer.
+            val rate = (fmt?.sampleRate ?: 0).coerceAtLeast(1)
+            if (prevPts >= 0 && presentationTimeUs > prevPts && prevUs > 0) {
+                val real = presentationTimeUs - prevPts
+                if (real > prevUs * 13 / 10 || real < prevUs * 10 / 13) {
+                    off++
+                    if (off == 6 && !told) {
+                        told = true
+                        onNote("Output timing wrong: buffers last " + prevUs / 1000 + " ms by their format but come every " + real / 1000 +
+                            " ms (" + dsp.info + ")", false)
+                        onMismatch()
+                    }
+                } else { off = 0; if (++good == 20) onNote("Output check OK: " + dsp.info, true) }
+            }
+            prevPts = presentationTimeUs; prevUs = n.toLong() / frameBytes() * 1_000_000L / rate
             if (copy.capacity() < n) copy = ByteBuffer.allocateDirect(n + n / 2).order(ByteOrder.nativeOrder())
             copy.clear()
             dsp.process(buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN), copy, presentationTimeUs)
@@ -203,8 +276,8 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp) : ForwardingAudioSink(si
         return done
     }
 
-    override fun flush() { lastIn = null; dsp.flush(); super.flush() }
-    override fun reset() { lastIn = null; dsp.flush(); super.reset() }
+    override fun flush() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.flush() }
+    override fun reset() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.reset() }
 }
 
 /**
