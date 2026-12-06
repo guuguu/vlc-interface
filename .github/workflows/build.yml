@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, prj007 ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
@@ -39,6 +39,12 @@ jobs:
             NAME="${BASE}-build${GITHUB_RUN_NUMBER}"
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          # prj007 (its own app on its own branch): its own APK name, release tag and title, marked pre-release.
+          if [[ "$GITHUB_REF" == refs/heads/prj007 ]]; then
+            echo "app=prj007" >> "$GITHUB_OUTPUT"; echo "tag=prj007-v$NAME" >> "$GITHUB_OUTPUT"; echo "title=prj007 $NAME" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=vlc-interface" >> "$GITHUB_OUTPUT"; echo "tag=v$NAME" >> "$GITHUB_OUTPUT"; echo "title=vlc interface $NAME" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Settings search index
         run: python3 tools/gen_settings_index.py
@@ -48,12 +54,12 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/vlc-interface-${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/${{ steps.ver.outputs.app }}-${{ steps.ver.outputs.name }}.apk"
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vlc-interface-${{ steps.ver.outputs.name }}
+          name: ${{ steps.ver.outputs.app }}-${{ steps.ver.outputs.name }}
           path: out/*.apk
           # Old test builds aren't needed: each one is deleted after 3 days (no storage piling up).
           retention-days: 3
@@ -64,9 +70,9 @@ jobs:
         if: contains(github.event.head_commit.message, '[release]') || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.name }}
-          name: vlc interface ${{ steps.ver.outputs.name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.title }}
           target_commitish: ${{ github.sha }}
-          prerelease: false
+          prerelease: ${{ steps.ver.outputs.pre }}
           files: out/*.apk
           generate_release_notes: true

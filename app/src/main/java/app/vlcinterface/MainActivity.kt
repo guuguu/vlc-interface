@@ -34,6 +34,15 @@ class MainActivity : ComponentActivity() {
         try { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, app.vlcinterface.alarm.ClockDream::class.java),
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
         try { App.instance.servicesOn() } catch (_: Exception) {}
+        // prj007 (2026-12-06 22:42): vlc interface is closed completely when prj007 opens — asked to quit (it closes like
+        // Exit), and its process ended if it was in the background. The two never play at once.
+        if (packageName != "app.vlcinterface") try {
+            sendBroadcast(android.content.Intent("app.vlcinterface.QUIT").setPackage("app.vlcinterface").putExtra("from", "prj007"),
+                "app.vlcinterface.permission.QUIT")
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try { getSystemService(android.app.ActivityManager::class.java).killBackgroundProcesses("app.vlcinterface") } catch (_: Exception) {}
+            }, 2_000)
+        } catch (_: Exception) {}
         BgStartNote.update(this, "Running")
         // The kept queue is loaded when the screen opens (not at the process start, see App.onCreate).
         try { if (App.instance.player.state.value.item == null) app.vlcinterface.player.QueueKeeper.restore(App.instance.player) } catch (_: Exception) {}

@@ -5,6 +5,8 @@
     <!-- prj007 (same signing key) may ask this app to close when it starts (2026-12-06 22:42). -->
     <permission android:name="app.vlcinterface.permission.QUIT" android:protectionLevel="signature" />
     <uses-permission android:name="app.vlcinterface.permission.QUIT" />
+    <!-- prj007: closes vlc interface completely when it starts (backup for apps signed differently). -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -51,6 +53,10 @@
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="mms" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="rtsp" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="rtmp" /></intent>
+    </queries>
+
+    <queries>
+        <package android:name="app.vlcinterface" />
     </queries>
 
     <application

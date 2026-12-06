@@ -34,7 +34,7 @@ object BgStartNote {
             NotificationChannel(CH, "App running", NotificationManager.IMPORTANCE_MIN).apply { setSound(null, null); enableVibration(false); setShowBadge(false) })
         val open = PendingIntent.getActivity(ctx, ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_cone)
-            .setContentTitle("vlc interface is running").setContentText(text)
+            .setContentTitle(ctx.getString(R.string.app_name) + " is running").setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setOnlyAlertOnce(true)
             .setOngoing(true).setShowWhen(false).build()
     }

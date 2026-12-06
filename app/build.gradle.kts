@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.vlcinterface"
+        applicationId = "app.prj007"   // prj007: its own app, installed beside vlc interface
         minSdk = 29          // Android 10 and newer (2026-11-28: Huawei / EMUI 12 = Android 10)
         targetSdk = 36
         versionCode = appVersionCode
