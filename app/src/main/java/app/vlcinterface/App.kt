@@ -66,17 +66,20 @@ class App : Application() {
                     val secs = (System.currentTimeMillis() - exitAt) / 1000
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         val f = firstEntry
-                        if (f != "the screen (opened)") ServerLog.log("player", "start", "", "", false,
-                            "App started again $secs s after Exit — first: ${f ?: "nothing of the app in 3 s (Android started the process by itself)"}")
+                        // 2026-12-06 18:12 ("installing another app launched the application"): Android 12 starts an app's
+                        // process by itself at times (another app installed, the system's own housekeeping) without asking
+                        // anything of it — nothing of the app runs, and it closes again. Noted as information, not an error.
+                        if (f != null && f != "the screen (opened)") ServerLog.log("player", "start", "", "", false,
+                            "App started again $secs s after Exit — first: $f")
                         // 2026-12-06 (Android 12: after Exit the app came back each time a battery level was reached):
                         // started by Android with nothing of the app asking for it, nothing open and nothing playing —
                         // it closes again at once, saying nothing.
                         if (f == null && !uiStarted && !everPlayed && MainActivity.instance == null &&
                             app.vlcinterface.alarm.Alarms.active.isEmpty()) {
-                            ServerLog.log("player", "start", "", "", true, "Started by Android after Exit with nothing to do: closed again")
+                            ServerLog.log("player", "start", "", "", true, "Android started the app's process by itself $secs s after Exit (e.g. another app installed) — nothing of the app was asked for: closed again")
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
                         }
-                    }, 3_000)
+                    }, 1_500)
                 }
             }
             getSharedPreferences("volkeep", MODE_PRIVATE).edit().remove("exitAt").apply()
