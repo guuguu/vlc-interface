@@ -2232,3 +2232,6 @@
 
 ## Sleep timer keeps the app's clock screen saver (reported 2026-12-06 02:19)
 - When the sleep timer closed the player while the app's clock was the screen saver (charging), the app's screen saver went away and Android's own one showed. Now the sleep timer closes everything else but leaves the clock screen saver as it is — it keeps showing, and it's the one Android uses next time too; the app's process ends by itself when the screen saver ends. (Exit by hand still switches it off until the app is opened again.)
+
+## List rows: just the symbols (reported 2026-12-06 02:37)
+- The small buttons in every list's rows (✕, ⋮, ★, ▶, ⓘ, ↻) no longer have a frame or background — just the symbol, still as easy to tap. Buttons outside lists keep their look.

@@ -987,7 +987,7 @@ fun QueueScreen(nav: Navigator) {
                         { player.state.value.queue.indexOfFirst { it.uri == q.uri } }, { player.state.value.queue.size }) { a, d -> player.moveInQueue(a, d) })
                         .padding(horizontal = 10.dp, vertical = lrDp(10)))
                     if (q.durationMs > 0) Text(fmtTime(q.durationMs), color = C.muted, fontSize = 13.sp)
-                    if (i != p.index) SymButton({ player.removeFromQueue(i) }, size = lrBtn()) { Text("✕", color = C.muted, fontSize = 28.sp) }
+                    if (i != p.index) SymButton({ player.removeFromQueue(i) }, size = lrBtn(), plain = true) { Text("✕", color = C.muted, fontSize = 28.sp) }
                     androidx.compose.foundation.layout.Box {
                         FileMenu(nav, q, qMenu == i, { qMenu = -1 }, FileMenuExtras(
                             onMoveUp = if (i > 0) ({ player.moveInQueue(i, -1) }) else null,
@@ -1894,7 +1894,7 @@ private fun RadioPanel(nav: Navigator) {
                                     x.copy(stations = l)
                                 } }).padding(horizontal = 8.dp, vertical = lrDp(4)))
                         Box {
-                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { menu = s.id }.padding(horizontal = 10.dp))
+                            Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { menu = s.id }.padding(horizontal = 10.dp))
                             SDropdownMenu(menu == s.id, { menu = null }) {
                                 SMenuItem({ Text("▶  Play") }, { menu = null; player.playStation(s.name, s.url) })
                                 SMenuItem({ Text("Rename…") }, { menu = null; rename = s })
@@ -2001,11 +2001,11 @@ fun StationSearch() {
                         MarqueeText(r.name, C.text, Modifier.fillMaxWidth(), fontSize = 14.sp, lineHeight = 16.sp, list = "radioFind")
                         if (r.meta.isNotEmpty()) Text(stationMetaShort(r.meta), color = if (r.isFlac) C.bad.copy(alpha = 0.8f) else C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(if (fav) BtnState.ACTIVE else BtnState.NORMAL).clickable {
+                    Text(if (fav) "★" else "☆", color = accent(), fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable {
                         toggleFavourite(r.name, r.url, r.meta, r.favicon)
                     }.padding(horizontal = 8.dp))
                     Box {
-                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { rMenu = true }.padding(horizontal = 10.dp))
+                        Text("⋮", color = C.text, fontSize = 20.sp, lineHeight = 20.sp, modifier = Modifier.clickable { rMenu = true }.padding(horizontal = 10.dp))
                         SDropdownMenu(rMenu, { rMenu = false }) {
                             SMenuItem({ Text("▶  Play") }, { rMenu = false; player.playStation(r.name, r.url) })
                             SMenuItem({ Text(if (fav) "Remove from favourites" else "Add to favourites") }, { rMenu = false; toggleFavourite(r.name, r.url, r.meta, r.favicon) })

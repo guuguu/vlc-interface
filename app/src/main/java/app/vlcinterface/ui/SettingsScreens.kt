@@ -132,7 +132,7 @@ fun SettingsScreen(nav: Navigator) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(w, color = C.text, fontSize = 12.sp, maxLines = 1,
                         modifier = Modifier.clickable { SettingsSearch.query = w }.padding(start = 10.dp, end = 4.dp))
-                    Text("✕", color = C.muted, fontSize = 22.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { SettingsSearch.forget(w) }.padding(start = 2.dp, end = 9.dp))
+                    Text("✕", color = C.muted, fontSize = 22.sp, modifier = Modifier.clickable { SettingsSearch.forget(w) }.padding(start = 2.dp, end = 9.dp))
                 }
             }
         }

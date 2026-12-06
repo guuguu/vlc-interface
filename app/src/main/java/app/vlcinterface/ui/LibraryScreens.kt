@@ -440,7 +440,7 @@ fun InternalTab(nav: Navigator) {
                             App.instance.store.update { s -> s.copy(scanned = s.scanned + (f.id to System.currentTimeMillis())) }
                             reload++; busy = ""
                         }
-                    }) {
+                    }, plain = true) {
                         if (busy == f.id) CircularProgressIndicator(Modifier.size(18.dp), color = accent(), strokeWidth = 2.dp)
                         else SymIcon(Icons.Filled.Refresh, "Rescan ${f.name}", tint = C.muted)
                     }
@@ -785,8 +785,8 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
             val (label, col) = when (online) { null -> "…" to C.muted; true -> "Online" to C.ok; false -> "Offline" to C.muted }
             Text(label, color = col, fontSize = 12.sp)
             if (s.zone == Zone.INTERNET) Text(if (s.wifiOnly) " Wi-Fi only" else " Any network", color = C.muted, fontSize = 11.sp)
-            SymButton({ nav.go(Screen.LogPage(ServerLog.keyOf(s.host))) }) { SymIcon(Icons.Filled.Info, "Log for ${s.name}", tint = C.muted) }
-            SymButton({ nav.go(Screen.EditSource(s.zone, s.id)) }) { SymIcon(Icons.Filled.MoreVert, "Edit ${s.name}", tint = C.muted) }
+            SymButton({ nav.go(Screen.LogPage(ServerLog.keyOf(s.host))) }, plain = true) { SymIcon(Icons.Filled.Info, "Log for ${s.name}", tint = C.muted) }
+            SymButton({ nav.go(Screen.EditSource(s.zone, s.id)) }, plain = true) { SymIcon(Icons.Filled.MoreVert, "Edit ${s.name}", tint = C.muted) }
         }
         if (twin) Text("🔗 Linked to the LAN location — same folders, index and login, reached through the VPN. Its addresses and Delete are on the LAN card.",
             color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
@@ -1158,8 +1158,8 @@ fun StationRow(name: String, meta: String, fav: Boolean, onFav: () -> Unit, onLo
             if (playing) Text("▶ playing", color = a, fontSize = 12.sp, maxLines = 1)
             if (meta.isNotEmpty()) Text(stationMetaShort(meta), color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        SymButton(onFav) { SymIcon(Icons.Filled.Star, if (fav) "Remove from favourites" else "Add to favourites", tint = if (fav) accent() else C.muted) }
-        SymButton(onPlay) { SymIcon(Icons.Filled.PlayArrow, "Play $name", tint = accent()) }
+        SymButton(onFav, plain = true) { SymIcon(Icons.Filled.Star, if (fav) "Remove from favourites" else "Add to favourites", tint = if (fav) accent() else C.muted) }
+        SymButton(onPlay, plain = true) { SymIcon(Icons.Filled.PlayArrow, "Play $name", tint = accent()) }
     }
 }
 
@@ -1205,7 +1205,7 @@ fun StreamsTab(nav: Navigator) {
                         Text(s.host, color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text("Reload list", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    SymButton({ App.instance.store.update { x -> x.copy(sources = x.sources.filterNot { it.id == s.id }) } }) { Text("✕", color = C.muted, fontSize = 28.sp) }
+                    SymButton({ App.instance.store.update { x -> x.copy(sources = x.sources.filterNot { it.id == s.id }) } }, plain = true) { Text("✕", color = C.muted, fontSize = 28.sp) }
                 }
             }
         }

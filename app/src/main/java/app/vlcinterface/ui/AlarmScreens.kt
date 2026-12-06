@@ -277,7 +277,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
                                 Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x1FFFFFFF)).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(Alarm.whenText(Alarm(mode = "once", date = d)), color = C.text, fontSize = 13.sp)
-                                    Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { a = a.copy(dates = a.dates - d); showHelp(a) }.padding(horizontal = 6.dp))
+                                    Text("✕", color = C.text, fontSize = SYM, modifier = Modifier.clickable { a = a.copy(dates = a.dates - d); showHelp(a) }.padding(horizontal = 6.dp))
                                 }
                             }
                             Pill("+ Add dates") { datesAsk = true }
@@ -1216,7 +1216,7 @@ private fun AlarmHistory(nav: Navigator, exclude: String = "") {
                         AlarmSetNote.show(re)
                     }
                 })
-                Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.btnLook(BtnState.DANGER).clickable {
+                Text("✕", color = C.bad, fontSize = SYM, modifier = Modifier.clickable {
                     Alarms.delete(al.id); ShortNote.show("${al.timeText} deleted from the history")
                 }.padding(horizontal = 14.dp, vertical = 8.dp))
             }
