@@ -27,6 +27,8 @@ object QueueLength {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var running = false
     private val waiting = java.util.concurrent.ConcurrentLinkedDeque<PlayItem>()
+    @Volatile private var netFails = 0
+    @Volatile private var netRestUntil = 0L
 
     /** The item's length in ms, or -1 when not known yet (a lookup is started for it). */
     fun of(item: PlayItem): Long {
@@ -83,6 +85,9 @@ object QueueLength {
         // Network: only at home (over the VPN nothing but playing), and only while its NAS can be used now.
         if (app.vlcinterface.sources.VpnLink.overVpn(u)) return 0
         if (app.vlcinterface.sources.NetIndex.blockedNow(item)) return 0
+        // 2026-12-06 16:29: two network reads in a row that didn't finish (the NAS not sending files) → network lookups
+        // rest 3 minutes; those items are asked again later.
+        if (System.currentTimeMillis() < netRestUntil) { asked.remove(item.uri); return 0 }
         val lib = App.instance.player.libVlc
         val url = when {
             u.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> {
@@ -97,6 +102,10 @@ object QueueLength {
         if (u.startsWith("smb://") && item.user.isNotEmpty()) { m.addOption(":smb-user=${item.user}"); m.addOption(":smb-pwd=${item.password}") }
         // A read that doesn't finish (NAS not answering): the Media is released later, not under libVLC's feet.
         var done = false
-        return try { done = VlcRelease.parse(m); if (done) m.duration.coerceAtLeast(0) else 0 } finally { VlcRelease.release(m, done) }
+        return try {
+            done = VlcRelease.parse(m)
+            if (done) netFails = 0 else if (++netFails >= 2) { netFails = 0; netRestUntil = System.currentTimeMillis() + 180_000L; asked.remove(item.uri) }
+            if (done) m.duration.coerceAtLeast(0) else 0
+        } finally { VlcRelease.release(m, done) }
     }
 }

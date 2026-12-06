@@ -139,6 +139,13 @@ object Urls {
 /** Browsing through libVLC itself: SMB, NFS, FTP(S), SFTP and UPnP/DLNA. */
 object VlcBrowse {
     private val main = Handler(Looper.getMainLooper())
+    /**
+     * Browsers given up on (no answer in time), held here until libVLC says it has finished with them (2026-12-06
+     * 16:29, Android 17: the 1.148 fix left them referenced only by themselves — Java's garbage collector freed them
+     * while libVLC still worked on them, and libVLC's next event crashed the app). Released at their end, or after
+     * 10 minutes at the latest.
+     */
+    private val abandonedBrowsers: MutableSet<MediaBrowser> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     suspend fun browse(uri: String, user: String = "", pass: String = "", timeoutMs: Long = 25_000): Result<List<Entry>> {
         App.instance.player.setCredentials(user, pass)
@@ -163,7 +170,7 @@ object VlcBrowse {
                         override fun onBrowseEnd() {
                             val b = holder[0]
                             holder[0] = null
-                            main.post { b?.release() }
+                            main.post { if (b != null) { abandonedBrowsers.remove(b); try { b.release() } catch (_: Throwable) {} } }
                             if (cont.isActive) cont.resume(out.toList())
                         }
                     }, main)
@@ -172,7 +179,13 @@ object VlcBrowse {
                     // showed (14:11, "No folders or subtitle files here" next to Episode 15.en.srt). The app filters its own lists.
                     browser.setIgnoreFileTypes("db,ini,sfv,lnk,url")
                     browser.browse(Uri.parse(VpnLink.route(uri)), MediaBrowser.Flag.Interact or MediaBrowser.Flag.NoSlavesAutodetect)
-                    cont.invokeOnCancellation { abandoned.set(true) }
+                    cont.invokeOnCancellation {
+                        abandoned.set(true)
+                        holder[0]?.let { b ->
+                            abandonedBrowsers.add(b)
+                            main.postDelayed({ if (abandonedBrowsers.remove(b)) { holder[0] = null; try { b.release() } catch (_: Throwable) {} } }, 600_000L)
+                        }
+                    }
                 }
             }
         }
