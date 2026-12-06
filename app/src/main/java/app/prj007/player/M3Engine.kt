@@ -1,0 +1,476 @@
+package app.prj007.player
+
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * prj007's own engine, step 1: music (2026-12-06 22:52). Android's Media3 player decodes (the phone's decoders: FLAC,
+ * MP3, AAC / M4A, Opus, Vorbis, WAV …); the app's sound processing — the same as in vlc interface's native engine:
+ * level and balance (Preamp, ReplayGain, per-output Preamp), the 10 Loudness bands, the Treble band (shelf / peak) and
+ * a limiter on overs — runs on every buffer in [AppDsp]. NAS songs come through the app's own SMB / SFTP bridges
+ * (local HTTP), phone songs by their content address. Radio and videos stay on libVLC until steps 2 and 3.
+ */
+@UnstableApi
+class M3Engine(private val ctx: Context, private val cb: Callbacks) {
+    interface Callbacks {
+        fun m3Playing()
+        fun m3Paused()
+        fun m3Ended()
+        fun m3Error(msg: String)
+        fun m3Time(ms: Long)
+        fun m3Length(ms: Long)
+        fun m3Buffering(pct: Float)
+        /** A line for the Sound engine log (ok = information, else shown as an error). */
+        fun m3Note(msg: String, ok: Boolean)
+    }
+
+    val dsp = AppDsp()
+    private val main = Handler(Looper.getMainLooper())
+    private var exo: ExoPlayer? = null
+    @Volatile var duck = 1f
+        set(v) { field = v; applyVol() }
+    @Volatile var appVol = 1f
+        set(v) { field = v; applyVol() }
+    private var lastLen = -1L
+
+    private fun player(): ExoPlayer {
+        exo?.let { return it }
+        val hi = bits >= 24 && !floatBad
+        // 24-bit: the decoder hands over float samples (FLAC 24-bit etc. kept whole), the app's processing works on them
+        // and a float track goes to Android's mixer. 16-bit: 16-bit samples, processed in float, dithered back to 16.
+        // The processing sits in the output sink itself (DspSink), in front of Media3's own steps, in both modes.
+        val rf = object : DefaultRenderersFactory(ctx) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp,
+                    { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } })
+        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setEnableAudioFloatOutput(hi)
+        val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper()).build()
+        // Audio focus, ducking, calls and notifications are handled by the app's own player (as with libVLC).
+        p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+        p.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_BUFFERING -> cb.m3Buffering(p.bufferedPercentage.toFloat().coerceIn(0f, 99f))
+                    Player.STATE_READY -> { cb.m3Buffering(100f); noteLength(p) }
+                    Player.STATE_ENDED -> { stopTicks(); cb.m3Ended() }
+                    else -> {}
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) { cb.m3Playing(); startTicks() } else if (p.playbackState != Player.STATE_ENDED) { stopTicks(); if (!p.playWhenReady) cb.m3Paused() }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                stopTicks()
+                cb.m3Error(error.errorCodeName + (error.cause?.message?.let { ": $it" } ?: ""))
+            }
+        })
+        exo = p
+        applyVol()
+        preferred?.let { p.setPreferredAudioDevice(it) }
+        return p
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val p = exo ?: return
+            cb.m3Time(p.currentPosition.coerceAtLeast(0))
+            noteLength(p)
+            main.postDelayed(this, 250)
+        }
+    }
+    private fun startTicks() { main.removeCallbacks(tick); main.post(tick) }
+    private fun stopTicks() { main.removeCallbacks(tick) }
+    private fun noteLength(p: ExoPlayer) {
+        val d = p.duration
+        if (d != C.TIME_UNSET && d > 0 && d != lastLen) { lastLen = d; cb.m3Length(d) }
+    }
+    private fun applyVol() { exo?.volume = (duck * appVol).coerceIn(0f, 1f) }
+
+    /** Output bits: 16 or 24 (float). A change rebuilds the player and carries on at the same place. */
+    var bits = 24
+        private set
+    private var lastUrl = ""
+    fun setBits(b: Int) {
+        val nb = if (b >= 24) 24 else 16
+        if (nb == bits) return
+        bits = nb
+        val p = exo ?: return
+        val was = active; val pos = p.currentPosition; val play = p.playWhenReady
+        stopTicks(); p.release(); exo = null
+        if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
+    }
+
+    /** 24-bit output found not to work on this phone (timing check): 16-bit for the rest of this run. */
+    @Volatile var floatBad = false
+        private set
+    private fun floatFailed() {
+        if (floatBad || bits < 24) return
+        floatBad = true
+        val p = exo ?: return
+        val was = active; val pos = p.currentPosition; val play = p.playWhenReady
+        stopTicks(); p.release(); exo = null
+        cb.m3Note("24-bit output didn't play right on this phone — the new engine plays 16-bit until the app restarts", false)
+        if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
+    }
+
+    /** What reaches the output now, for the Sound engine card and the log. */
+    fun outInfo(): String = dsp.info() + if (floatBad && bits >= 24) " — 24-bit didn't work on this phone, 16-bit used" else ""
+
+    /** Stereo peaks (0…1) of the sound being heard now — matched by playing time, not by what was just decoded. */
+    fun peaks(out: FloatArray) {
+        val p = exo
+        if (p == null || !p.isPlaying) { out[0] = 0f; out[1] = 0f; return }
+        dsp.peaksAt(p.currentPosition * 1000L, out)
+    }
+
+    /** Opens [url] (http(s)://, content://, file path) at [startMs] and plays (or stays paused). */
+    fun open(url: String, startMs: Long, play: Boolean) {
+        val p = player()
+        lastLen = -1L; lastUrl = url
+        val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
+        p.setMediaItem(MediaItem.fromUri(uri), startMs.coerceAtLeast(0))
+        p.prepare()
+        p.playWhenReady = play
+    }
+
+    val active: Boolean get() = exo?.let { it.playbackState != Player.STATE_IDLE } ?: false
+    val isPlaying: Boolean get() = exo?.let { it.playWhenReady && (it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING) } ?: false
+    val paused: Boolean get() = exo?.let { !it.playWhenReady && it.playbackState != Player.STATE_IDLE && it.playbackState != Player.STATE_ENDED } ?: false
+    val time: Long get() = exo?.currentPosition?.coerceAtLeast(0) ?: 0L
+    val length: Long get() = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: -1L
+
+    fun play() { exo?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.playWhenReady = true } }
+    fun pause() { exo?.playWhenReady = false }
+    fun stop() { stopTicks(); exo?.let { it.playWhenReady = false; it.stop() } }
+    fun seek(ms: Long) { exo?.seekTo(ms.coerceAtLeast(0)) }
+    fun setRate(r: Float) { exo?.setPlaybackSpeed(r.coerceIn(0.25f, 4f)) }
+    val rate: Float get() = exo?.playbackParameters?.speed ?: 1f
+    fun release() { stopTicks(); exo?.release(); exo = null }
+
+    /** The output picked in the app (a Bluetooth device, the speaker …); 0 = Android's own choice. */
+    private var preferred: AudioDeviceInfo? = null
+    fun preferDevice(id: Int) {
+        preferred = if (id <= 0) null else try {
+            ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
+        } catch (_: Exception) { null }
+        exo?.setPreferredAudioDevice(preferred)
+    }
+}
+
+/**
+ * The output sink with the app's processing in front: each decoded buffer is processed once (into its own copy) before
+ * Media3's sink gets it. Buffers arrive with their playing time, which the meters use.
+ *
+ * Checks (2026-12-06 23:36 — log of prj007 0.2.0, Samsung A56 / Android 17: every buffer reached the output lasting
+ * half its playing time — "Unexpected audio track timestamp discontinuity", expected +209 ms, got +418 ms):
+ * - samples the decoder calls 24-bit (float) are looked at before anything is played: 16-bit samples handed over as
+ *   float (out-of-range / NaN / denormal values) → the output is set up again as 16-bit and they're read as 16-bit;
+ * - each buffer's length is compared with the time to the next one: if they keep disagreeing (6 in a row), [onMismatch]
+ *   is told once (the engine then goes on in 16-bit).
+ */
+@UnstableApi
+class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (String, Boolean) -> Unit, private val onMismatch: () -> Unit) : ForwardingAudioSink(sink) {
+    private var pcm = false
+    private var lastIn: ByteBuffer? = null
+    private var lastPts = Long.MIN_VALUE
+    private var copy: ByteBuffer = ByteBuffer.allocateDirect(0)
+    private var fmt: Format? = null
+    private var bufSize = 0
+    private var outCh: IntArray? = null
+    private var floatChecks = 0
+    private var prevPts = -1L; private var prevUs = 0L; private var off = 0; private var told = false; private var good = 0
+
+    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        pcm = inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW && inputFormat.pcmEncoding in
+            intArrayOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT)
+        fmt = inputFormat; bufSize = specifiedBufferSize; outCh = outputChannels
+        if (pcm) dsp.configure(inputFormat.sampleRate, inputFormat.channelCount, inputFormat.pcmEncoding)
+        else dsp.info = "not PCM (" + (inputFormat.sampleMimeType ?: "?") + ") — no processing"
+        floatChecks = if (pcm && inputFormat.pcmEncoding == C.ENCODING_PCM_FLOAT) 6 else 0
+        lastIn = null; prevPts = -1L; off = 0; good = 0; told = false
+        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+    }
+
+    /** 1 = not float audio (16-bit samples called float), 0 = real float audio, -1 = too quiet to tell. */
+    private fun floatVerdict(b: ByteBuffer): Int {
+        val d = b.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        var n = 0; var bad = 0; var k = 0
+        while (d.remaining() >= 4 && k < 4096) {
+            val x = d.float; k++
+            if (x == 0f) continue
+            n++
+            val a = abs(x)
+            if (x.isNaN() || x.isInfinite() || a > 8f || a < 1e-12f) bad++
+        }
+        if (n < 64) return -1
+        return if (bad * 5 > n) 1 else 0
+    }
+
+    private fun as16() {
+        val f = fmt ?: return
+        val f16 = f.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+        fmt = f16; floatChecks = 0
+        dsp.configure(f16.sampleRate, f16.channelCount, C.ENCODING_PCM_16BIT)
+        dsp.info = dsp.info + " (the decoder said 24-bit, gave 16-bit)"
+        super.configure(f16, bufSize, outCh)
+        onNote("The phone's decoder said 24-bit (float) but gave 16-bit samples — read as 16-bit (" + f16.sampleRate + " Hz)", false)
+    }
+
+    private fun frameBytes(): Int = when (fmt?.pcmEncoding) { C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_32BIT -> 4; C.ENCODING_PCM_24BIT -> 3; else -> 2 } * (fmt?.channelCount ?: 2).coerceAtLeast(1)
+
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (!pcm) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        // The same buffer offered again (the sink was full): hand over the same processed copy, not a second pass.
+        if (buffer !== lastIn || presentationTimeUs != lastPts) {
+            if (floatChecks > 0) when (floatVerdict(buffer)) { 1 -> as16(); 0 -> floatChecks-- }
+            val n = buffer.remaining()
+            // Length check: this buffer's length (as the format says) against the time to the next buffer.
+            val rate = (fmt?.sampleRate ?: 0).coerceAtLeast(1)
+            if (prevPts >= 0 && presentationTimeUs > prevPts && prevUs > 0) {
+                val real = presentationTimeUs - prevPts
+                if (real > prevUs * 13 / 10 || real < prevUs * 10 / 13) {
+                    off++
+                    if (off == 6 && !told) {
+                        told = true
+                        onNote("Output timing wrong: buffers last " + prevUs / 1000 + " ms by their format but come every " + real / 1000 +
+                            " ms (" + dsp.info + ")", false)
+                        onMismatch()
+                    }
+                } else { off = 0; if (++good == 20) onNote("Output check OK: " + dsp.info, true) }
+            }
+            prevPts = presentationTimeUs; prevUs = n.toLong() / frameBytes() * 1_000_000L / rate
+            if (copy.capacity() < n) copy = ByteBuffer.allocateDirect(n + n / 2).order(ByteOrder.nativeOrder())
+            copy.clear()
+            dsp.process(buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN), copy, presentationTimeUs)
+            copy.flip()
+            lastIn = buffer; lastPts = presentationTimeUs
+        }
+        val done = super.handleBuffer(copy, presentationTimeUs, encodedAccessUnitCount)
+        if (done) { buffer.position(buffer.limit()); lastIn = null }
+        return done
+    }
+
+    override fun flush() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.flush() }
+    override fun reset() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.reset() }
+}
+
+/**
+ * The app's sound processing for the new engine, in float whatever comes in (16-bit, 24-bit, 32-bit or float samples);
+ * written back in the same format — TPDF dither when that's 16-bit. Same filters as the native engine (vlciaudio.c):
+ * 10 peaking bands at 60 … 16 000 Hz for Loudness, one high shelf or peak for Treble, gains gliding buffer by buffer
+ * and the level ramping inside each buffer (no clicks), a soft limiter on overs. Peaks are kept every 10 ms with their
+ * playing time, for the stereo meters.
+ */
+class AppDsp {
+    private val nb = 10
+    private val eqF = floatArrayOf(60f, 170f, 310f, 600f, 1000f, 3000f, 6000f, 12000f, 14000f, 16000f)
+    private val eqQ = floatArrayOf(0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 1.8f, 2.4f, 2.4f)
+    @Volatile private var tGainL = 1f
+    @Volatile private var tGainR = 1f
+    @Volatile private var limit = false
+    private val eqTarget = FloatArray(nb)
+    @Volatile private var trebleTarget = 0f
+    @Volatile private var trebleType = 0
+    @Volatile private var trebleHz = 4000f
+    @Volatile private var trebleW = 0.6f
+    @Volatile private var trebleGen = 1
+    @Volatile var info = ""
+
+    private var sr = 48000; private var ch = 2; private var enc = C.ENCODING_PCM_16BIT
+    private val eqCur = FloatArray(nb); private val eqUsed = FloatArray(nb) { 99f }
+    private val bq = Array(nb) { FloatArray(5) }
+    private val z = Array(nb) { Array(2) { FloatArray(2) } }
+    private var trCur = 0f; private var trUsed = 99f; private var trGenUsed = 0
+    private val ts = FloatArray(5); private val tz = Array(2) { FloatArray(2) }
+    private var prevL = -1f; private var prevR = -1f
+    private var rnd = 22222
+
+    /** Level (linear, per side), limiter on/off, 10 band gains in dB + the 11th value: treble in dB. */
+    fun set(l: Float, r: Float, lim: Boolean, eq: FloatArray) {
+        for (b in 0 until nb) eqTarget[b] = if (b < eq.size) eq[b] else 0f
+        trebleTarget = if (eq.size > nb) eq[nb] else 0f
+        tGainL = l; tGainR = r; limit = lim
+    }
+    fun treble(peak: Boolean, hz: Float, w: Float) {
+        val t = if (peak) 1 else 0
+        if (t != trebleType || hz != trebleHz || w != trebleW) { trebleType = t; trebleHz = hz; trebleW = w; trebleGen++ }
+    }
+
+    fun configure(rate: Int, channels: Int, encoding: Int) {
+        sr = rate; ch = channels.coerceAtLeast(1); enc = encoding
+        info = (when (encoding) { C.ENCODING_PCM_FLOAT -> "24-bit (float)"; C.ENCODING_PCM_24BIT -> "24-bit"; C.ENCODING_PCM_32BIT -> "32-bit"; else -> "16-bit" }) +
+            " · " + rate + " Hz · " + channels + " ch"
+        flush()
+    }
+    fun info(): String = info
+
+    fun flush() {
+        for (b in 0 until nb) { eqUsed[b] = 99f; z[b][0].fill(0f); z[b][1].fill(0f) }
+        trUsed = 99f; tz[0].fill(0f); tz[1].fill(0f); prevL = -1f
+        synchronized(ring) { count = 0; lastReadUs = Long.MIN_VALUE }
+    }
+
+    // ---- meters: peaks every 10 ms with their playing time ----
+    private val ring = LongArray(1024); private val ringL = FloatArray(1024); private val ringR = FloatArray(1024)
+    private var head = 0; private var count = 0; private var lastReadUs = Long.MIN_VALUE
+    private fun note(us: Long, l: Float, r: Float) = synchronized(ring) {
+        ring[head] = us; ringL[head] = l; ringR[head] = r; head = (head + 1) and 1023; if (count < 1024) count++
+    }
+    /** Highest peaks of the sound played since the last look (at most the last 60 ms), at playing time [us]. */
+    fun peaksAt(us: Long, out: FloatArray) = synchronized(ring) {
+        var from = lastReadUs
+        if (from == Long.MIN_VALUE || from > us || us - from > 200_000L) from = us - 60_000L
+        lastReadUs = us
+        var l = 0f; var r = 0f; var i = 0
+        while (i < count) {
+            val k = (head - 1 - i) and 1023; val t = ring[k]
+            if (t <= from) break
+            if (t <= us) { if (ringL[k] > l) l = ringL[k]; if (ringR[k] > r) r = ringR[k] }
+            i++
+        }
+        out[0] = l; out[1] = r
+    }
+
+    private fun peaking(out: FloatArray, f0: Float, q: Float, db: Float) {
+        var f = f0; if (f > sr * 0.45f) f = sr * 0.45f
+        val a = 10f.pow(db / 40f); val w0 = 2f * PI.toFloat() * f / sr; val cw = cos(w0); val al = sin(w0) / (2f * q)
+        val a0 = 1f + al / a
+        out[0] = (1f + al * a) / a0; out[1] = -2f * cw / a0; out[2] = (1f - al * a) / a0; out[3] = -2f * cw / a0; out[4] = (1f - al / a) / a0
+    }
+
+    private fun updateFilters() {
+        for (b in 0 until nb) {
+            val t = eqTarget[b]; var c = eqCur[b] + (t - eqCur[b]) * 0.5f
+            if (abs(t - c) < 0.02f) c = t
+            eqCur[b] = c
+            if (abs(c - eqUsed[b]) > 0.001f) { peaking(bq[b], eqF[b], eqQ[b], c); eqUsed[b] = c }
+        }
+        val t = trebleTarget; var c = trCur + (t - trCur) * 0.5f
+        if (abs(t - c) < 0.02f) c = t
+        trCur = c
+        val gen = trebleGen
+        if (gen != trGenUsed || abs(c - trUsed) > 0.001f) {
+            var f0 = trebleHz; if (f0 > sr * 0.45f) f0 = sr * 0.45f
+            val a = 10f.pow(c / 40f); val w0 = 2f * PI.toFloat() * f0 / sr; val cw = cos(w0); val w = trebleW
+            if (trebleType == 1) {
+                val al = sin(w0) / (2f * w); val a0 = 1f + al / a
+                ts[0] = (1f + al * a) / a0; ts[1] = -2f * cw / a0; ts[2] = (1f - al * a) / a0; ts[3] = -2f * cw / a0; ts[4] = (1f - al / a) / a0
+            } else {
+                val al = sin(w0) / 2f * sqrt((a + 1f / a) * (1f / w - 1f) + 2f); val sA = 2f * sqrt(a) * al
+                val a0 = (a + 1f) - (a - 1f) * cw + sA
+                ts[0] = a * ((a + 1f) + (a - 1f) * cw + sA) / a0
+                ts[1] = -2f * a * ((a - 1f) + (a + 1f) * cw) / a0
+                ts[2] = a * ((a + 1f) + (a - 1f) * cw - sA) / a0
+                ts[3] = 2f * ((a - 1f) - (a + 1f) * cw) / a0
+                ts[4] = ((a + 1f) - (a - 1f) * cw - sA) / a0
+            }
+            trUsed = c; trGenUsed = gen
+        }
+    }
+
+    private fun run(x0: Float, c: Int): Float {
+        var x = x0
+        for (b in 0 until nb) {
+            if (abs(eqCur[b]) < 0.001f) continue
+            val q = bq[b]; val zz = z[b][c]
+            val y = q[0] * x + zz[0]
+            zz[0] = q[1] * x - q[3] * y + zz[1]
+            zz[1] = q[2] * x - q[4] * y
+            x = y
+        }
+        if (abs(trCur) > 0.001f) {
+            val zz = tz[c]
+            val y = ts[0] * x + zz[0]
+            zz[0] = ts[1] * x - ts[3] * y + zz[1]
+            zz[1] = ts[2] * x - ts[4] * y
+            x = y
+        }
+        return x
+    }
+
+    /** Overs only: a soft knee from 0.9 to full scale (nothing below is touched). */
+    private fun soft(x: Float): Float {
+        val a = abs(x); if (a <= 0.9f) return x
+        val y = 0.9f + 0.1f * kotlin.math.tanh(((a - 0.9f) / 0.1f).toDouble()).toFloat()
+        return if (x < 0) -y else y
+    }
+
+    private fun dither(): Float {
+        rnd = rnd * 1103515245 + 12345; val a = (rnd ushr 16 and 0x7fff) / 32768f
+        rnd = rnd * 1103515245 + 12345; val b = (rnd ushr 16 and 0x7fff) / 32768f
+        return (a - b) / 32768f
+    }
+
+    private fun read(b: ByteBuffer): Float = when (enc) {
+        C.ENCODING_PCM_FLOAT -> b.float
+        C.ENCODING_PCM_24BIT -> { val lo = b.get().toInt() and 0xff; val mid = b.get().toInt() and 0xff; val hi = b.get().toInt(); ((hi shl 16) or (mid shl 8) or lo) / 8388608f }
+        C.ENCODING_PCM_32BIT -> (b.int / 2147483648.0).toFloat()
+        else -> b.short / 32768f
+    }
+    private fun write(o: ByteBuffer, y: Float) {
+        when (enc) {
+            C.ENCODING_PCM_FLOAT -> o.putFloat(y)
+            C.ENCODING_PCM_24BIT -> { val v = (y * 8388607f).toInt().coerceIn(-8388608, 8388607); o.put(v.toByte()); o.put((v shr 8).toByte()); o.put((v shr 16).toByte()) }
+            C.ENCODING_PCM_32BIT -> o.putInt((y.toDouble() * 2147483647.0).toLong().coerceIn(-2147483648L, 2147483647L).toInt())
+            else -> o.putShort(((y + dither()) * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+        }
+    }
+    private fun bytesPer(): Int = when (enc) { C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_32BIT -> 4; C.ENCODING_PCM_24BIT -> 3; else -> 2 }
+
+    /** Processes [inp] (little-endian, in the configured format) into [out], same format; [ptsUs] = playing time of its first frame. */
+    fun process(inp: ByteBuffer, out: ByteBuffer, ptsUs: Long) {
+        out.order(ByteOrder.LITTLE_ENDIAN)
+        val frames = inp.remaining() / (bytesPer() * ch)
+        if (frames == 0) return
+        updateFilters()
+        val gl = tGainL; val gr = tGainR
+        if (prevL < 0f) { prevL = gl; prevR = gr }
+        val dl = (gl - prevL) / frames; val dr = (gr - prevR) / frames
+        var l = prevL; var r = prevR
+        val lim = limit
+        val chunk = (sr / 100).coerceAtLeast(1)
+        var pl = 0f; var pr = 0f; var chunkStart = 0
+        for (i in 0 until frames) {
+            l += dl; r += dr
+            for (c in 0 until ch) {
+                val s = read(inp)
+                var y = run(s, if (c == 0) 0 else 1) * (if (c == 0) l else r)
+                if (lim || abs(y) > 0.9f) y = soft(y)
+                if (c == 0) { if (abs(y) > pl) pl = abs(y) } else if (abs(y) > pr) pr = abs(y)
+                write(out, y)
+            }
+            if (ch == 1) pr = pl
+            if (i - chunkStart + 1 >= chunk || i == frames - 1) {
+                note(ptsUs + chunkStart * 1_000_000L / sr, pl.coerceAtMost(1f), pr.coerceAtMost(1f))
+                pl = 0f; pr = 0f; chunkStart = i + 1
+            }
+        }
+        prevL = gl; prevR = gr
+    }
+}

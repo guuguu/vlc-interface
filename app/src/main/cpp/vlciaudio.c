@@ -1,5 +1,5 @@
 /*
- * vlc interface — app-owned audio output.
+ * prj007 — app-owned audio output.
  *
  * libVLC hands us decoded stereo 16-bit PCM (the only format its amem output accepts) (libvlc_audio_set_callbacks). We apply
  * balance + preamp + volume ourselves, measure the left/right peaks for the VU meters,
@@ -772,7 +772,7 @@ static void *resolve_player(jlong libObj, jlong mpObj) {
 }
 
 JNIEXPORT jint JNICALL
-Java_app_vlcinterface_player_NativeAudio_attach(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj) {
+Java_app_prj007_player_NativeAudio_attach(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj) {
     (void)env; (void)thiz;
     p_set_callbacks = (f_set_callbacks)find("libvlc_audio_set_callbacks");
     p_set_volume_cb = (f_set_volume_cb)find("libvlc_audio_set_volume_callback");
@@ -790,7 +790,7 @@ Java_app_vlcinterface_player_NativeAudio_attach(JNIEnv *env, jobject thiz, jlong
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_detach(JNIEnv *env, jobject thiz) {
+Java_app_prj007_player_NativeAudio_detach(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     if (g_mp && p_set_callbacks) p_set_callbacks(g_mp, NULL, NULL, NULL, NULL, NULL, NULL);
     g_mp = NULL;
@@ -800,7 +800,7 @@ Java_app_vlcinterface_player_NativeAudio_detach(JNIEnv *env, jobject thiz) {
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setGains(JNIEnv *env, jobject thiz, jfloat l, jfloat r, jboolean lim) {
+Java_app_prj007_player_NativeAudio_setGains(JNIEnv *env, jobject thiz, jfloat l, jfloat r, jboolean lim) {
     (void)env; (void)thiz;
     atomic_store(&g_gainL, l);
     atomic_store(&g_gainR, r);
@@ -809,7 +809,7 @@ Java_app_vlcinterface_player_NativeAudio_setGains(JNIEnv *env, jobject thiz, jfl
 
 /* Level and tone together (one call, so both change in the same buffer): gains linear, eq = 10 band gains in dB. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setGainsEq(JNIEnv *env, jobject thiz, jfloat l, jfloat r, jboolean lim, jfloatArray eq) {
+Java_app_prj007_player_NativeAudio_setGainsEq(JNIEnv *env, jobject thiz, jfloat l, jfloat r, jboolean lim, jfloatArray eq) {
     (void)thiz;
     jfloat g[NB] = { 0 };
     if (eq && (*env)->GetArrayLength(env, eq) >= NB) (*env)->GetFloatArrayRegion(env, eq, 0, NB, g);
@@ -825,7 +825,7 @@ Java_app_vlcinterface_player_NativeAudio_setGainsEq(JNIEnv *env, jobject thiz, j
 
 /* Peaks (0..1) of the audio being heard right now: out[0] = left, out[1] = right. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_readPeaks(JNIEnv *env, jobject thiz, jfloatArray out) {
+Java_app_prj007_player_NativeAudio_readPeaks(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float pl = 0.f, pr = 0.f;
     int64_t now = vis_now();
@@ -845,7 +845,7 @@ static long n_over_peak_take(void) { return atomic_exchange(&st_overPeak, 0); }
 
 /* [setup calls, setup result, play calls, frames written, last write, start result, frames heard, stream state, pts-now µs, rate, open result, volume×1000, mute, stream number, last sound µs (now_us clock), now µs] */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongArray out) {
+Java_app_prj007_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongArray out) {
     (void)thiz;
     jlong v[19];
     /* 2026-11-28 14:33 (scrolling names stuttering): the sound thread holds g_lock while AAudioStream_write waits for
@@ -871,7 +871,7 @@ Java_app_vlcinterface_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongA
 typedef void (*f_adj_int)(void *, unsigned, int);
 typedef void (*f_adj_float)(void *, unsigned, float);
 JNIEXPORT jint JNICALL
-Java_app_vlcinterface_player_NativeAudio_adjust(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj, jboolean enable, jfloat hue, jfloat sat,
+Java_app_prj007_player_NativeAudio_adjust(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj, jboolean enable, jfloat hue, jfloat sat,
                                                 jfloat contrast, jfloat brightness, jfloat gamma) {
     (void)env; (void)thiz;
     static f_adj_int p_int; static f_adj_float p_float;
@@ -893,7 +893,7 @@ Java_app_vlcinterface_player_NativeAudio_adjust(JNIEnv *env, jobject thiz, jlong
 /* The phone's output changed (e.g. speaker → Bluetooth chosen in Android's output switcher): Android doesn't
    always move an open stream, so reopen it on the device now in use (done on the next block of sound). */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_reroute(JNIEnv *env, jobject thiz) {
+Java_app_prj007_player_NativeAudio_reroute(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     atomic_store(&g_disconnected, true);
 }
@@ -902,13 +902,13 @@ Java_app_vlcinterface_player_NativeAudio_reroute(JNIEnv *env, jobject thiz) {
 /* 2026-12-06 11:40: everything queued for the output thrown away (a station played again after a long pause starts
    live, with nothing of before it). */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_clearBuffer(JNIEnv *env, jobject thiz) {
+Java_app_prj007_player_NativeAudio_clearBuffer(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     cb_flush(NULL, 0);
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setDeep(JNIEnv *env, jobject thiz, jboolean on) {
+Java_app_prj007_player_NativeAudio_setDeep(JNIEnv *env, jobject thiz, jboolean on) {
     (void)env; (void)thiz;
     atomic_store(&g_deep, on ? true : false);
     pthread_mutex_lock(&g_lock);
@@ -918,7 +918,7 @@ Java_app_vlcinterface_player_NativeAudio_setDeep(JNIEnv *env, jobject thiz, jboo
 
 /* Plays on this output device (AudioDeviceInfo id), or Android's default routing with 0. Takes effect at once. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setDevice(JNIEnv *env, jobject thiz, jint id) {
+Java_app_prj007_player_NativeAudio_setDevice(JNIEnv *env, jobject thiz, jint id) {
     (void)env; (void)thiz;
     atomic_store(&g_device, id);
     /* Switch right now, also in the middle of a song: reopen the stream on the new device and keep playing.
@@ -932,14 +932,14 @@ Java_app_vlcinterface_player_NativeAudio_setDevice(JNIEnv *env, jobject thiz, ji
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setAppVolume(JNIEnv *env, jobject thiz, jfloat v) {
+Java_app_prj007_player_NativeAudio_setAppVolume(JNIEnv *env, jobject thiz, jfloat v) {
     (void)env; (void)thiz;
     atomic_store(&g_appVol, v < 0.f ? 0.f : (v > 2.f ? 2.f : v));
 }
 
 /* Visualisation bands: lower and upper limit of the frequency range followed. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setBands(JNIEnv *env, jobject thiz, jfloat lo, jfloat hi) {
+Java_app_prj007_player_NativeAudio_setBands(JNIEnv *env, jobject thiz, jfloat lo, jfloat hi) {
     (void)env; (void)thiz;
     if (lo < 10.f) lo = 10.f;
     if (hi < lo * 1.2f) hi = lo * 1.2f;
@@ -948,7 +948,7 @@ Java_app_vlcinterface_player_NativeAudio_setBands(JNIEnv *env, jobject thiz, jfl
 
 /* Band levels (RMS, 0..1) of the audio being heard now: out[0] = lower part, out[1] = upper part. Own read position. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_readBands(JNIEnv *env, jobject thiz, jfloatArray out) {
+Java_app_prj007_player_NativeAudio_readBands(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float a = 0.f, b = 0.f;
     int64_t now = vis_now();
@@ -966,7 +966,7 @@ Java_app_vlcinterface_player_NativeAudio_readBands(JNIEnv *env, jobject thiz, jf
 
 /* Spectrum (SPEC_N bands, RMS) of the audio being heard now: the loudest value of each band since the last read. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_readSpectrum(JNIEnv *env, jobject thiz, jfloatArray out) {
+Java_app_prj007_player_NativeAudio_readSpectrum(JNIEnv *env, jobject thiz, jfloatArray out) {
     (void)thiz;
     float v[SPEC_N] = { 0 };
     int64_t now = vis_now();
@@ -981,20 +981,20 @@ Java_app_vlcinterface_player_NativeAudio_readSpectrum(JNIEnv *env, jobject thiz,
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setSpectrum(JNIEnv *env, jobject thiz, jboolean on) {
+Java_app_prj007_player_NativeAudio_setSpectrum(JNIEnv *env, jobject thiz, jboolean on) {
     (void)env; (void)thiz;
     atomic_store(&g_specOn, on ? true : false);
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setPreferredRate(JNIEnv *env, jobject thiz, jint hz) {
+Java_app_prj007_player_NativeAudio_setPreferredRate(JNIEnv *env, jobject thiz, jint hz) {
     (void)env; (void)thiz;
     atomic_store(&g_prefRate, (hz >= 8000 && hz <= 192000) ? hz : 0);
 }
 
 /* Treble band shape (Settings → Audio → Treble band): type 0 shelf / 1 peak, frequency Hz, slope or Q. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setTrebleBand(JNIEnv *env, jobject thiz, jint type, jfloat hz, jfloat width) {
+Java_app_prj007_player_NativeAudio_setTrebleBand(JNIEnv *env, jobject thiz, jint type, jfloat hz, jfloat width) {
     (void)env; (void)thiz;
     if (hz < 500.f) hz = 500.f;
     if (hz > 20000.f) hz = 20000.f;
@@ -1008,7 +1008,7 @@ Java_app_vlcinterface_player_NativeAudio_setTrebleBand(JNIEnv *env, jobject thiz
 
 /* Sound check: arm a capture of [seconds] of the engine's input and output (from the next buffer on). */
 JNIEXPORT jboolean JNICALL
-Java_app_vlcinterface_player_NativeAudio_captureStart(JNIEnv *env, jobject thiz, jint seconds) {
+Java_app_prj007_player_NativeAudio_captureStart(JNIEnv *env, jobject thiz, jint seconds) {
     (void)env; (void)thiz;
     pthread_mutex_lock(&g_lock);
     cap_free();
@@ -1024,7 +1024,7 @@ Java_app_vlcinterface_player_NativeAudio_captureStart(JNIEnv *env, jobject thiz,
 
 /* [armed, input frames, output frames, limiter frames, src rate, device rate, eq on, treble on, gainL, gainR, app vol, libVLC vol (×1e6)] */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_captureInfo(JNIEnv *env, jobject thiz, jlongArray out) {
+Java_app_prj007_player_NativeAudio_captureInfo(JNIEnv *env, jobject thiz, jlongArray out) {
     (void)thiz;
     jlong v[12];
     pthread_mutex_lock(&g_lock);
@@ -1036,7 +1036,7 @@ Java_app_vlcinterface_player_NativeAudio_captureInfo(JNIEnv *env, jobject thiz, 
 
 /* Copies the capture out (interleaved stereo) and frees it. */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_captureRead(JNIEnv *env, jobject thiz, jshortArray in, jfloatArray out) {
+Java_app_prj007_player_NativeAudio_captureRead(JNIEnv *env, jobject thiz, jshortArray in, jfloatArray out) {
     (void)thiz;
     pthread_mutex_lock(&g_lock);
     g_capArmed = false;
@@ -1049,13 +1049,13 @@ Java_app_vlcinterface_player_NativeAudio_captureRead(JNIEnv *env, jobject thiz, 
 
 /* Visualisation ahead of the sound: set (ms), and how far ahead the queued sound reaches now (ms). */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_NativeAudio_setVisAhead(JNIEnv *env, jobject thiz, jint ms) {
+Java_app_prj007_player_NativeAudio_setVisAhead(JNIEnv *env, jobject thiz, jint ms) {
     (void)env; (void)thiz;
     atomic_store(&g_visAhead, (int64_t)(ms < 0 ? 0 : ms) * 1000);
 }
 
 JNIEXPORT jint JNICALL
-Java_app_vlcinterface_player_NativeAudio_visAheadAvail(JNIEnv *env, jobject thiz) {
+Java_app_prj007_player_NativeAudio_visAheadAvail(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     unsigned w = atomic_load(&g_w);
     if (w == 0) return 0;

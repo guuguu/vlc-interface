@@ -2320,3 +2320,8 @@
 ## prj007 0.2.1 — 24-bit fix (error log 2026-12-06 23:36)
 - On the A56 the new engine's sound reached the output with the wrong timing on every song (the phone's decoder said 24-bit but most likely gave 16-bit). The samples are now checked before playing and read the right way; if the timing still disagrees, the engine drops to 16-bit for the rest of the run, at the same place in the song. Both are noted in the error log.
 - Error logs from prj007 now say prj007 in their headers.
+
+## prj007 — the name everywhere (asked 2026-12-06 23:47; not built yet)
+- Everything in prj007 now says prj007: About, help texts, notifications, the screen saver ("prj007 clock"), saved files (Download/prj007: prj007-errors_…, prj007-log_…, prj007-setup_…).
+- Still working with vlc interface: closing it when prj007 opens, your saved NAS passwords, and setup backups in both directions.
+- After installing: pick the screen saver and any "Always open with prj007" choice again once if Android forgot them.

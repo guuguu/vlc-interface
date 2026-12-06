@@ -3,7 +3,7 @@
 data/Store.kt → ExportExtras (exported with a category, or LOCAL_* = this phone only), so export / import
 always covers everything added later. Fails the build when something new isn't classified."""
 import os, re, sys
-root = os.path.join(os.path.dirname(__file__), '..', 'app/src/main/java/app/vlcinterface')
+root = os.path.join(os.path.dirname(__file__), '..', 'app/src/main/java/app/prj007')
 code = ''
 for d, _, fs in os.walk(root):
     for f in fs:

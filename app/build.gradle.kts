@@ -8,7 +8,7 @@ val appVersionName = (findProperty("appVersionName") as String?) ?: "0.2.0"
 val appVersionCode = ((findProperty("appVersionCode") as String?) ?: "1").toInt()
 
 android {
-    namespace = "app.vlcinterface"
+    namespace = "app.prj007"
     compileSdk = 36
 
     defaultConfig {

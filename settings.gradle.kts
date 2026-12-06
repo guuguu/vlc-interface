@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "vlc-interface"
+rootProject.name = "prj007"
 include(":app")

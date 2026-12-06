@@ -1,4 +1,6 @@
-# vlc interface
+# prj007
+
+Successor of vlc interface (branch `main`), on its own engine; this branch builds the prj007 app (`app.prj007`).
 
 A personal Android media player (phone, Android 13+, built and tested for Android 17) with its own interface on top of VLC's engine (libVLC).
 

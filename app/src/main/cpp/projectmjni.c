@@ -19,7 +19,7 @@ extern int vlci_pcm_read(float *out, int max, unsigned *cursor);
 typedef struct { projectm_handle pm; unsigned cursor; float *buf; int max; } inst_t;
 
 JNIEXPORT jlong JNICALL
-Java_app_vlcinterface_player_ProjectM_nCreate(JNIEnv *env, jclass cls, jint w, jint h, jstring preset) {
+Java_app_prj007_player_ProjectM_nCreate(JNIEnv *env, jclass cls, jint w, jint h, jstring preset) {
     (void)cls;
     projectm_handle pm = projectm_create();
     if (!pm) { LOG("create failed"); return 0; }
@@ -43,7 +43,7 @@ Java_app_vlcinterface_player_ProjectM_nCreate(JNIEnv *env, jclass cls, jint w, j
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_ProjectM_nResize(JNIEnv *env, jclass cls, jlong h, jint w, jint hh) {
+Java_app_prj007_player_ProjectM_nResize(JNIEnv *env, jclass cls, jlong h, jint w, jint hh) {
     (void)env; (void)cls;
     inst_t *in = (inst_t *)(intptr_t)h; if (!in) return;
     projectm_set_window_size(in->pm, (size_t)w, (size_t)hh);
@@ -51,7 +51,7 @@ Java_app_vlcinterface_player_ProjectM_nResize(JNIEnv *env, jclass cls, jlong h, 
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_ProjectM_nLoad(JNIEnv *env, jclass cls, jlong h, jstring preset) {
+Java_app_prj007_player_ProjectM_nLoad(JNIEnv *env, jclass cls, jlong h, jstring preset) {
     (void)cls;
     inst_t *in = (inst_t *)(intptr_t)h; if (!in) return;
     const char *data = (*env)->GetStringUTFChars(env, preset, NULL);
@@ -59,7 +59,7 @@ Java_app_vlcinterface_player_ProjectM_nLoad(JNIEnv *env, jclass cls, jlong h, js
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_ProjectM_nRender(JNIEnv *env, jclass cls, jlong h) {
+Java_app_prj007_player_ProjectM_nRender(JNIEnv *env, jclass cls, jlong h) {
     (void)env; (void)cls;
     inst_t *in = (inst_t *)(intptr_t)h; if (!in) return;
     int n = vlci_pcm_read(in->buf, in->max, &in->cursor);
@@ -70,7 +70,7 @@ Java_app_vlcinterface_player_ProjectM_nRender(JNIEnv *env, jclass cls, jlong h) 
 }
 
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_ProjectM_nDestroy(JNIEnv *env, jclass cls, jlong h) {
+Java_app_prj007_player_ProjectM_nDestroy(JNIEnv *env, jclass cls, jlong h) {
     (void)env; (void)cls;
     inst_t *in = (inst_t *)(intptr_t)h; if (!in) return;
     projectm_destroy(in->pm);
@@ -79,7 +79,7 @@ Java_app_vlcinterface_player_ProjectM_nDestroy(JNIEnv *env, jclass cls, jlong h)
 
 /* Sample tap in the sound engine: on while at least one projectM picture is shown (counted on the Kotlin side). */
 JNIEXPORT void JNICALL
-Java_app_vlcinterface_player_ProjectM_nEnable(JNIEnv *env, jclass cls, jboolean on) {
+Java_app_prj007_player_ProjectM_nEnable(JNIEnv *env, jclass cls, jboolean on) {
     (void)env; (void)cls;
     vlci_pcm_enable(on ? 1 : 0);
 }
