@@ -256,7 +256,7 @@ class TimeChangeReceiver : BroadcastReceiver() {
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 try { pending?.finish() } catch (_: Exception) {}
                 if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null && Alarms.active.isEmpty() && !ClockTimer.run.value.ringing)
-                    android.os.Process.killProcess(android.os.Process.myPid())
+                    app.vlcinterface.BgStartNote.killSelf()
             }, 1_500)
         }
 

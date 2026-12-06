@@ -32,7 +32,7 @@ class PlaybackService : Service() {
             if (!app.exiting) try { ServerLog.log("player", "start", "", "", false,
                 "Android started the playback service again after Exit (${intent?.action ?: "restart"}) — closed at once") } catch (_: Exception) {}
             if (!app.exiting) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (!App.uiStarted && !App.everPlayed) android.os.Process.killProcess(android.os.Process.myPid()) }, 1_000)
+                if (!App.uiStarted && !App.everPlayed) app.vlcinterface.BgStartNote.killSelf() }, 1_000)
             return START_NOT_STICKY
         }
         val player = app.player

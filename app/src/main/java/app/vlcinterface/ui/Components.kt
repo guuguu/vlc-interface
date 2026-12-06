@@ -1239,6 +1239,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     try { a.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putLong("alive", if (restart) 0L else System.currentTimeMillis())
         .putInt("pct", a.output.volumePercent()).putBoolean("cleanExit", !restart).commit() } catch (_: Exception) {}
     try { a.store.flush() } catch (_: Exception) {}
+    try { app.vlcinterface.BgStartNote.off(a) } catch (_: Exception) {}
     try { app.vlcinterface.sources.RgScanner.cancel() } catch (_: Exception) {}
     // The radio buffer and any working copy: deleted.
     try { app.vlcinterface.sources.RadioCapture.wipe() } catch (_: Exception) {}

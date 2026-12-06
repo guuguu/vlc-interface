@@ -37,6 +37,16 @@ class App : Application() {
         store = Store(this)
         ServerLog.init(this)
         app.vlcinterface.data.CrashLog.init(this)        // crashes now, and why the app ended last time
+        // The "started in the background" notification (2026-12-06 19:55): one left by an earlier process goes; this start
+        // shows it if the screen doesn't open within a moment, then says what started it.
+        BgStartNote.off(this)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!uiStarted && MainActivity.instance == null) BgStartNote.show(this, "Checking what started it…")
+        }, 700)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!uiStarted && MainActivity.instance == null) BgStartNote.update(this, "Started by " + (firstEntry ?: "Android itself (nothing of the app asked for)") +
+                (if (startedAfterExit && !human(firstEntry)) " — after Exit: closing" else ""))
+        }, 1_100)
         // Started again soon after Exit (2026-11-28 03:09): what started it is written to the Player log (Android 15+
         // says why: an alarm, a broadcast, a service, a screen saver …; older phones: just that it started).
         try {
@@ -72,7 +82,7 @@ class App : Application() {
                     if (human(f) || uiStarted || MainActivity.instance != null || app.vlcinterface.alarm.Alarms.active.isNotEmpty() ||
                         app.vlcinterface.alarm.ClockTimer.run.value.ringing) return@postDelayed
                     ServerLog.log("player", "start", "", "", true, "Started by " + (f ?: "Android itself") + " $secs s after Exit — not a request of yours: closed at once")
-                    android.os.Process.killProcess(android.os.Process.myPid())
+                    BgStartNote.killSelf()
                 }, 1_000)
             }
         } catch (_: Exception) {}
@@ -155,7 +165,7 @@ class App : Application() {
                         app.vlcinterface.sources.RgScanner.state.value.running || app.vlcinterface.sources.RadioCapture.status.value.running
                 } catch (_: Exception) { true }
                 if (busy) { h.postDelayed(this, 60_000); return }
-                android.os.Process.killProcess(android.os.Process.myPid())
+                BgStartNote.killSelf()
             } }, 90_000)
         }
         // Every second: the volume of the output in use, kept per output (put back exactly after a short change of output).

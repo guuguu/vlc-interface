@@ -80,7 +80,7 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         on = false; reg.currentState = Lifecycle.State.DESTROYED; super.onDetachedFromWindow()
         // The app was closed (sleep timer) while this showed: its process ends now that the screen saver is over.
         if (endAfter && app.vlcinterface.MainActivity.instance == null)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 500)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ app.vlcinterface.BgStartNote.killSelf() }, 500)
     }
 
     companion object {

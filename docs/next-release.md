@@ -2301,3 +2301,6 @@
 ## After Exit, nothing starts without you (requested 2026-12-06 19:31 / 19:45)
 - After Exit the app runs again only for something you asked for: opening it, an alarm or the timer you set (they ring as before), a player button on a headset, the clock screen saver, or the phone's time changing (to set the alarms again). Anything else that starts it — Android restarting a service, power saving at 15 %, another app being installed — makes it end again within a second, before anything shows; the log notes it as information.
 - The app stays "exited" until you open it again, however long that takes (it was 24 hours). An alarm or the timer ringing meanwhile doesn't change that.
+
+## You see every background start (requested 2026-12-06 19:55)
+- Whenever the app's process starts in the background — not by you opening it — a quiet notification says "vlc interface started in the background" and, a moment later, what started it (an alarm, the timer, a player button, the screen saver, Android itself …). It stays while the app runs in the background and is removed when the app ends itself (an unsolicited start after Exit, nothing left to do, Exit) or when you open the app. One left behind by a process Android ended is removed at the next start. Tapping it opens the app.
