@@ -403,6 +403,7 @@ fun AlarmSettingsScreen(nav: Navigator) {
         Column(Modifier.weight(1f).anchorViewport(scroll, "alarm").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             ShortAlarmsLink(nav)
             AlarmSettingsBody(nav)
+            TimerSection()
             ShortAlarmsSection()
             Box(Modifier.height(24.dp))
         }
@@ -556,6 +557,106 @@ fun ColumnScope.AlarmSettingsBody(nav: Navigator) {
             }
 }
 
+// ---------------------------------------------------------------- timer (the clock's hourglass, 2026-12-06 02:24)
+
+@Composable
+private fun TimerSection() {
+    val ctx = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.vlcinterface.alarm.ClockTimer.load(ctx) }
+    val t by app.vlcinterface.alarm.ClockTimer.set.collectAsState()
+    fun set(n: app.vlcinterface.alarm.TimerSet) = app.vlcinterface.alarm.ClockTimer.setSettings(ctx, n)
+    var soundAsk by remember { mutableStateOf(false) }
+    if (soundAsk) TimerSoundDialog { soundAsk = false }
+    SectionTitle("Timer", Modifier.anchor("Timer"))
+    CardBox {
+        HToggleRow("Hourglass on the clock", "Tap it to set a timer of 1–999 minutes", t.show) { set(t.copy(show = it)) }; Divider()
+        HValueRow("Timer sound", "", app.vlcinterface.alarm.ClockTimer.soundLabel(t)) { soundAsk = true }; Divider()
+        SliderRow("Timer volume", t.volume.toFloat(), 5f..100f, "${t.volume} %") { set(t.copy(volume = (Math.round(it / 5f) * 5).coerceIn(5, 100))) }
+        SliderRow("Timer gentle start", t.rampSec.toFloat(), 0f..30f, if (t.rampSec == 0) "at once" else "${t.rampSec} s") { set(t.copy(rampSec = Math.round(it).coerceIn(0, 30))) }
+        SliderRow("Timer rings at most", t.maxMin.toFloat(), 1f..30f, "${t.maxMin} min") { set(t.copy(maxMin = Math.round(it).coerceIn(1, 30))) }
+        Divider()
+        HToggleRow("Timer vibrates", "", t.vibrate) { set(t.copy(vibrate = it)) }; Divider()
+        HToggleRow("Play again after Stop", "The app's player goes on if the timer paused it", t.resume) { set(t.copy(resume = it)) }
+    }
+}
+
+/** The timer's sound: beeps like Android's timer, the phone's alarm sound, any alarm sound, or your own file / song. */
+@Composable
+private fun TimerSoundDialog(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val t by app.vlcinterface.alarm.ClockTimer.set.collectAsState()
+    fun set(n: app.vlcinterface.alarm.TimerSet) = app.vlcinterface.alarm.ClockTimer.setSettings(ctx, n)
+    val sounds = remember {
+        val out = ArrayList<Pair<String, String>>()
+        try {
+            val rm = android.media.RingtoneManager(ctx).apply { setType(android.media.RingtoneManager.TYPE_ALARM) }
+            val c = rm.cursor
+            while (c.moveToNext()) out += c.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX) to rm.getRingtoneUri(c.position).toString()
+        } catch (_: Exception) {}
+        out
+    }
+    val preview = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun stopPreview() { main.removeCallbacksAndMessages(null); preview[0]?.let { try { it.stop(); it.release() } catch (_: Exception) {} }; preview[0] = null }
+    fun play(uri: String) {
+        stopPreview()
+        if (uri == "beep") {
+            try {
+                val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, t.volume.coerceIn(1, 100))
+                for (i in 0 until 4) main.postDelayed({ try { tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120) } catch (_: Exception) {} }, i * 220L)
+                main.postDelayed({ try { tg.release() } catch (_: Exception) {} }, 1200)
+            } catch (_: Exception) {}
+            return
+        }
+        val u = if (uri.isEmpty()) android.media.RingtoneManager.getActualDefaultRingtoneUri(ctx, android.media.RingtoneManager.TYPE_ALARM)
+            ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM) else Uri.parse(uri)
+        try {
+            preview[0] = android.media.MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(ctx, u); prepare(); setVolume(t.volume / 100f, t.volume / 100f); start()
+            }
+            main.postDelayed({ stopPreview() }, 3000)
+        } catch (_: Exception) {}
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stopPreview() } }
+    val browse = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            val name = try { ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null } } catch (_: Exception) { null } ?: "My sound"
+            set(t.copy(sound = u.toString(), soundName = name.substringBeforeLast('.')))
+            play(u.toString())
+        }
+    }
+    val own = t.sound.startsWith("content://") && !t.sound.startsWith("content://media/")
+    AlertDialog(scrollText = false, onDismissRequest = { stopPreview(); onDone() }, containerColor = C.panel,
+        title = { Text("Timer sound", color = C.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
+                Text("Tap a sound: it is chosen and plays for a moment. Browse… picks your own sound file or a song.", color = C.muted, fontSize = 13.sp)
+                Column(Modifier.heightIn(max = 340.dp).vScroll()) {
+                    Row(Modifier.fillMaxWidth().clickable { browse.launch(arrayOf("audio/*")) }.padding(vertical = (9 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+                        SRadioButton(own, null)
+                        Text(if (own) "My file: " + t.soundName else "Browse… (your own file or a song)", color = if (own) accent() else C.text, fontSize = 14.sp,
+                            modifier = Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("📂", fontSize = 32.sp)
+                    }
+                    (listOf("Timer beeps (default)" to "beep", "Phone's alarm sound" to "") + sounds).forEach { (title, uri) ->
+                        val on = t.sound == uri
+                        Row(Modifier.fillMaxWidth().clickable {
+                            set(t.copy(sound = uri, soundName = if (uri.isEmpty() || uri == "beep") "" else title)); play(uri)
+                        }.padding(vertical = (9 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+                            SRadioButton(on, null)
+                            Text(title, color = if (on) accent() else C.text, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { STextButton({ stopPreview(); onDone() }) { Text("OK", color = accent()) } })
+}
+
 // ---------------------------------------------------------------- clock aspect
 
 @Composable
@@ -662,6 +763,14 @@ fun ClockAspectScreen(nav: Navigator) {
                     Text("Artist – Title", color = Color(a.tickerColor), fontSize = a.tickerSp.sp, maxLines = 1, softWrap = false)
                 }
             }
+            // 2026-12-06 02:32: the screen saver and full-screen clock walk around the screen (burn-in); not the players' clock.
+            SectionTitle("Walk around the screen")
+            CardBox {
+                SliderRow("Walk step", a.driftPx.toFloat(), 2f..15f, "${a.driftPx} px", steps = 12) { set(a.copy(driftPx = Math.round(it).coerceIn(2, 15))) }
+                SliderRow("Walk every", a.driftSec.toFloat(), 5f..60f, "${a.driftSec} s", steps = 10) { set(a.copy(driftSec = (Math.round(it / 5f) * 5).coerceIn(5, 60))) }
+                Text("Screen saver and full-screen clock only: the clock moves this many pixels each time, turning a little and bouncing off the edges, so it slowly visits the whole free screen.",
+                    color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+            }
             Box(Modifier.height(24.dp))
         }
     }
@@ -714,6 +823,15 @@ private fun CityDialog(onDone: () -> Unit) {
 private val LocalHelp = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val HELP: Map<String, String> = mapOf(
+    "Hourglass on the clock" to "A small hourglass on the clock (player, full-screen clock and screen saver), placed away from the hands. Tap it to set a timer of 1 to 999 minutes; while it runs the time left shows under it and a tap gives +1 / +5 min, Pause and Cancel. At the end every player pauses (other apps too) and the timer rings with a full-screen \"Time's up\" (Stop, +1, +5), also over the lock screen.",
+    "Timer sound" to "What the timer rings with: beeps like Android's timer (default), the phone's alarm sound, any alarm sound of the phone, or your own sound file or a song (Browse…). It plays on the alarm volume.",
+    "Timer volume" to "How loud the timer rings, in % of the phone's alarm volume (5–100 %, default 80 %).",
+    "Timer gentle start" to "The timer's sound starts quiet and grows to its volume in this time (0–30 s; 0 = at full volume at once).",
+    "Timer rings at most" to "If nobody stops it, the timer stops ringing by itself after this time (1–30 min, default 5).",
+    "Timer vibrates" to "The phone also vibrates while the timer rings.",
+    "Play again after Stop" to "When the timer paused the app's player, Stop lets it play on. Off (default): it stays paused.",
+    "Walk step" to "Against burn-in, the clock of the charging screen saver and the full-screen clock walks around the free screen: this is how many pixels it moves at each step (2–15, default 4). The players' own clock doesn't move.",
+    "Walk every" to "How long the clock stays put between two steps of its walk (5–60 seconds, default 20). Screen saver and full-screen clock only.",
     "Scrolling name size" to "The letter size of the name of what's playing gliding along the full-screen clock — the same upright and sideways (16–96 sp, default 36). Its colour is set just under it; Reset puts back white and 36 sp.",
     "Scrolling name" to "The name of what's playing gliding along the full-screen clock (double tap on the clock in the song or radio player): \"Scrolling name size\" is its letter size, the same upright and sideways (16–96 sp, default 36), and \"Scrolling name colour\" its colour (any colour from the colour editor; default white). No frame and no background. Upright it runs along the bottom under the clock; sideways in the space beside the clock, which keeps its full size. Reset puts back white and 36 sp.",
     "Clock full-screen brightness" to "The full-screen clock: a double tap on the clock in the song or radio player opens it (a double tap there goes back; a long press on the clock opens Clock aspect). It turns with the phone, keeps the screen on, carries the play / pause button and the name of what's playing, and closes by itself when an alarm rings; the night dimming dims all of it. Slide up / down on its left half for the brightness, on its right half for the sound volume.\n\nFull-screen brightness: the screen's brightness while the clock is full screen. \"Phone's own\" keeps the phone's brightness; otherwise a level of its own, 1–100 %. The screen stays on while the full-screen clock is shown, and the clock turns with the phone. Sliding up or down on the left half of the full screen changes it too, and is kept here (the right half sets the sound volume). Leaving gives the phone its own brightness back.",

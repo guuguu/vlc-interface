@@ -138,6 +138,7 @@ class App : Application() {
         Thread { try { Thread.sleep(5000); app.vlcinterface.player.VideoFileCleanup.checkPhone(this) } catch (_: Exception) {} }.start()
         app.vlcinterface.alarm.AlarmScheduler.reschedule(this, checkMissed = true)
         try { app.vlcinterface.alarm.ShortAlarms.scheduleAll(this) } catch (_: Exception) {}
+        try { app.vlcinterface.alarm.ClockTimer.load(this); app.vlcinterface.alarm.ClockTimer.rearm(this) } catch (_: Exception) {}
         if (app.vlcinterface.alarm.Alarms.active.isNotEmpty()) app.vlcinterface.alarm.AlarmEngine.guardCheck(this)
         app.vlcinterface.sources.VpnLink.init(this)          // home NAS over a VPN (ZeroTier …)   // radio: keeps the playing station ready to save songs
         player.currentOutputName = output.active?.name ?: ""

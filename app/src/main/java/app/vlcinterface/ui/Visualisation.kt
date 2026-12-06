@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1095,15 +1096,19 @@ fun ClockFullScreen(nav: Navigator) {
         if (land) {
             // Sideways (19:51): the clock at its full size (the whole height) on the left; the name glides in the room
             // beside it, along the bottom of that side — the clock is never made smaller for it.
-            val side = (maxHeight - 24.dp).coerceAtLeast(60.dp)
-            Box(Modifier.align(Alignment.CenterStart).padding(start = 12.dp)) { ClockFace(st.aspect, Modifier.size(side)) }
-            val restW = maxWidth - side - 36.dp
+            // 2026-12-06 02:32: a little smaller, walking around its room (Clock aspect → walk step / every) against burn-in.
+            val full = (maxHeight - 24.dp).coerceAtLeast(60.dp)
+            val side = full * 0.9f
+            val off = with(LocalDensity.current) { rememberDrift((full + 24.dp - side).toPx(), (maxHeight - side).toPx(), st.aspect) }
+            Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(off.x.toInt(), off.y.toInt()) }) { ClockFace(st.aspect, Modifier.size(side)) }
+            val restW = maxWidth - full - 36.dp
             if (line.isNotEmpty() && restW > 80.dp) FullScreenTicker(line,
                 Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp).width(restW).height(bandH).graphicsLayer { alpha = dimK }, st.aspect)
         } else {
             val bandH = if (line.isEmpty()) 0.dp else bandH0
-            val side = (minOf(maxWidth, maxHeight - bandH) - 24.dp).coerceAtLeast(60.dp)
-            Box(Modifier.align(Alignment.TopCenter).padding(top = ((maxHeight - bandH - side) / 2).coerceAtLeast(0.dp))) {
+            val side = (minOf(maxWidth, maxHeight - bandH) - 24.dp).coerceAtLeast(60.dp) * 0.9f
+            val off = with(LocalDensity.current) { rememberDrift((maxWidth - side).toPx(), (maxHeight - bandH - side).toPx(), st.aspect) }
+            Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(off.x.toInt(), off.y.toInt()) }) {
                 ClockFace(st.aspect, Modifier.size(side))
             }
             if (line.isNotEmpty()) FullScreenTicker(line, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bandH).graphicsLayer { alpha = dimK }, st.aspect)

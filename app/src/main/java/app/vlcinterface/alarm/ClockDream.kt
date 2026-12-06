@@ -33,8 +33,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Android screen saver (while charging): the clock chosen in Clock aspect, dimmed, drifting very slowly around the
- * screen (no burn-in). Turned on in Android: Settings → Display → Screen saver.
+ * Android screen saver (while charging): the clock chosen in Clock aspect, dimmed, walking around the
+ * screen in small steps (no burn-in). Turned on in Android: Settings → Display → Screen saver.
  */
 class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
     private val reg = LifecycleRegistry(this)
@@ -60,20 +60,14 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         v.setViewTreeSavedStateRegistryOwner(this)
         v.setContent {
             val aspect = Alarms.state.collectAsState().value.aspect
-            var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(Unit) { while (true) { delay(1000); t = System.currentTimeMillis() } }
             BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-                // As big as fits while still leaving room for a slight slow drift (burn-in protection).
-                val side = minOf(maxWidth, maxHeight) * 0.92f
-                val freeX = (maxWidth - side) / 2
-                val freeY = (maxHeight - side) / 2
-                // A full slow loop takes about 17 min sideways and 23 min up and down.
-                val s = t / 1000.0
-                // Slight movement only: a few % of the clock's size, never off the screen.
-                val dx = minOf(freeX, side * 0.04f) * sin(s / 160.0).toFloat()
-                val dy = minOf(freeY, side * 0.04f) * cos(s / 220.0).toFloat()
+                // A little smaller than the screen, walking around the free room (Clock aspect → "Walk" settings, burn-in).
+                val side = minOf(maxWidth, maxHeight) * 0.86f
+                val dens = androidx.compose.ui.platform.LocalDensity.current
+                val off = with(dens) { app.vlcinterface.ui.rememberDrift((maxWidth - side).toPx(), (maxHeight - side).toPx(), aspect) }
                 // Dimming: only here, on the charging screen saver.
-                app.vlcinterface.ui.ClockFace(aspect, Modifier.offset(freeX + dx, freeY + dy).size(side).alpha(1f - aspect.dim.coerceIn(0, 90) / 100f))
+                app.vlcinterface.ui.ClockFace(aspect, Modifier.offset { androidx.compose.ui.unit.IntOffset(off.x.toInt(), off.y.toInt()) }
+                    .size(side).alpha(1f - aspect.dim.coerceIn(0, 90) / 100f), timerTap = false)
             }
         }
         setContentView(v)

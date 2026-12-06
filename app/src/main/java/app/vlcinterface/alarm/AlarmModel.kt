@@ -226,6 +226,9 @@ data class ClockAspect(
     /** The playing name gliding on the full-screen clock (19:52): letter size (sp, both orientations) and colour. */
     val tickerSp: Int = 36,
     val tickerColor: Long = 0xFFFFFFFFL,
+    /** Screen saver / full-screen clock walking around the screen (2026-12-06 02:32): step in pixels (2…15), every driftSec (5…60). */
+    val driftPx: Int = 4,
+    val driftSec: Int = 20,
 ) {
     fun thickFor(analog: Boolean = this.analog, design: Int = this.design): Float = thick[if (analog) "$design" else "d"] ?: 1f
     fun toJson(): JSONObject = JSONObject().put("analog", analog).put("design", design).put("h24", h24).put("seconds", seconds)
@@ -234,6 +237,7 @@ data class ClockAspect(
         .put("ringW", ringW.toDouble()).put("tickW", tickW.toDouble()).put("handW", handW.toDouble()).put("size", size.toDouble())
         .put("digitalSize", digitalSize.toDouble()).put("digitalBold", digitalBold).put("digitalDate", digitalDate).put("nightDim", nightDim).put("dim", dim)
         .put("thick", JSONObject().apply { thick.forEach { (k, v) -> put(k, v.toDouble()) } }).put("fsBright", fsBright.toDouble()).put("tickerSp", tickerSp).put("tickerColor", tickerColor)
+        .put("driftPx", driftPx).put("driftSec", driftSec)
 
     companion object {
         fun fromJson(o: JSONObject?): ClockAspect {
@@ -245,7 +249,8 @@ data class ClockAspect(
                 f("tickW", 1f), f("handW", 1f), f("size", 1f), f("digitalSize", 1f), o.optBoolean("digitalBold"),
                 o.optBoolean("digitalDate", true), o.optInt("nightDim", 40), o.optInt("dim", 25),
                 o.optJSONObject("thick")?.let { t -> t.keys().asSequence().associateWith { k -> t.optDouble(k, 1.0).toFloat() } } ?: emptyMap(),
-                f("fsBright", -1f), o.optInt("tickerSp", 36).coerceIn(16, 96), o.optLong("tickerColor", 0xFFFFFFFFL))
+                f("fsBright", -1f), o.optInt("tickerSp", 36).coerceIn(16, 96), o.optLong("tickerColor", 0xFFFFFFFFL),
+                o.optInt("driftPx", 4).coerceIn(2, 15), o.optInt("driftSec", 20).coerceIn(5, 60))
         }
     }
 }

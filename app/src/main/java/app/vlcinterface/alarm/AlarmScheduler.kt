@@ -208,6 +208,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { pending?.finish() } catch (_: Exception) {} },
                     ShortAlarms.sound.value.seconds * 1000L + 500L)
             }
+            // The clock's timer (2026-12-06 02:24).
+            ClockTimer.ACTION_FIRE -> ClockTimer.fire(ctx)
+            ClockTimer.ACTION_STOP -> { ClockTimer.load(ctx); ClockTimer.cancel(ctx) }
+            ClockTimer.ACTION_ADD -> { ClockTimer.load(ctx); ClockTimer.add(ctx, intent.getIntExtra("n", 1)) }
             AlarmScheduler.ACTION_SNOOZE -> AlarmEngine.snooze(ctx, intent.getIntExtra(AlarmScheduler.EXTRA_N, 0))
             AlarmScheduler.ACTION_AWAKE -> AlarmEngine.awake(ctx, "notification")
             AlarmScheduler.ACTION_RESHOW -> AlarmEngine.reshow(ctx)
@@ -215,9 +219,10 @@ class AlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 AlarmScheduler.reschedule(ctx, checkMissed = true)
                 try { ShortAlarms.scheduleAll(ctx) } catch (_: Exception) {}
+                try { ClockTimer.load(ctx); ClockTimer.rearm(ctx) } catch (_: Exception) {}
                 if (Alarms.active.isNotEmpty()) AlarmEngine.guardCheck(ctx)
                 // Only to set the alarms again (phone restarted, app updated): closed again at once (2026-11-29 19:30).
-                if (Alarms.active.isEmpty()) TimeChangeReceiver.closeIfIdle(this)
+                if (Alarms.active.isEmpty() && !ClockTimer.run.value.active) TimeChangeReceiver.closeIfIdle(this)
             }
         }
     }
@@ -250,7 +255,7 @@ class TimeChangeReceiver : BroadcastReceiver() {
             val pending = try { r.goAsync() } catch (_: Exception) { null }
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 try { pending?.finish() } catch (_: Exception) {}
-                if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null && Alarms.active.isEmpty())
+                if (app.vlcinterface.MainActivity.instance == null && app.vlcinterface.App.instance.player.state.value.item == null && Alarms.active.isEmpty() && !ClockTimer.run.value.ringing)
                     android.os.Process.killProcess(android.os.Process.myPid())
             }, 1_500)
         }
@@ -259,7 +264,8 @@ class TimeChangeReceiver : BroadcastReceiver() {
         fun alarmsNeeded(ctx: Context): Boolean = try {
             val d = Alarms.current
             if (ShortAlarms.list.value.isEmpty()) ShortAlarms.load(ctx)
-            (d.global.systemOn && d.alarms.any { it.on }) || ShortAlarms.list.value.any { it.on } || Alarms.active.isNotEmpty()
+            (d.global.systemOn && d.alarms.any { it.on }) || ShortAlarms.list.value.any { it.on } || Alarms.active.isNotEmpty() ||
+                ClockTimer.run.value.active
         } catch (_: Exception) { true }
 
         /**

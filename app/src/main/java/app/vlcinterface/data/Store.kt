@@ -357,6 +357,7 @@ object ExportExtras {
         "rgScanDates2" to ExportCat.RG,               // when each network song was measured, and where its values went
         "netindex_at" to ExportCat.INDEX,
         "lan_seen" to ExportCat.NAS,
+        "timer_set" to ExportCat.ALARMS,              // the clock timer's settings (2026-12-06 02:24)
         "short_alarms" to ExportCat.ALARMS,           // the short notification alarms (2026-11-28 01:17)                  // servers once found on the LAN, with their addresses (01:13)             // when each indexed folder was indexed, and what its index holds (2026-11-28 01:12)
     )
     /** Data files in the app's storage → category. */
@@ -373,7 +374,7 @@ object ExportExtras {
         "tone.bin" to ExportCat.TONE,                 // Loudness / Treble / Preamp kept per song and station (01:12)
     )
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
-    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync")
+    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync", "timer_run")
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
         "rgpatch", "subtitles-undo", "subtitles/", "tags.json")
 

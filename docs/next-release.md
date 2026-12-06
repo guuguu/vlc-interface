@@ -2235,3 +2235,12 @@
 
 ## List rows: just the symbols (reported 2026-12-06 02:37)
 - The small buttons in every list's rows (✕, ⋮, ★, ▶, ⓘ, ↻) no longer have a frame or background — just the symbol, still as easy to tap. Buttons outside lists keep their look.
+
+## Timer on the clock (requested 2026-12-06 02:24)
+- A small grey hourglass on the clock, always placed away from the hands (like the date and weather). Tap it: set a timer from 1 to 999 minutes (slider, −1 / +1, quick 5 / 10 / 25 / 30 / 45 / 60 / 90). While it runs, the time left shows under the hourglass (its sand runs down too); a tap gives +1 min, +5 min, Pause / Go on, Cancel timer, and a quiet notification counts down.
+- At the end every player pauses (the app's and other apps') and the timer rings like Android's timer: a full-screen "Time's up" with Stop, +1 min, +5 min — also over the lock screen — and a notification with Stop and +1 min.
+- Settings → Alarm clock → Timer: show the hourglass, the sound (timer beeps, the phone's alarm sounds, your own file or a song), volume, gentle start (0–30 s), rings at most (1–30 min), vibrate, play again after Stop.
+- Works after Exit and a phone restart (Android's exact alarm timer).
+
+## The clock walks around the screen (requested 2026-12-06 02:32)
+- The charging screen saver clock and the full-screen clock (not the players' clock) move a few pixels now and then, turning slowly and bouncing off the edges, so over time they visit the whole free screen (less burn-in). Clock aspect → "Walk around the screen": step 2–15 px (default 4) and every 5–60 s (default 20). The full-screen clock is slightly smaller to leave it room.

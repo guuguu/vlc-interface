@@ -241,3 +241,66 @@ fun AlarmBanner(modifier: Modifier) {
         Text(text, color = Color(0xFF1A0E05), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/** The timer's "Time's up" screen (2026-12-06 02:24): over the lock screen; Stop, +1 min, +5 min. */
+class TimerActivity : ComponentActivity() {
+    companion object {
+        @Volatile private var shown: java.lang.ref.WeakReference<TimerActivity>? = null
+        fun close() { shown?.get()?.let { a -> a.runOnUiThread { a.finish() } } }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!ClockTimer.run.value.ringing) { finish(); return }
+        shown = java.lang.ref.WeakReference(this)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { MaterialTheme(colorScheme = app.vlcinterface.ui.scheme(GOLD)) { TimerUpScreen { finish() } } }
+    }
+    override fun onResume() {
+        super.onResume()
+        try {
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            }
+        } catch (_: Exception) {}
+    }
+    override fun onDestroy() { if (shown?.get() === this) shown = null; super.onDestroy() }
+}
+
+@Composable
+private fun TimerUpScreen(close: () -> Unit) {
+    val ctx = LocalContext.current
+    val r by ClockTimer.run.collectAsState()
+    LaunchedEffect(r.ringing) { if (!r.ringing) { delay(300); close() } }
+    var since by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { val t0 = System.currentTimeMillis(); while (true) { since = System.currentTimeMillis() - t0; delay(1000) } }
+    val aspect = Alarms.state.collectAsState().value.aspect
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).padding(20.dp), contentAlignment = Alignment.Center) {
+        val land = maxWidth > maxHeight
+        val fullW = maxWidth; val fullH = maxHeight
+        val buttons: @Composable () -> Unit = {
+            Text("Time's up", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            Text("Timer · ${r.total} min  ·  −" + ClockTimer.fmt(since), color = GOLD, fontSize = 16.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("+1 min", Modifier.weight(1f)) { ClockTimer.add(ctx, 1) }
+                Btn("+5 min", Modifier.weight(1f)) { ClockTimer.add(ctx, 5) }
+            }
+            Btn("Stop", Modifier.fillMaxWidth(), filled = true) { ClockTimer.stopRing(ctx, resumeOk = true) }
+        }
+        if (land) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                app.vlcinterface.ui.ClockFace(aspect, Modifier.size(minOf(fullH, fullW / 2 - 20.dp).coerceAtLeast(60.dp)), timerTap = false)
+            }
+            app.vlcinterface.ui.FitScale(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { buttons() }
+            }
+        } else app.vlcinterface.ui.FitScale(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                app.vlcinterface.ui.ClockFace(aspect, Modifier.size(minOf(fullW * 0.85f, fullH * 0.42f)), timerTap = false)
+                buttons()
+            }
+        }
+    }
+}

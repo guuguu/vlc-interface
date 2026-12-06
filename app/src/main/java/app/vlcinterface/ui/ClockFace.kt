@@ -81,7 +81,7 @@ private val DAY_LONG = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Fri
  * the date without the month, placed where the hands aren't) or digital. [now] = fixed time (previews), 0 = live.
  */
 @Composable
-fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L) {
+fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L, timerTap: Boolean = true) {
     var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (now == 0L) LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000 - t % 1000 + 5) } }
     val tm = rememberTextMeasurer()
@@ -103,10 +103,65 @@ fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L) {
     val widest = if (g.wxLine == "both" && tempText.isNotEmpty()) (if (tempText.length > tzText.length) tempText else tzText) else line2
     val wx = if (g.cityName.isEmpty() || !g.showWeather) null
         else WxInfo(if (sameCity) w.stage else -1, g.cityShort, line2, widest)
-    Canvas(modifier) { drawClock(aspect, if (now != 0L) now else t, tm, zone, wx) }
+    // The timer's hourglass (2026-12-06 02:24 / 02:27): small, monochrome, away from the hands; the time left under it
+    // while it runs; a tap sets / changes the timer (not on the screen saver nor the "time's up" screen).
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { app.vlcinterface.alarm.ClockTimer.load(ctx) }
+    val ts by app.vlcinterface.alarm.ClockTimer.set.collectAsState()
+    val tr by app.vlcinterface.alarm.ClockTimer.run.collectAsState()
+    val ms = if (now != 0L) now else t
+    val hg = if (!ts.show) null else HgInfo(if (tr.active) (if (tr.ringing) "0:00" else app.vlcinterface.alarm.ClockTimer.fmt(tr.leftMs(ms))) else "",
+        if (tr.active && tr.total > 0) (1f - tr.leftMs(ms) / (tr.total * 60_000f)).coerceIn(0f, 1f) else 0f, tr.paused)
+    val hit = remember { FloatArray(4) }
+    var dialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Only touches on the hourglass are taken: the clock's own gestures (double tap → full screen …) stay as they were.
+    val tapMod = if (hg == null || !timerTap) Modifier else Modifier.pointerInput(Unit) {
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+            // At least a finger's size around the small symbol.
+            val minHalf = 24.dp.toPx()
+            val cx = (hit[0] + hit[2]) / 2; val cy = (hit[1] + hit[3]) / 2
+            val hw = maxOf((hit[2] - hit[0]) / 2, minHalf); val hh = maxOf((hit[3] - hit[1]) / 2, minHalf)
+            val p = down.position
+            if (hit[2] > 0f && kotlin.math.abs(p.x - cx) <= hw && kotlin.math.abs(p.y - cy) <= hh) {
+                down.consume()
+                val up = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                if (up != null) { up.consume(); dialog = true }
+            }
+        }
+    }
+    Canvas(modifier.then(tapMod)) { drawClock(aspect, ms, tm, zone, wx, hg, hit) }
+    if (dialog) TimerDialog { dialog = false }
 }
 
-private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone: TimeZone, wx: WxInfo?) {
+/** The hourglass: [label] = time left ("" when no timer), [done] = share of the time gone (the sand below). */
+class HgInfo(val label: String, val done: Float, val paused: Boolean)
+private val HG_COLOR = Color(0xFFC9CDD4)
+
+/** Draws the small outlined hourglass centred at [c] (h = its height in px), sand moved by [done]. */
+private fun DrawScope.hourglass(c: Offset, h: Float, done: Float, alpha: Float, running: Boolean) {
+    val col = HG_COLOR.copy(alpha = alpha)
+    val w = h * 0.62f; val sw = maxOf(1f, h * 0.07f)
+    val top = c.y - h / 2; val bot = c.y + h / 2; val l = c.x - w / 2; val r = c.x + w / 2
+    drawLine(col, Offset(l - sw, top), Offset(r + sw, top), sw * 1.3f, StrokeCap.Round)
+    drawLine(col, Offset(l - sw, bot), Offset(r + sw, bot), sw * 1.3f, StrokeCap.Round)
+    val glass = Path().apply {
+        moveTo(l, top + sw); lineTo(r, top + sw); lineTo(c.x + w * 0.08f, c.y); lineTo(r, bot - sw); lineTo(l, bot - sw); lineTo(c.x - w * 0.08f, c.y); close()
+    }
+    drawPath(glass, col, style = Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    if (running) {
+        // Sand: what's left on top, what's gone below.
+        val upH = (h / 2 - sw * 2) * (1f - done); val dnH = (h / 2 - sw * 2) * done
+        if (upH > 0.5f) drawPath(Path().apply {
+            val y0 = c.y - upH; val k = upH / (h / 2); val hw = w / 2 * k * 0.9f
+            moveTo(c.x - hw, y0); lineTo(c.x + hw, y0); lineTo(c.x, c.y); close() }, col.copy(alpha = alpha * 0.7f))
+        if (dnH > 0.5f) drawPath(Path().apply {
+            val y0 = bot - sw; val k = dnH / (h / 2); val hw = w / 2 * 0.9f
+            moveTo(c.x - hw, y0); lineTo(c.x + hw, y0); lineTo(c.x + hw * (1f - k), y0 - dnH); lineTo(c.x - hw * (1f - k), y0 - dnH); close() }, col.copy(alpha = alpha * 0.7f))
+    }
+}
+
+private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone: TimeZone, wx: WxInfo?, hg: HgInfo? = null, hit: FloatArray? = null) {
     val cal = Calendar.getInstance(zone).apply { timeInMillis = ms }
     val h = cal.get(Calendar.HOUR_OF_DAY); val m = cal.get(Calendar.MINUTE); val s = cal.get(Calendar.SECOND)
     val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
@@ -132,6 +187,28 @@ private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone
         drawText(l, topLeft = Offset(center.x - l.size.width / 2f, center.y - l.size.height / 2f))
     }
 
+    // The hourglass and the time left under it, in clock units for a scale k.
+    val hgFs = 4.6f
+    fun hgBox(k: Float): Pair<Float, Float> {
+        val ih = 7f * k
+        if (hg == null || hg.label.isEmpty()) return (ih * 0.75f) to ih
+        val l = tm.measure(hg.label, TextStyle(fontSize = spOf(maxOf(px(hgFs * k), floorPx * 0.8f))))
+        return maxOf(ih * 0.75f, l.size.width / u) to (ih + 1f + l.size.height / u)
+    }
+    fun drawHg(cx: Float, cy: Float, k: Float) {
+        if (hg == null) return
+        val (bw, bh) = hgBox(k)
+        val ih = 7f * k
+        val top = cy - px(bh) / 2
+        hourglass(Offset(cx, top + px(ih) / 2), px(ih), hg.done, dim * (if (hg.paused) 0.6f else 1f), hg.label.isNotEmpty())
+        if (hg.label.isNotEmpty()) {
+            val l = tm.measure(hg.label, TextStyle(color = HG_COLOR.copy(alpha = dim * (if (hg.paused) 0.6f else 1f)), fontSize = spOf(maxOf(px(hgFs * k), floorPx * 0.8f))))
+            drawText(l, topLeft = Offset(cx - l.size.width / 2f, top + px(ih + 1f)))
+        }
+        hit?.let { it[0] = cx - px(bw) / 2; it[1] = cy - px(bh) / 2; it[2] = cx + px(bw) / 2; it[3] = cy + px(bh) / 2 }
+    }
+    if (hg == null) hit?.let { it[2] = 0f }
+
     if (!a.analog) {
         drawCircle(clockDisk(a.diskHue, a.diskSat).d(), px(56f), c)
         val hh = if (a.h24) h else (h % 12).let { if (it == 0) 12 else it }
@@ -154,6 +231,11 @@ private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone
         if (wx != null) {
             val wh = wxSize(wx, 1f, tm, u, ::spOf).second
             drawWeather(wx, Offset(c.x, (y0 - px(wh / 2 + 4f)).coerceAtLeast(c.y - px(48f))), 1f, main, tm, u, ::spOf)
+        }
+        if (hg != null) {
+            val bottomOfText = y0 + la.size.height + (if (a.digitalDate) px(5f * a.dateSize + 8f) else 0f)
+            val bh = hgBox(1f).second
+            drawHg(c.x, (bottomOfText + px(3f + bh / 2)).coerceAtMost(c.y + px(52f - bh / 2)), 1f)
         }
         return
     }
@@ -196,10 +278,16 @@ private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone
         val atFloor = px(6.5f * ds * placedDate.k) < floorPx
         text(if (atFloor && a.design == 1) DAY_LONG[dow].take(3) + " " + dayNo else dateStr, bc, 6.5f * ds * placedDate.k, dateC, floor = floorPx)
     }
+    var wxRect: Rect? = null
     if (wx != null) {
         fun wxBox(k: Float): Pair<Float, Float> = wxSize(wx, k, tm, u, ::spOf, floorPx)
         val pw = placeBox(::wxBox, limit, hourAng, minAng, listOf(placedDate.rect))
         drawWeather(wx, Offset(c.x + px(pw.cx), c.y + px(pw.cy)), pw.k, main, tm, u, ::spOf, floorPx)
+        wxRect = pw.rect
+    }
+    if (hg != null) {
+        val ph = placeBox(::hgBox, limit, hourAng, minAng, listOfNotNull(placedDate.rect, wxRect))
+        drawHg(c.x + px(ph.cx), c.y + px(ph.cy), ph.k)
     }
     // Hands.
     val hw = (a.handW * thk).coerceIn(0.3f, 6f)
@@ -369,4 +457,30 @@ private fun DrawScope.drawWxIcon(stage: Int, c: Offset, s: Float, color: Color) 
         }
         drawPath(bolt, Color(0xFFFFD60A).copy(alpha = color.alpha))
     }
+}
+
+/**
+ * The clock walking around the free room (2026-12-06 02:32, screen saver and full-screen clock only): every
+ * [ClockAspect.driftSec] seconds it moves [ClockAspect.driftPx] pixels; the direction turns a little at each step and
+ * bounces off the edges, so over time it covers the whole free room (less burn-in). Returns the offset in pixels,
+ * 0…freeW / 0…freeH; it starts in the middle.
+ */
+@Composable
+fun rememberDrift(freeW: Float, freeH: Float, a: ClockAspect): Offset {
+    var pos by remember { androidx.compose.runtime.mutableStateOf(Offset(Float.NaN, Float.NaN)) }
+    var ang by remember { androidx.compose.runtime.mutableFloatStateOf((Math.random() * 360).toFloat()) }
+    val fw by rememberUpdatedState(freeW.coerceAtLeast(0f)); val fh by rememberUpdatedState(freeH.coerceAtLeast(0f))
+    val step by rememberUpdatedState(a.driftPx.coerceIn(2, 15)); val every by rememberUpdatedState(a.driftSec.coerceIn(5, 60))
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(every * 1000L)
+            val p0 = if (pos.x.isNaN()) Offset(fw / 2, fh / 2) else pos
+            ang += ((Math.random() - 0.5) * 50).toFloat()
+            var dx = step * cos(ang * PI.toFloat() / 180f); var dy = step * sin(ang * PI.toFloat() / 180f)
+            if (p0.x + dx < 0f || p0.x + dx > fw) { dx = -dx; ang = 180f - ang }
+            if (p0.y + dy < 0f || p0.y + dy > fh) { dy = -dy; ang = -ang }
+            pos = Offset((p0.x + dx).coerceIn(0f, fw), (p0.y + dy).coerceIn(0f, fh))
+        }
+    }
+    return if (pos.x.isNaN()) Offset(fw / 2, fh / 2) else Offset(pos.x.coerceIn(0f, fw), pos.y.coerceIn(0f, fh))
 }
