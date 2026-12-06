@@ -2244,3 +2244,6 @@
 
 ## The clock walks around the screen (requested 2026-12-06 02:32)
 - The charging screen saver clock and the full-screen clock (not the players' clock) move a few pixels now and then, turning slowly and bouncing off the edges, so over time they visit the whole free screen (less burn-in). Clock aspect → "Walk around the screen": step 2–15 px (default 4) and every 5–60 s (default 20). The full-screen clock is slightly smaller to leave it room.
+
+## No yellow bar while snoozed (reported 2026-12-06 03:00)
+- After Snooze the yellow bar no longer shows over the app's pages. The alarm's notification now says "Snoozed until HH:MM — Tap to dismiss the alarm"; a tap opens the alarm screen with Dismiss alarm. (The bar still shows while an alarm rings or checks you're awake.)

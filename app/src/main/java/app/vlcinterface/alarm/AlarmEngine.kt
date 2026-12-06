@@ -684,6 +684,7 @@ object AlarmEngine {
             "watching" -> b.setContentTitle("Wake check until " + AlarmScheduler.whenText(u.until).substringAfter(' '))
                 .setContentText("Rings again if there's no sign of you being awake")
                 .addAction(Notification.Action.Builder(null, "I'm awake", bc(AlarmScheduler.ACTION_AWAKE, 7330)).build())
+            "snoozed" -> b.setContentTitle("Snoozed until " + AlarmScheduler.whenText(u.until).substringAfter(' ')).setContentText("Tap to dismiss the alarm")
             else -> b.setContentTitle("Alarm")
         }
         return b.build()

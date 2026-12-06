@@ -226,7 +226,8 @@ private fun PatternPad(dot: androidx.compose.ui.unit.Dp = 68.dp, onDone: () -> U
 @Composable
 fun AlarmBanner(modifier: Modifier) {
     val u by AlarmEngine.ui.collectAsState()
-    if (u.phase == "idle") return
+    // No bar while snoozed (2026-12-06 03:00): the alarm's notification ("Snoozed until …", tap → Dismiss alarm) stays for that.
+    if (u.phase == "idle" || u.phase == "snoozed") return
     val ctx = LocalContext.current
     fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
     val text = when (u.phase) {
