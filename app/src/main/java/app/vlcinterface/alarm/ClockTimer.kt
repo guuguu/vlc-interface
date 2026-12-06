@@ -56,7 +56,8 @@ object ClockTimer {
     const val ACTION_ADD = "app.vlcinterface.TIMER_ADD"
     private const val CH_RUN = "clock_timer_run"
     private const val CH_RING = "clock_timer_ring"
-    const val NOTIF_ID = 7301
+    // 7311: 7301 is the "next alarm" notification's number (the two replaced each other).
+    const val NOTIF_ID = 7311
 
     val set = MutableStateFlow(TimerSet())
     val run = MutableStateFlow(TimerRun())
@@ -334,8 +335,15 @@ class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         app.vlcinterface.App.entered("the timer ringing")
-        if (!ClockTimer.run.value.ringing) { stopSelf(); return START_NOT_STICKY }
-        try { startForeground(ClockTimer.NOTIF_ID, ClockTimer.ringNotification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) } catch (_: Exception) {}
+        // Started with startForegroundService: in the foreground first, always — even when it ends at once (stopped
+        // meanwhile); Android ends the whole app otherwise ("did not start in time", 2026-12-06 15:54: the player died).
+        try { startForeground(ClockTimer.NOTIF_ID, ClockTimer.ringNotification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
+        catch (e: Exception) {
+            try { startForeground(ClockTimer.NOTIF_ID, ClockTimer.ringNotification(this)) } catch (e2: Exception) {
+                ServerLog.log("alarm", "timer", "", "", false, "Timer: couldn't go to the foreground (${e2.javaClass.simpleName}: ${e2.message})")
+            }
+        }
+        if (!ClockTimer.run.value.ringing) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
         ClockTimer.ring(this)
         // The screen too when the phone is in use (the full-screen notification only shows it when locked / off).
         try { startActivity(Intent(this, TimerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
