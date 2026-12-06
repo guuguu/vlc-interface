@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- App icon foreground (2026-11-30 16:44): the approved design drawn inside the part the launcher shows (the middle
      72 of 108), so the phone's own icon shape is the dark background and no white plate is added around it.
-     White 1 frame: rounded square inset 3 from the shown edge; triangle: orange outline, black outline, orange fill. -->
+     White 1 frame: rounded square inset 3 from the shown edge; triangle: orange outline, black outline, orange fill.
+     prj007 (2026-12-06 22:50): the same design, the triangle pointing up and blue (#3D8BFF). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:strokeColor="#FFFFFF" android:strokeWidth="1"
         android:pathData="M48,21 H60 A27,27 0 0 1 87,48 V60 A27,27 0 0 1 60,87 H48 A27,27 0 0 1 21,60 V48 A27,27 0 0 1 48,21 Z" />
-    <path android:fillColor="#FF8A3D" android:strokeColor="#FF8A3D" android:strokeWidth="3.4" android:strokeLineJoin="miter"
-        android:pathData="M44.7,39.3 L70,54 L44.7,68.7 Z" />
-    <path android:fillColor="#FF8A3D" android:strokeColor="#000000" android:strokeWidth="2" android:strokeLineJoin="miter"
-        android:pathData="M44.7,39.3 L70,54 L44.7,68.7 Z" />
-    <path android:fillColor="#FF8A3D" android:pathData="M44.7,39.3 L70,54 L44.7,68.7 Z" />
+    <path android:fillColor="#3D8BFF" android:strokeColor="#3D8BFF" android:strokeWidth="3.4" android:strokeLineJoin="miter"
+        android:pathData="M39.3,62.4 L54,37.1 L68.7,62.4 Z" />
+    <path android:fillColor="#3D8BFF" android:strokeColor="#000000" android:strokeWidth="2" android:strokeLineJoin="miter"
+        android:pathData="M39.3,62.4 L54,37.1 L68.7,62.4 Z" />
+    <path android:fillColor="#3D8BFF" android:pathData="M39.3,62.4 L54,37.1 L68.7,62.4 Z" />
 </vector>
