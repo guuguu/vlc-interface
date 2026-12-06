@@ -3962,6 +3962,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // asked for while Exit was stopping the player was still waiting when the process ended, and Android carried it out).
         if (app.vlcinterface.App.instance.exiting) return
         try {
+            app.vlcinterface.App.instance.servicesOn()
             context.startForegroundService(Intent(context, PlaybackService::class.java))
         } catch (_: Exception) {
         }

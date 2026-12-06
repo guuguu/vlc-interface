@@ -70,7 +70,7 @@ class RgScanService : Service() {
         const val EXTRA_OPEN_RGSCAN = "open_rgscan"
 
         fun start(ctx: Context) {
-            try { ctx.startForegroundService(Intent(ctx, RgScanService::class.java)) } catch (_: Exception) {}
+            try { app.vlcinterface.App.instance.servicesOn(); ctx.startForegroundService(Intent(ctx, RgScanService::class.java)) } catch (_: Exception) {}
         }
 
         private fun channels(ctx: Context) {

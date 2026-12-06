@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         // Opened again after Exit: the clock screen saver is available to Android again (switched off on Exit).
         try { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, app.vlcinterface.alarm.ClockDream::class.java),
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
+        try { App.instance.servicesOn() } catch (_: Exception) {}
         enableEdgeToEdge()
         App.entered("the screen (opened)")
         App.uiOpened()                                   // background work held back for the screen starts now (13:20)

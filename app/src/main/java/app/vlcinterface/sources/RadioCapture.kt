@@ -413,8 +413,14 @@ object RadioCapture {
                 status.value = status.value.copy(format = "unsupported", running = false, message = m); spaceNote(m); return null
             }
             val fitMin = if (b == Long.MAX_VALUE) Long.MAX_VALUE else (b / bytesPerSec / 60).toLong()
-            if (b != Long.MAX_VALUE && !reconnect) spaceNote("Free space ${gb(freeBytes())}: recording limited to ${pct()} % (${gb(b)})" +
-                (if (fitMin < App.instance.store.current.settings.radioBufferMin) " — $fitMin min kept" else ""), long = false)
+            // 2026-12-06 14:22 (error log: 409 entries): the limit is a note, not an error — logged as information, and shown
+            // only when it actually cuts the buffer, once per session; no pop-up at every station start.
+            if (b != Long.MAX_VALUE && !reconnect) {
+                val cuts = fitMin < App.instance.store.current.settings.radioBufferMin
+                val msg = "Free space ${gb(freeBytes())}: recording limited to ${pct()} % (${gb(b)})" + (if (cuts) " — $fitMin min kept" else "")
+                ServerLog.log("saved-songs", "space", "radio", "", true, msg)
+                if (cuts && !limitShown) { limitShown = true; toast(msg, false) }
+            }
             // Back within the buffer after a break: what was recorded stays (as with "Always").
             val keepAll = reconnect && (anyNetwork() || keepThroughGap)
             if (reconnect) keepThroughGap = false
@@ -535,6 +541,7 @@ object RadioCapture {
     private fun floorMsg() = "No recording: only ${gb(freeBytes())} free (never under $FLOOR_GB GB)"
     private var floorCheckedAt = 0L
     /** Every space decision is said (pop-up) and written in the Saved songs log, with the free space. */
+    @Volatile private var limitShown = false
     private fun spaceNote(msg: String, long: Boolean = true) {
         toast(msg, long)
         ServerLog.log("saved-songs", "space", "radio", "", false, msg,

@@ -28,13 +28,11 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // Exit switches the playback and ReplayGain services off for Android (see exitApp, 2026-11-29 12:32); any start of
-        // the app — opened, an alarm, the phone starting — switches them on again before anything can need them.
-        for (c in listOf(app.vlcinterface.player.PlaybackService::class.java, app.vlcinterface.sources.RgScanService::class.java)) try {
-            val cn = android.content.ComponentName(this, c)
-            if (packageManager.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-                packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP)
-        } catch (_: Exception) {}
+        // Exit switches the playback and ReplayGain services off for Android (see exitApp, 2026-11-29 12:32). 2026-12-06 14:22
+        // (Android 12, error log: after Exit the process came back again and again, each time "the playback service started
+        // again by Android — closed at once"): they were switched on again here, at ANY start of the process — so the start
+        // of the service Android still had pending from before Exit went through, and the app came back. Now they're switched
+        // on only right before the app itself starts one (servicesOn: playing, a ReplayGain scan) or the screen opens.
         app.vlcinterface.alarm.TimeChangeReceiver.set(this, true)
         store = Store(this)
         ServerLog.init(this)
@@ -259,6 +257,15 @@ class App : Application() {
                 app.vlcinterface.player.BtQuality.apply(this@App)
             }
         }
+    }
+
+    /** The playback and ReplayGain services available to Android again (switched off by Exit); called right before use. */
+    fun servicesOn() {
+        for (c in listOf(app.vlcinterface.player.PlaybackService::class.java, app.vlcinterface.sources.RgScanService::class.java)) try {
+            val cn = android.content.ComponentName(this, c)
+            if (packageManager.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP)
+        } catch (_: Exception) {}
     }
 
     /** Fresh app start: set the phone's media volume to the chosen start volume before any sound plays. */
