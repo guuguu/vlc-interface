@@ -2260,3 +2260,4 @@
 - The graph's height follows the screen's width (between 130 and 260 dp), so it keeps its proportions on any phone and sideways.
 - Its lines, dashes and the frequency dot are sized for the screen's density, so they look the same on every phone.
 - Frequency marks never overlap: when two would touch (12k and 20k on a narrow screen), the less important one is left out.
+- (03:46) The graph's frequency axis is now linear, 0 to 20 kHz, with a mark every 2 kHz (0, 2k … 18k along the bottom, 20k at the top of its line so it never covers 18k). The treble region gets most of the width; dragging on the curve sets the frequency along the same axis.

@@ -1693,9 +1693,11 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
         Column(Modifier.explain("Treble band").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             // The response curve, from the values set.
             val a = accent(); val grid = C.line; val muted = C.muted
-            val fMin = 50.0; val fMax = 20000.0
-            fun xOf(f: Double, w: Float) = (Math.log(f / fMin) / Math.log(fMax / fMin) * w).toFloat()
-            fun fOf(x: Float, w: Float) = fMin * Math.pow(fMax / fMin, (x / w).toDouble().coerceIn(0.0, 1.0))
+            // 2026-12-06 03:46: a linear frequency axis 0–20 kHz (was logarithmic from 50 Hz), so the treble region gets most of
+            // the width and every 2 kHz mark shows.
+            val fMin = 20.0; val fMax = 20000.0
+            fun xOf(f: Double, w: Float) = (f / fMax * w).toFloat()
+            fun fOf(x: Float, w: Float) = (x / w).toDouble().coerceIn(0.0, 1.0) * fMax
             val range = maxOf(6f, s.trebleMaxDb + 2f)
             val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
             // 2026-12-06 03:43: sized by the screen — as wide as the card, height in proportion (kept between 130 and 260 dp).
@@ -1713,7 +1715,8 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 fun yOf(db: Double) = (mid - (db / range * half)).toFloat()
                 drawLine(grid, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(w, mid), 1.dp.toPx())
                 val gap = 4.dp.toPx()
-                listOf(100.0, 1000.0, 4000.0, 12000.0, 20000.0).forEach { f ->
+                val marks = (0..10).map { it * 2000.0 }
+                marks.forEach { f ->
                     val x = xOf(f, w)
                     drawLine(grid.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1.dp.toPx())
                 }
@@ -1721,12 +1724,17 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 // on the left of its line; a label that would touch one already placed is left out (03:43: 12k and 20k overlapped
                 // on a narrow screen). Placed in order of importance.
                 val placed = ArrayList<Pair<Float, Float>>()
-                listOf(100.0, 1000.0, 20000.0, 4000.0, 12000.0).forEach { f ->
+                marks.forEach { f ->
                     val x = xOf(f, w)
                     val lay = textMeasurer.measure(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", androidx.compose.ui.text.TextStyle(color = muted, fontSize = 10.sp))
-                    val lx = if (x + gap + lay.size.width > w - gap) x - gap - lay.size.width else x + gap
+                    if (f >= fMax) {
+                        // 20k at the top of its line, on its left (03:46: down by 18k they overlapped).
+                        drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(x - gap - lay.size.width, gap))
+                        return@forEach
+                    }
+                    val lx = x + gap
                     val r = lx + lay.size.width
-                    if (placed.none { (l0, r0) -> lx < r0 + gap * 2 && r > l0 - gap * 2 }) {
+                    if (r <= w - gap && placed.none { (l0, r0) -> lx < r0 + gap && r > l0 - gap }) {
                         placed += lx to r
                         drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(lx, h - lay.size.height - gap))
                     }
@@ -1734,7 +1742,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 for ((sign, dashed) in listOf(1.0 to false, -1.0 to true)) {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
-                        val f = fMin * Math.pow(fMax / fMin, i / 120.0)
+                        val f = fMin + (fMax - fMin) * i / 120.0
                         val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), sign * s.trebleMaxDb, fsNow))
                         if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
@@ -1746,7 +1754,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 if (s.trebleFlatPct > 0) {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
-                        val f = fMin * Math.pow(fMax / fMin, i / 120.0)
+                        val f = fMin + (fMax - fMin) * i / 120.0
                         val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble() * flatK, fsNow))
                         if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
@@ -1758,7 +1766,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 run {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
-                        val f = fMin * Math.pow(fMax / fMin, i / 120.0)
+                        val f = fMin + (fMax - fMin) * i / 120.0
                         val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), nowDb.toDouble(), fsNow))
                         if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
