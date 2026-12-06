@@ -1435,6 +1435,16 @@ fun DeviceSoundList() {
     val na = app.vlcinterface.player.NativeAudio
     SectionTitle("Sound engine")
     CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        // prj007 step 1 (2026-12-06 22:52): music on the new engine; libVLC kept for radio and videos (and as a fall-back).
+        Text("Music engine", color = C.text, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+            listOf(true to "New engine", false to "libVLC").forEach { (k, l) ->
+                Pill(l, selected = st.settings.m3Music == k) { store.update { it.copy(settings = it.settings.copy(m3Music = k)) } }
+            }
+        }
+        Text(if (App.instance.player.m3Active) "Playing now on the new engine (Media3) — the app's own sound processing; a song it can't play goes to libVLC by itself"
+            else "Songs on the new engine from the next song on; radio and videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
+        Divider()
         Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
             listOf("app" to "App output", "libvlc" to "libVLC output").forEach { (k, l) ->
                 val inUse = if (k == "app") na.active else !na.active

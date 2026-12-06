@@ -445,25 +445,125 @@ class PlayerController(private val context: Context, private val store: Store) {
         applySoundChain()
     }
 
+    // ---------- prj007 engine, step 1: music on Media3 (2026-12-06 22:52) ----------
+    /** The new engine (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
+    private val m3: M3Engine by lazy { m3Made = true; M3Engine(context, m3cb) }
+    private var m3Made = false
+    /** The item playing now is on the new engine. */
+    @Volatile var m3Active = false
+        private set
+    /** Songs the new engine couldn't play this run: libVLC plays them. */
+    private val m3Failed = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** The app's own processing acts on the sound (the native output on libVLC, or the new engine). */
+    private fun appDsp(): Boolean = NativeAudio.active || m3Active
+
+    private fun useM3(item: PlayItem): Boolean =
+        item.isMusic && store.current.settings.m3Music && item.uri !in m3Failed && item.startMs <= 0 && item.endMs <= 0
+
+    /** Where the new engine reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
+    private fun m3UrlFor(item: PlayItem): String {
+        val cached = app.vlcinterface.sources.Prefetch.localFor(item.uri)
+        return when {
+            item.uri.startsWith("content://") -> { if (cardMissing(item)) throw java.io.IOException("SD card not available"); item.uri }
+            item.uri.startsWith("smb://") && app.vlcinterface.sources.SftpAccess.viaSftp(item) != null -> {
+                val src = app.vlcinterface.sources.SftpAccess.viaSftp(item)!!; val sa = app.vlcinterface.sources.SftpAccess
+                app.vlcinterface.sources.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)
+            }
+            cached != null -> cached.absolutePath
+            item.uri.startsWith("smb://") -> SmbBridge.urlFor(app.vlcinterface.sources.VpnLink.route(item.uri), item.smbVersion.ifEmpty { "SMB2" }, item.user, item.password, item.domain)
+            item.uri.startsWith("sftp://") -> app.vlcinterface.sources.Sftp.urlFor(item)
+            item.uri.startsWith("/") || item.uri.startsWith("file://") -> item.uri.removePrefix("file://")
+            else -> app.vlcinterface.sources.VpnLink.route(item.uri)
+        }
+    }
+
+    private val eIsPlaying: Boolean get() = if (m3Active) m3.isPlaying else mp.isPlaying
+    private val eTime: Long get() = if (m3Active) m3.time else mp.time
+    private val eLength: Long get() = if (m3Active) m3.length else mp.length
+    private val eRate: Float get() = if (m3Active) m3.rate else mp.rate
+    private val eState: Int get() = if (m3Active) (when { m3.isPlaying -> IMedia.State.Playing; m3.paused -> IMedia.State.Paused; else -> IMedia.State.Stopped }) else mp.playerState
+    private fun ePlay() { if (m3Active) m3.play() else mp.play() }
+    private fun ePause() { if (m3Active) m3.pause() else mp.pause() }
+    private fun eStop() { mp.stop(); if (m3Made) m3.stop() }
+    private fun eSetTime(t: Long) { if (m3Active) m3.seek(t) else mp.setTime(t) }
+    private fun eSetVolume(v: Int) { if (m3Made) m3.duck = (v / 100f).coerceIn(0f, 1f); mp.setVolume(v) }
+    private fun eSetRate(r: Float) { if (m3Active) m3.setRate(r) else mp.setRate(r) }
+    private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
+    private fun appVolOut(v: Float) { NativeAudio.appVolume(v); if (m3Made) m3.appVol = v }
+    /** The output picked in the app (OutputRouter): the new engine plays there too. */
+    fun m3Device(id: Int) { if (m3Made) m3.preferDevice(id) }
+    fun m3Peaks(out: FloatArray): Boolean { if (!m3Active) return false; out[0] = m3.dsp.peakL; out[1] = m3.dsp.peakR; return true }
+
+    private val m3cb = object : M3Engine.Callbacks {
+        override fun m3Playing() {
+            if (!m3Active) return
+            val s = _state.value
+            app.vlcinterface.App.everPlayed = true
+            _state.value = s.copy(isPlaying = true, error = "", ended = false, buffering = 100f, userPaused = false)
+            failsInRow = 0
+            if (startPaused) { startPaused = false; pause() }
+            applySoundChain()
+            if (!offsetsApplied) {
+                offsetsApplied = true
+                s.item?.takeIf { it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") }?.let { item ->
+                    ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true, "Playing ${item.title} (new engine)")
+                }
+            }
+        }
+        override fun m3Paused() { if (!m3Active) return; _state.value = _state.value.copy(isPlaying = false); saveProgress() }
+        override fun m3Ended() { if (!m3Active) return; handleEnd(_state.value) }
+        override fun m3Time(ms: Long) {
+            if (!m3Active) return
+            val s = _state.value
+            lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ms)
+            if (s.isPlaying) toneTick(lastTick)
+            val it0 = s.item
+            if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {
+                nasSeenAt = lastTick; try { app.vlcinterface.sources.NetIndex.sawWorking(it0) } catch (_: Exception) {}
+            }
+        }
+        override fun m3Length(ms: Long) {
+            if (!m3Active) return
+            _state.value = _state.value.copy(length = ms)
+            _state.value.item?.let { if (it.endMs <= 0) QueueLength.noteLength(it.uri, ms) }
+        }
+        override fun m3Buffering(pct: Float) { if (m3Active) _state.value = _state.value.copy(buffering = pct) }
+        override fun m3Error(msg: String) {
+            if (!m3Active) return
+            val s = _state.value; val item = s.item ?: return
+            // Not played by the new engine (a format the phone can't decode, a read error): libVLC plays it, at the same place.
+            m3Failed += item.uri
+            ServerLog.log("sound-engine", "m3", "Media3", "", false, "New engine couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
+            val at = s.time.coerceAtLeast(0)
+            main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at) }
+        }
+    }
+
     fun applySoundChain() {
         app.vlcinterface.ui.VisSync.apply(currentOutputName)
         val st = store.current
         val dev = currentOutputName
-        val rg = (if (NativeAudio.active && _state.value.item?.isMusic == true) rgDb else 0f) +
+        val rg = (if (appDsp() && _state.value.item?.isMusic == true) rgDb else 0f) +
             // Radio: the no-ReplayGain correction (libVLC's own output applies it itself, as its ReplayGain default).
-            (if (NativeAudio.active && _state.value.item?.isRadio == true) _state.value.noRgShownDb else 0f) +
+            (if (appDsp() && _state.value.item?.isRadio == true) _state.value.noRgShownDb else 0f) +
             (if (st.settings.toneSliders && _state.value.item?.let { it.isRadio || it.isMusic } == true) _state.value.radioPreDb else 0f)
-        val devLoudUp = if (NativeAudio.active && _state.value.item != null) deviceLoudComp() else 0f
+        val devLoudUp = if (appDsp() && _state.value.item != null) deviceLoudComp() else 0f
         var total = (st.settings.preampDb + (st.devicePreamp[dev] ?: 0f) + rg + devLoudUp).coerceIn(-36f, 12f)
         // Clip protection over the whole gain (ReplayGain + pre-amps), not ReplayGain alone: the song's loudest peak
         // never goes over full scale, so the limiter has nothing to do and the sound stays untouched.
-        if (NativeAudio.active && st.settings.rgClipProtect && rgPeak > 0f && _state.value.item?.isMusic == true)
+        if (appDsp() && st.settings.rgClipProtect && rgPeak > 0f && _state.value.item?.isMusic == true)
             total = minOf(total, -20f * log10(rgPeak))
         lastTotalDb = total
         val bal = (st.deviceBalance[dev] ?: 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
         val right = total + if (bal < 0) att(1f + bal / 100f) else 0f
+        if (m3Active) {
+            fun lin(db: Float) = if (db <= -60f) 0f else 10f.pow(db / 20f)
+            // The new engine's own processing: level, balance, loudness bands and treble in one update.
+            m3.dsp.set(lin(left), lin(right), total > 0f, currentToneGains())
+            return
+        }
         if (NativeAudio.active) {
             fun lin(db: Float) = if (db <= -60f) 0f else 10f.pow(db / 20f)
             // Tone in the app's own output, together with the level (one update: no jump between them).
@@ -528,6 +628,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val bands = if (l == 0f) FloatArray(10) else toneGains(l, 0f)
         val set = store.current.settings
         NativeAudio.trebleBand(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope)
+        if (m3Made) m3.dsp.treble(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope)
         // The output device's own Treble (Settings → Audio → Per output device, 11:38): added to the song's / station's
         // Treble in the sound only — the players' Treble slider keeps showing the item's own value. Applied to every
         // item played on that device (songs, radio, videos); the sum stays within the slider's ±5.
@@ -644,7 +745,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      */
     private fun toneLevelDrop(l: Float, t0: Float): Float {
         // App output: treble is a shelf on the highs (mids untouched), so only loudness lowers the level.
-        val t = if (NativeAudio.active) 0f else t0
+        val t = if (appDsp()) 0f else t0
         if (l == 0f && t == 0f) return 0f
         val w = floatArrayOf(1f, 1f, 1f, 1f, 1f, 1f, 0.7f, 0.4f, 0.2f, 0.1f)
         val g = toneGains(l, t)
@@ -730,7 +831,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             ", ±${"%.0f".format(set.trebleMaxDb)} dB at ±5" + (if (set.trebleHz < 3000 && set.trebleType == "shelf") " — a shelf this low also moves the upper mids (sound can turn dull / bright)" else "")
         // Volumes and format chosen by the app.
         r += "Phone volume / app volume" to "${volumeNowPct().toInt()} % / ${"%.0f".format(appVolume * 100)} %"
-        r += "Sound engine" to if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
+        r += "Sound engine" to if (m3Active) "new engine (Media3, prj007)" else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
         r += "libVLC → app" to "16-bit PCM (libVLC's output for apps; files with more bits are cut to 16 before the engine)"
         r += "Network buffer" to (if (radio) "5 s" else if (music) "8 s" else "4 s") + " (libVLC network caching)"
         return r
@@ -859,14 +960,14 @@ class PlayerController(private val context: Context, private val store: Store) {
     private var videoDoubt: PlayItem? = null
 
     private fun watchSound(tries: Int = 0) {
-        if (!NativeAudio.active) return
+        if (!NativeAudio.active || m3Active) return
         val s0 = _state.value
         val moving = s0.isPlaying && s0.buffering >= 100f && lastTick > 0 && s0.time > 500 &&
             System.currentTimeMillis() - lastTick < 1_500
         // Still not moving after ~20 s: checked anyway (a silent output can also stop the position from moving).
         if (!moving && tries < 20) { main.postDelayed({ watchSound(tries + 1) }, 1_000); return }
         val before = NativeAudio.stats() ?: return
-        val timeBefore = mp.time
+        val timeBefore = eTime
         main.postDelayed({
             val s = _state.value
             if (!NativeAudio.active || !s.isPlaying || s.item == null || s.item !== s0.item) return@postDelayed
@@ -881,7 +982,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             // played"), libVLC is between two sound outputs (no stream open for a moment: track change, end of a
             // video), or the song itself didn't move (paused, seeking, network wait) — then no sound is expected.
             // These were the false alarms in the logs that switched the app to libVLC's output for nothing.
-            val moved = mp.time - timeBefore
+            val moved = eTime - timeBefore
             val unclear = now.stream != before.stream || now.setups != before.setups || now.state == -1L || moved < 2_000
             if (unclear && now.setupResult == 0L) {
                 if (tries < 20) { watchSound(tries + 1); return@postDelayed }
@@ -907,7 +1008,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 android.util.Log.w("PlayerController", "app sound output failed: $problem — $detail")
                 ServerLog.log("sound-engine", "sound", "AAudio", "", false, "App output gave no sound: $problem — switched to libVLC output", detail)
                 NativeAudio.markFailed("$problem — switched to libVLC output for now")
-                val pos = mp.time
+                val pos = eTime
                 recreateEngine(store.current.subStyle)
                 startItem(s.index, pos)
                 outputFellBack(problem)
@@ -1059,8 +1160,8 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (next == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
             return
         }
-        val pos = mp.time
-        val playing = mp.isPlaying
+        val pos = eTime
+        val playing = eIsPlaying
         startItem(s.index, pos.coerceAtLeast(0))
         if (!playing) main.postDelayed({ pause() }, 400)
     }
@@ -1078,8 +1179,8 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (store.current.settings.rgMode == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
             return
         }
-        val pos = mp.time
-        val playing = mp.isPlaying
+        val pos = eTime
+        val playing = eIsPlaying
         startItem(s.index, pos.coerceAtLeast(0))
         if (!playing) main.postDelayed({ pause() }, 400)
     }
@@ -1160,12 +1261,12 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (s.item?.isRadio == true && !s.isPlaying) { if (radioPauseBegan == 0L) radioPauseBegan = System.currentTimeMillis() } else radioPauseBegan = 0L
         val item = s.item
         if (item != null && !item.isRadio && internetItem(item) && !s.isPlaying && parkedAt < 0 && s.time > 0) {
-            if (try { mp.playerState == IMedia.State.Paused } catch (_: Throwable) { false }) {
+            if (try { eState == IMedia.State.Paused } catch (_: Throwable) { false }) {
                 if (radioPausedAt == 0L) { radioPausedAt = System.currentTimeMillis(); return }
                 if (System.currentTimeMillis() - radioPausedAt > 1_000L) {
                     parkedAt = s.time; radioPausedAt = -1L
                     endHandled = true; stopping = true
-                    try { mp.stop() } catch (_: Throwable) {}
+                    try { eStop() } catch (_: Throwable) {}
                     main.postDelayed({ stopping = false }, 500)
                     ServerLog.log("player", "net", "", "", true, "\"${item.title}\" paused: its stream is closed (no internet while paused); play goes on at the same place")
                 }
@@ -1178,7 +1279,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // On mobile data the stream is let go at once (2026-12-06: no traffic while nothing plays); on Wi-Fi after a minute.
         if (radioPausedAt > 0 && now - radioPausedAt > 1_000L) {     // 02:14: at once, on any connection
             radioPausedAt = -1L                                       // once per pause
-            try { if (mp.playerState == IMedia.State.Paused) { stopping = true; mp.stop(); main.postDelayed({ stopping = false }, 500) } } catch (_: Throwable) {}
+            try { if (eState == IMedia.State.Paused) { stopping = true; eStop(); main.postDelayed({ stopping = false }, 500) } } catch (_: Throwable) {}
             ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" paused: its stream is closed (no internet while paused); play starts it again")
         }
     }
@@ -1220,7 +1321,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val heardMoving = st != null && st.stream == radioStream && st.heard > radioHeard
         if (st != null) { radioHeard = st.heard; radioStream = st.stream }
         // The play clock: libVLC's time events, or its time read directly (some streams send few events).
-        val tNow = try { mp.time } catch (_: Exception) { -1L }
+        val tNow = try { eTime } catch (_: Exception) { -1L }
         val polled = tNow > 0 && tNow != radioTime
         radioTime = tNow
         val clockMoving = (lastTick > 0 && now - lastTick < 2_500) || polled
@@ -1334,14 +1435,14 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** Silence the app's sound for [ms] (an output change while its volume is set), then the volume as it is then. */
     fun muteFor(ms: Long) {
-        NativeAudio.appVolume(0f)
-        main.postDelayed({ NativeAudio.appVolume(if (sleepClosing) 0f else appVolume * fadeK) }, ms)
+        appVolOut(0f)
+        main.postDelayed({ appVolOut(if (sleepClosing) 0f else appVolume * fadeK) }, ms)
     }
 
     fun setAppVolume(v: Float) {
         // Bluetooth quality mode: the app's own (digital) volume stays at 100 %; the device volume does the rest.
         appVolume = if (BtQuality.on()) 1f else v.coerceIn(0f, 2f)
-        NativeAudio.appVolume(if (sleepClosing) 0f else appVolume * fadeK)
+        appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
         if (store.current.settings.trebleFlatPct > 0) applySoundChain()      // treble flattening follows the app's volume too
     }
 
@@ -1358,8 +1459,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun applyFade(k: Float) {
         if (k == fadeK) return
         fadeK = k
-        NativeAudio.appVolume(appVolume * k)
-        if (!ducked) mp.setVolume((100 * k).toInt())
+        appVolOut(appVolume * k)
+        if (!ducked) eSetVolume((100 * k).toInt())
     }
 
     /** Milliseconds until sleep stops playback, or -1 when no sleep is set (or the end isn't known yet). */
@@ -1432,11 +1533,11 @@ class PlayerController(private val context: Context, private val store: Store) {
         val s = _state.value
         val item = s.item ?: return
         if (item.isMusic || item.isRadio) return
-        val pos = mp.time; val playing = mp.isPlaying
+        val pos = eTime; val playing = eIsPlaying
         val gen = ++reloadGen
         stopping = true; endHandled = true              // this stop isn't the end of the video
         closer.execute {
-            try { mp.stop() } catch (_: Throwable) {}
+            try { eStop() } catch (_: Throwable) {}
             main.post {
                 if (gen != reloadGen || _state.value.item?.uri != item.uri) { stopping = false; return@post }
                 startItem(s.index, pos.coerceAtLeast(0))
@@ -1488,8 +1589,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun applySoundEngine() {
         if (store.current.settings.soundEngine != "libvlc") NativeAudio.resetFailed()
         val s = _state.value
-        val pos = if (s.item != null) mp.time else -1
-        val playing = s.item != null && mp.isPlaying
+        val pos = if (s.item != null) eTime else -1
+        val playing = s.item != null && eIsPlaying
         recreateEngine(store.current.subStyle)
         if (s.item != null) {
             startItem(s.index, pos)
@@ -1511,18 +1612,18 @@ class PlayerController(private val context: Context, private val store: Store) {
         .setOnAudioFocusChangeListener({ change ->
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; pause() }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (mp.isPlaying) { resumeOnGain = true; mp.pause() } }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (eIsPlaying) { resumeOnGain = true; ePause() } }
                 // Pop-ups and notifications never lower the sound — but a call (WhatsApp and other call apps can ask
                 // only this) pauses, like a phone call (2026-11-30 19:28).
                 // Another app's notification sound (2026-12-06): playback pauses while it sounds, and comes back after it on
                 // the same output device at the same volume (the sound had jumped to Bluetooth and back).
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() else notePause() }
                 AudioManager.AUDIOFOCUS_GAIN -> {
-                    ducked = false; mp.setVolume((100 * fadeK).toInt())
+                    ducked = false; eSetVolume((100 * fadeK).toInt())
                     if (resumeOnGain) {
                         resumeOnGain = false
                         restoreAfterNote()
-                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); mp.play() } }
+                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); ePlay() } }
                     }
                 }
             }
@@ -1538,9 +1639,9 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** Paused for a notification: the phone volume and the output device then, put back after it. */
     @Volatile private var noteVol = -1
     private fun notePause() {
-        if (!mp.isPlaying) return
+        if (!eIsPlaying) return
         noteVol = try { app.vlcinterface.App.instance.output.volumePercent() } catch (_: Throwable) { -1 }
-        resumeOnGain = true; mp.pause()
+        resumeOnGain = true; ePause()
     }
     /**
      * 2026-12-06 22:09 ("accelerate the output recovery and minimise these cases"): after the sound was taken away for a
@@ -1572,23 +1673,23 @@ class PlayerController(private val context: Context, private val store: Store) {
             || (android.os.Build.VERSION.SDK_INT >= 30 && am.mode == AudioManager.MODE_CALL_SCREENING)
     } catch (_: Exception) { false }
     private fun callPause() {
-        if (!mp.isPlaying || callOverride) return
+        if (!eIsPlaying || callOverride) return
         val mode = try { when (am.mode) { AudioManager.MODE_RINGTONE -> "ringing"; AudioManager.MODE_IN_CALL -> "phone call"
             AudioManager.MODE_IN_COMMUNICATION -> "app call (WhatsApp, Meet …)"; else -> "call screening" } } catch (_: Exception) { "?" }
-        callPaused = true; resumeOnGain = false; mp.pause()
+        callPaused = true; resumeOnGain = false; ePause()
         try { ServerLog.log(CrashLog.KEY, "info", "player", "", false, "Paused for a call ($mode)") } catch (_: Exception) {}
     }
     private val callWatch = object : Runnable {
         override fun run() {
             try {
-                if (mp.isPlaying && inCallMode()) callPause()
+                if (eIsPlaying && inCallMode()) callPause()
                 else if (!inCallMode() && (callPaused || callOverride)) {
                     callOverride = false
                     if (!callPaused) { main.postDelayed(this, 1000); return }
                     callPaused = false
                     // Back after the call, unless paused by hand meanwhile or something else holds the sound.
                     if (!_state.value.userPaused && _state.value.item != null && !BatteryGuard.blocked(silent = true)) {
-                        am.requestAudioFocus(focusRequest); if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); mp.play() }
+                        am.requestAudioFocus(focusRequest); if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); ePlay() }
                     }
                 }
             } catch (_: Exception) {}
@@ -1693,7 +1794,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             return
         }
         startPaused = true
-        NativeAudio.appVolume(0f)
+        appVolOut(0f)
         playQueue(items, 0, origin, random = false)
     }
 
@@ -1777,13 +1878,13 @@ class PlayerController(private val context: Context, private val store: Store) {
         val index = cur0?.let { c -> q.indexOf(c).takeIf { it >= 0 } } ?: q0.take(index0).count { readable(it) }.coerceAtMost(q.size - 1)
         val time = if (cur0 != null && q.getOrNull(index) === cur0) time0 else 0L
         val ordered = ordered0?.filter { readable(it) }
-        _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); mp.pause() } }
+        _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); ePause() } }
         orderedQueue = ordered
         fullList = (ordered ?: q).filter { !it.isRadio }
         _state.value = PlayerState(queue = q, index = index, origin = origin)
         if (nasOff(q[index])) { pruneNas(); return@post }           // NAS not usable now: the next local song
         startPaused = true
-        NativeAudio.appVolume(0f)
+        appVolOut(0f)
         startItem(index, if (q[index].isRadio) -1 else time.coerceAtLeast(0))
         // The other NAS items of the queue kept from last time don't come back while the NAS can't be used (19:35).
         if (q.any { nasOff(it) }) pruneNas()
@@ -1810,7 +1911,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             val q = s.queue.filter { !nasOff(it) }
             orderedQueue = orderedQueue?.filter { !nasOff(it) }
             if (q.isEmpty() || next == null) {
-                stopping = true; mp.stop(); main.postDelayed({ stopping = false }, 300)
+                stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
                 _state.value = s.copy(queue = listOf(cur), index = 0, isPlaying = false, error = "NAS offline: no local songs in this list")
                 return@post
             }
@@ -2691,7 +2792,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (item.isRadio) { if (s.queue.size > 1) startItem(if (s.index <= 0) s.queue.size - 1 else s.index - 1, -1); return }
         // Videos (19:18: the circling is for songs and radio): as before — back to the start after 4 s, or on the first one.
         if (!item.isMusic) {
-            if (mp.time > 4000 || s.index <= 0) { seekTo(if (item.startMs >= 0) item.startMs else 0); return }
+            if (eTime > 4000 || s.index <= 0) { seekTo(if (item.startMs >= 0) item.startMs else 0); return }
             s.queue.getOrNull(s.index - 1)?.let { t -> if (nasOff(t)) {
                 nasBlockedNote(t)
                 usableFrom(s, s.index - 2, -1)?.let { startItem(it, -1) }            // the previous one that can be played
@@ -2811,7 +2912,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // Radio isn't NAS: it never waits for "Use NAS" (mobile data for radio follows its own Wi-Fi / mobile rules).
         if (!item.isRadio && !app.vlcinterface.sources.VpnLink.ignored(item.uri) &&
             (app.vlcinterface.sources.VpnLink.waitsForUse(item.uri) || NetGuard.blocked() && NetGuard.needsInternet(item.uri))) {
-            stopping = true; mp.stop(); main.postDelayed({ stopping = false }, 300)
+            stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
                 error = "${NetGuard.BLOCKED} away from home or on mobile data, network songs play after you press it")
@@ -2820,7 +2921,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         // "Not this session" (no VPN away from home): network songs are skipped at once.
         if (app.vlcinterface.sources.VpnLink.ignored(item.uri)) {
-            stopping = true; mp.stop(); main.postDelayed({ stopping = false }, 300)
+            stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
                 error = "Skipped ${item.title}: network songs off for this session")
@@ -2829,11 +2930,13 @@ class PlayerController(private val context: Context, private val store: Store) {
             main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 200)
             return
         }
-        val media = try { makeMedia(item, s0, useBridge = item.smbVersion == "SMB1") } catch (e: Exception) {
+        // prj007 step 1: music on the new engine (its address only — no libVLC media made); else libVLC as before.
+        val m3Url: String? = if (useM3(item)) try { m3UrlFor(item) } catch (_: Exception) { null } else null
+        val media = if (m3Url != null) null else try { makeMedia(item, s0, useBridge = item.smbVersion == "SMB1") } catch (e: Exception) {
             // The file can't be opened at all (gone, moved, phone permission lost…): say so and go on with the next one,
             // instead of the queue silently stopping on the song before.
             try { oldPfd?.close() } catch (_: Exception) {}
-            stopping = true; mp.stop(); main.postDelayed({ stopping = false }, 500)
+            stopping = true; eStop(); main.postDelayed({ stopping = false }, 500)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
                 error = "Can't open ${item.title}: ${e.message ?: e.javaClass.simpleName}")
@@ -2868,8 +2971,15 @@ class PlayerController(private val context: Context, private val store: Store) {
         // (2026-11-28 09:39: closing the old network item on another thread first — 1.96–1.98 — is taken back: the error
         // log showed the app's own sound output losing the sound after song changes since then ("libVLC delivered no
         // sound to the app" → switched to libVLC's output). The old item is closed by setMedia here again, as before.)
-        mp.setMedia(media)
-        media.release()
+        if (m3Url != null) {
+            mp.stop()                                   // libVLC silent while the new engine plays
+            m3Active = true
+        } else {
+            if (m3Made) m3.stop()
+            m3Active = false
+            mp.setMedia(media!!)
+            media.release()
+        }
         try { oldPfd?.close() } catch (_: Exception) {}
         offsetsApplied = false
         // Resume where you left off: videos only. Songs always start from the beginning (user rule),
@@ -2879,7 +2989,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         pendingSeek = resume
         // Every item starts at normal speed: libVLC keeps the player's speed from one item to the next, so a video
         // watched at 1.5× made the next song play fast (time-stretched, with its warble) while 1× was shown.
-        try { if (kotlin.math.abs(mp.rate - 1f) > 0.001f) mp.setRate(1f) } catch (_: Throwable) {}
+        try { if (kotlin.math.abs(eRate - 1f) > 0.001f) eSetRate(1f) } catch (_: Throwable) {}
         _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, videoW = 0, videoH = 0,
             audioTracks = emptyList(), spuTracks = emptyList(), audioDelayMs = 0, spuDelayMs = 0, rate = 1f, nowPlaying = "",
             metaArtist = item.artist, metaAlbum = item.album, artworkUrl = if (artBanned(item, item.artwork)) "" else item.artwork, buffering = 0f, error = "", ended = false,
@@ -2907,7 +3017,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
         endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
-        mp.play()
+        if (m3Url != null) { m3.open(m3Url, pendingSeek.coerceAtLeast(0), true); pendingSeek = -1 } else ePlay()
         main.postDelayed({ stopping = false }, 500)
         applySoundChain()
         startService()
@@ -3085,6 +3195,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val layout = attachedLayout
         if (layout != null) mp.detachViews()
         mp.setEventListener(null)
+        if (m3Made) try { m3.release() } catch (_: Throwable) {}
         NativeAudio.release()
         mp.release()
         libVlc.release()
@@ -3099,8 +3210,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun applyStyle() {
         val s = _state.value
         if (s.item == null) { recreateEngine(store.current.subStyle); return }
-        val pos = mp.time
-        val playing = mp.isPlaying
+        val pos = eTime
+        val playing = eIsPlaying
         startItem(s.index, pos)
         if (!playing) main.postDelayed({ pause() }, 400)
     }
@@ -3108,11 +3219,11 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun togglePause() {
         // Play asked for (headset, Bluetooth button) with nothing loaded yet: the kept queue first (see App.onCreate).
         if (_state.value.item == null) { try { QueueKeeper.restore(this) } catch (_: Exception) {}; if (_state.value.item == null) return }
-        if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() }
-        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); mp.play() }
+        if (eIsPlaying) { _state.value = _state.value.copy(userPaused = true); ePause() }
+        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); ePlay() }
     }
-    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); mp.play() } }
-    fun pause() { callPaused = false; if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() } }
+    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!eIsPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); ePlay() } }
+    fun pause() { callPaused = false; if (eIsPlaying) { _state.value = _state.value.copy(userPaused = true); ePause() } }
     /**
      * Set when the sleep timer closed the player. Kept across the app being closed, so the pop-up shows when the app
      * is opened next; cleared when seen.
@@ -3130,8 +3241,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         sleptAt.value = now
         try { sleepPrefs.edit().putLong("at", now).commit() } catch (_: Exception) {}
         sleepClosing = true; fadeLocked = true
-        fadeK = 0f; NativeAudio.appVolume(0f); try { mp.setVolume(0) } catch (_: Exception) {}
-        try { mp.pause() } catch (_: Exception) {}
+        fadeK = 0f; appVolOut(0f); try { eSetVolume(0) } catch (_: Exception) {}
+        try { ePause() } catch (_: Exception) {}
         try {
             val nm = context.getSystemService(android.app.NotificationManager::class.java)
             nm.createNotificationChannel(android.app.NotificationChannel("sleep_quiet", "Sleep timer", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false) })
@@ -3148,7 +3259,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         app.vlcinterface.sources.RgScanner.flushPendingSoon(context)
         saveProgress()
         syncPicture()
-        mp.stop()
+        eStop()
         currentPfd?.close(); currentPfd = null
         am.abandonAudioFocusRequest(focusRequest)
         _state.value = PlayerState()
@@ -3157,7 +3268,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     fun seekTo(ms: Long) {
         val t = ms.coerceAtLeast(0)
-        mp.setTime(t)
+        eSetTime(t)
         _state.value = _state.value.copy(time = t)   // the bar shows the new place at once
     }
 
@@ -3170,13 +3281,13 @@ class PlayerController(private val context: Context, private val store: Store) {
         val s = _state.value
         val item = s.item ?: return
         val base = if (item.startMs > 0) item.startMs else 0
-        val len = if (item.endMs > 0) item.endMs - item.startMs else if (mp.length > 0) mp.length else s.length
+        val len = if (item.endMs > 0) item.endMs - item.startMs else if (eLength > 0) eLength else s.length
         val frac = f.coerceIn(0f, 1f)
         if (len > 0) seekTo(base + (frac * len).toLong().coerceAtMost(len - 500).coerceAtLeast(0))
-        else mp.setPosition(frac)
+        else eSetPosition(frac)
     }
-    fun seekBy(ms: Long) { mp.setTime((mp.time + ms).coerceIn(0, if (mp.length > 0) mp.length else Long.MAX_VALUE)) }
-    fun setRate(r: Float) { mp.setRate(r); _state.value = _state.value.copy(rate = r) }
+    fun seekBy(ms: Long) { eSetTime((eTime + ms).coerceIn(0, if (eLength > 0) eLength else Long.MAX_VALUE)) }
+    fun setRate(r: Float) { eSetRate(r); _state.value = _state.value.copy(rate = r) }
 
     /**
      * Track switches go to libVLC from their own thread: libVLC waits for the opening file (a slow network read can
@@ -3535,7 +3646,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             val s = _state.value; val item = s.item ?: return@postDelayed
             if (item.isMusic || item.isRadio || attachedLayout == null || stopping || endHandled) return@postDelayed
             val count = voutNow
-            if (count > 0 || !(mp.isPlaying || s.buffering < 100f)) return@postDelayed
+            if (count > 0 || !(eIsPlaying || s.buffering < 100f)) return@postDelayed
             if (pictureRecovered == item.uri) return@postDelayed
             pictureRecovered = item.uri
             android.util.Log.w("PlayerController", "video without picture ($why): re-opening at the same spot")
@@ -3566,7 +3677,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun askAfterFails(item: PlayItem) {
         // Nothing plays (or keeps trying to load) while asking; the phone may sleep.
         endHandled = true
-        stopping = true; try { mp.stop() } catch (_: Exception) {}; main.postDelayed({ stopping = false }, 500)
+        stopping = true; try { eStop() } catch (_: Exception) {}; main.postDelayed({ stopping = false }, 500)
         _state.value = _state.value.copy(userPaused = true, isPlaying = false)
         failAsk.value = placeOf(item)
     }
@@ -3650,7 +3761,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val u = item.uri
         val net = !item.isRadio && u.contains("://") && !u.startsWith("content://") && !u.startsWith("file://") && !u.startsWith("http")
         // Only while it should be sounding: not paused by anyone (you, a call, a notification, another app, an alarm).
-        val paused = try { mp.playerState == IMedia.State.Paused } catch (_: Throwable) { true }
+        val paused = try { eState == IMedia.State.Paused } catch (_: Throwable) { true }
         val wants = !paused && !s.userPaused && !callPaused && !stopping && !startPaused && s.error.isEmpty()
         if (!net || !wants || BatteryGuard.blocked(silent = true)) { netNoSoundSince = 0L; return }
         val now = System.currentTimeMillis()
@@ -3676,7 +3787,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             // The engine says the song is over (ended / stopped by itself) but no end event reached us: go on.
             // A pause is "paused", and a stop you asked for sets "stopping", so neither counts.
             if (!endHandled && !stopping && s.item != null && !s.item.isRadio && lastTick > 0) {
-                val ps = try { mp.playerState } catch (_: Throwable) { -1 }
+                val ps = try { eState } catch (_: Throwable) { -1 }
                 if (ps == IMedia.State.Ended || ps == IMedia.State.Stopped) { handleEnd(_state.value); main.postDelayed(this, 1_000); return }
             }
             try { netStallCheck(s) } catch (_: Exception) {}
@@ -3705,13 +3816,13 @@ class PlayerController(private val context: Context, private val store: Store) {
                 failsInRow = 0
                 // A video that started without its picture (no view / no surface at that moment) is re-opened once.
                 if (s.item != null && !s.item.isMusic && !s.item.isRadio) checkPicture("video started", 1_500)
-                if (startPaused) { startPaused = false; NativeAudio.appVolume(appVolume * fadeK); pause() }   // "Load": ready, not playing
+                if (startPaused) { startPaused = false; appVolOut(appVolume * fadeK); pause() }   // "Load": ready, not playing
                 // Every (re)start of playback — also resuming a paused video — re-applies the sound settings,
                 // so volume / preamp / balance always act at once, not only after some other action.
-                if (!ducked) mp.setVolume((100 * fadeK).toInt())
-                NativeAudio.appVolume(if (sleepClosing) 0f else appVolume * fadeK)
+                if (!ducked) eSetVolume((100 * fadeK).toInt())
+                appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
                 applySoundChain()
-                if (pendingSeek > 500) { mp.setTime(pendingSeek) }   // continue exactly where it was (RG button, engine restarts…)
+                if (pendingSeek > 500) { eSetTime(pendingSeek) }   // continue exactly where it was (RG button, engine restarts…)
                 pendingSeek = -1
                 if (!offsetsApplied) {
                     offsetsApplied = true; applyStoredOffsets()
@@ -3764,7 +3875,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     main.post {
                         stopping = true
                         val m = makeMedia(item, _state.value, useBridge = true)
-                        mp.setMedia(m); m.release(); mp.play()
+                        mp.setMedia(m); m.release(); ePlay()
                         main.postDelayed({ stopping = false }, 500)
                     }
                 } else if (item != null && !item.isRadio && (item.uri.startsWith("smb://") || item.uri.startsWith("http")) && netRetries < 2 && !stopping) {
@@ -3789,7 +3900,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                         val old = currentPfd; currentPfd = null
                         try {
                             val m = makeMedia(item, _state.value, useBridge = false)
-                            mp.setMedia(m); m.release(); mp.play()
+                            mp.setMedia(m); m.release(); ePlay()
                         } catch (e: Exception) {
                             _state.value = _state.value.copy(isPlaying = false, error = "Can't open ${item.title}: ${e.message ?: e.javaClass.simpleName}")
                         }
@@ -3800,7 +3911,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     !VideoAuto.software(item.uri) && VideoAuto.mayReopen(item.uri)) {
                     // Hardware decoder failed on this video: once more with the software decoder (kept for this file).
                     VideoAuto.markSoftware(item.uri)
-                    val at = mp.time.coerceAtLeast(0)
+                    val at = eTime.coerceAtLeast(0)
                     main.post { startItem(_state.value.index, at) }
                 } else {
                     if (item != null && item.uri.startsWith("content://")) ServerLog.log("phone", "play", "FILE", "", false,
@@ -3938,7 +4049,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         _state.value = _state.value.copy(
             audioTracks = a, spuTracks = sp, audioTrack = mp.audioTrack, spuTrack = mp.spuTrack,
             videoW = dw, videoH = dh,
-            length = if (mp.length > 0) mp.length else _state.value.length,
+            length = if (eLength > 0) eLength else _state.value.length,
         )
         if (sizeChanged) refreshSurface()
         restoreTracks()
@@ -4005,8 +4116,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         val s = _state.value
         val item = s.item ?: return
         if (item.isRadio || item.isMusic || item.startMs >= 0) return   // songs: no resume point kept
-        val pos = mp.time
-        val len = if (mp.length > 0) mp.length else s.length
+        val pos = eTime
+        val len = if (eLength > 0) eLength else s.length
         if (pos < 5_000) return
         store.update { st ->
             val list = listOf(RecentItem(item.uri, item.title, pos, len, item.sourceId)) +
@@ -4079,8 +4190,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         return album.size - at
     }
 
-    val isPlaying: Boolean get() = mp.isPlaying
-    val position: Long get() = mp.time
+    val isPlaying: Boolean get() = eIsPlaying
+    val position: Long get() = eTime
 }
 
 

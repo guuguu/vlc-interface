@@ -64,7 +64,10 @@ object NativeAudio {
     fun appVolume(v: Float) { if (active) try { setAppVolume(v) } catch (_: Throwable) {} }
 
     /** Plays on this device (AudioDeviceInfo id; 0 = Android's default). */
-    fun device(id: Int) { if (active) try { setDevice(id) } catch (_: Throwable) {} }
+    fun device(id: Int) {
+        try { app.vlcinterface.App.instance.player.m3Device(id) } catch (_: Throwable) {}     // prj007: the new engine too
+        if (active) try { setDevice(id) } catch (_: Throwable) {}
+    }
 
     /** Output device changed: reopen the sound stream on the new device. */
     fun outputChanged() { if (active) try { reroute() } catch (_: Throwable) {} }
