@@ -115,7 +115,8 @@ fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L, timerTap: Bool
     val ms = if (now != 0L) now else t
     val hg = if (!ts.show) null else HgInfo(if (tr.active) (if (tr.ringing) "0:00" else app.vlcinterface.alarm.ClockTimer.fmt(tr.leftMs(ms))) else "",
         if (tr.active && tr.total > 0) (1f - tr.leftMs(ms) / (tr.total * 60_000f)).coerceIn(0f, 1f) else 0f, tr.paused)
-    val hit = remember { FloatArray(4) }
+    // Hit rect (px) + the hourglass's last place (angle °, radius in clock units) so it doesn't hop around needlessly.
+    val hit = remember { FloatArray(6).also { it[4] = Float.NaN } }
     var dialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Only touches on the hourglass are taken: the clock's own gestures (double tap → full screen …) stay as they were.
     val tapMod = if (hg == null || !timerTap) Modifier else Modifier.pointerInput(Unit) {
@@ -289,8 +290,50 @@ private fun DrawScope.drawClock(a: ClockAspect, ms: Long, tm: TextMeasurer, zone
         wxRect = pw.rect
     }
     if (hg != null) {
-        val ph = placeBox(::hgBox, limit, hourAng, minAng, listOfNotNull(placedDate.rect, wxRect))
-        drawHg(c.x + px(ph.cx), c.y + px(ph.cy), ph.k)
+        // 2026-12-06 03:23: well clear of the hands, their thickness counted (it touched the minute hand in the gap
+        // between the hands): out towards the numbers, where the hands are furthest apart.
+        val hwk = (a.handW * thk).coerceIn(0.3f, 6f)
+        val (bw, bh) = hgBox(1f)
+        val hands = listOf(Triple(hourAng, 24f, sp.hourW * hwk / 2), Triple(minAng, 36f, sp.minW * hwk / 2))
+        val avoid = listOfNotNull(placedDate.rect, wxRect)
+        fun clearance(ang: Float, r: Float): Float {
+            val cx = r * sin(ang * PI.toFloat() / 180f); val cy = -r * cos(ang * PI.toFloat() / 180f)
+            val rc = Rect(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+            // Inside the numbers' ring.
+            val far = max(max(hypot(rc.left, rc.top), hypot(rc.right, rc.top)), max(hypot(rc.left, rc.bottom), hypot(rc.right, rc.bottom)))
+            if (far > limit) return -1f
+            if (avoid.any { it.inflate(1.5f).overlaps(rc) }) return -1f
+            var best = Float.MAX_VALUE
+            for ((ha, len, half) in hands) {
+                for (i in 0..40) {
+                    val f = len * i / 40f
+                    val x = f * sin(ha * PI.toFloat() / 180f); val y = -f * cos(ha * PI.toFloat() / 180f)
+                    val dx = maxOf(rc.left - x, 0f, x - rc.right); val dy = maxOf(rc.top - y, 0f, y - rc.bottom)
+                    best = minOf(best, hypot(dx, dy) - half)
+                }
+            }
+            return best
+        }
+        val prevA = hit?.get(4) ?: Float.NaN; val prevR = hit?.get(5) ?: 0f
+        var pa = 0f; var pr = 0f; var pc = -1f
+        // Kept where it was while it stays clearly free (no hopping every minute).
+        if (!prevA.isNaN() && clearance(prevA, prevR) >= 3f) { pa = prevA; pr = prevR; pc = 3f }
+        else {
+            val rOut = limit - hypot(bw / 2, bh / 2)
+            for (r in listOf(rOut, rOut - 4f, rOut - 8f, rOut - 12f)) {
+                if (r < 10f) continue
+                for (i in 0 until 24) {
+                    val ang = i * 15f
+                    val cl = clearance(ang, r)
+                    if (cl > pc + 0.5f) { pc = cl; pa = ang; pr = r }
+                }
+                if (pc >= 6f) break
+            }
+        }
+        // Nowhere fully free (a crowded face): opposite the two hands, out by the numbers.
+        if (pc < 0f) { pr = limit - hypot(bw / 2, bh / 2); pa = (((hourAng + minAng) / 2f + if (angDist(hourAng, minAng) < 180f) 180f else 0f) % 360f) }
+        hit?.let { it[4] = pa; it[5] = pr }
+        drawHg(c.x + px(pr * sin(pa * PI.toFloat() / 180f)), c.y - px(pr * cos(pa * PI.toFloat() / 180f)), 1f)
     }
     // Hands.
     val hw = (a.handW * thk).coerceIn(0.3f, 6f)

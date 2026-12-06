@@ -2252,3 +2252,6 @@
 - The "20k" mark now shows inside the graph (it was cut off at the right edge).
 - The thick white "as set now" curve is always drawn — a flat line when the treble is at 0 dB.
 - "At slider end (±5)" goes up to ±25 dB (was ±15); the graph's scale follows it.
+
+## Hourglass clear of the hands (reported 2026-12-06 03:23)
+- The hourglass could sit in the narrow gap between the hour and minute hands, touching one. It now goes out towards the numbers, where it is clear of both hands (their thickness counted) and of the date and weather, and stays put while it's still clear instead of moving every minute.
