@@ -10,7 +10,7 @@ import org.videolan.libvlc.MediaPlayer
  * If it cannot attach on this phone/libVLC build, [active] stays false and libVLC plays as before.
  */
 object NativeAudio {
-    private val loaded: Boolean = try { System.loadLibrary("vlciaudio"); true } catch (t: Throwable) { Log.w("NativeAudio", "load failed", t); false }
+    private val loaded: Boolean = try { System.loadLibrary("prj007audio"); true } catch (t: Throwable) { Log.w("NativeAudio", "load failed", t); false }
 
     @Volatile var active: Boolean = false
         private set

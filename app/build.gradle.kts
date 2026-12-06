@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.prj007"   // prj007: its own app, installed beside vlc interface
+        applicationId = "app.prj007"   // its own application id
         minSdk = 29          // Android 10 and newer (2026-11-28: Huawei / EMUI 12 = Android 10)
         targetSdk = 36
         versionCode = appVersionCode
@@ -32,10 +32,10 @@ android {
     signingConfigs {
         create("test") {
             // Test key committed for personal test builds only. Replace before any public release.
-            storeFile = rootProject.file("keystore/test-release.jks")
-            storePassword = "vlcinterface-test"
-            keyAlias = "vlcinterface"
-            keyPassword = "vlcinterface-test"
+            storeFile = rootProject.file("keystore/prj007-release.jks")
+            storePassword = "prj007-test"
+            keyAlias = "prj007"
+            keyPassword = "prj007-test"
         }
     }
 

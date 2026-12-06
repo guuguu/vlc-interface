@@ -1,6 +1,6 @@
 /*
  * projectM (MilkDrop presets, libprojectM 4, LGPL 2.1) for the app's visualisation: one instance per drawing surface,
- * fed with the samples being heard now from the app's own sound engine (vlciaudio.c), drawn with OpenGL ES 3.
+ * fed with the samples being heard now from the app's own sound engine (prj007audio.c), drawn with OpenGL ES 3.
  * All calls except nEnable come from the surface's GL thread.
  */
 #include <jni.h>
@@ -13,8 +13,8 @@
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "projectM", __VA_ARGS__)
 
-extern void vlci_pcm_enable(int on);
-extern int vlci_pcm_read(float *out, int max, unsigned *cursor);
+extern void prj007_pcm_enable(int on);
+extern int prj007_pcm_read(float *out, int max, unsigned *cursor);
 
 typedef struct { projectm_handle pm; unsigned cursor; float *buf; int max; } inst_t;
 
@@ -62,7 +62,7 @@ JNIEXPORT void JNICALL
 Java_app_prj007_player_ProjectM_nRender(JNIEnv *env, jclass cls, jlong h) {
     (void)env; (void)cls;
     inst_t *in = (inst_t *)(intptr_t)h; if (!in) return;
-    int n = vlci_pcm_read(in->buf, in->max, &in->cursor);
+    int n = prj007_pcm_read(in->buf, in->max, &in->cursor);
     if (n > 0) projectm_pcm_add_float(in->pm, in->buf, (unsigned)n, PROJECTM_STEREO);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -81,5 +81,5 @@ Java_app_prj007_player_ProjectM_nDestroy(JNIEnv *env, jclass cls, jlong h) {
 JNIEXPORT void JNICALL
 Java_app_prj007_player_ProjectM_nEnable(JNIEnv *env, jclass cls, jboolean on) {
     (void)env; (void)cls;
-    vlci_pcm_enable(on ? 1 : 0);
+    prj007_pcm_enable(on ? 1 : 0);
 }

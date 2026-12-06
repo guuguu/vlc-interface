@@ -131,7 +131,7 @@ class Store(private val context: Context) {
         // Everything kept outside the main settings file (2026-11-22 08:32): each part goes with its category.
         try { st.put("extras", ExportExtras.export(context, c)) } catch (_: Exception) {}
         return JSONObject()
-            .put("format", "vlc-interface-setup")
+            .put("format", SETUP_FORMAT)
             .put("formatVersion", FORMAT_VERSION)
             .put("exportedAt", System.currentTimeMillis())
             .put("passwordsIncluded", withPw)
@@ -153,7 +153,7 @@ class Store(private val context: Context) {
 
     fun previewImport(text: String): ImportPreview = try {
         val root = JSONObject(text)
-        if (root.optString("format") != "vlc-interface-setup") ImportPreview(false, "Not a setup file of prj007 or vlc interface")
+        if (root.optString("format") !in SETUP_FORMATS_READ) ImportPreview(false, "Not a setup file of prj007 or vlc interface")
         else {
             val st = root.getJSONObject("state")
             val pw = root.optBoolean("passwordsIncluded")
@@ -251,7 +251,7 @@ class Store(private val context: Context) {
         val dir = File(context.filesDir, "backups").apply { mkdirs() }
         val name = "backup_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".json"
         val f = File(dir, name)
-        f.writeText(JSONObject().put("format", "vlc-interface-setup").put("formatVersion", FORMAT_VERSION)
+        f.writeText(JSONObject().put("format", SETUP_FORMAT).put("formatVersion", FORMAT_VERSION)
             .put("passwordsIncluded", false).put("state", toJson(current) { "" }).toString(2))
         dir.listFiles()?.sortedByDescending { it.name }?.drop(10)?.forEach { it.delete() }
         return f
@@ -260,6 +260,10 @@ class Store(private val context: Context) {
     companion object {
         /** 2 (2026-11-22): + "extras" (per-video choices, ReplayGain kept in the app, file associations, …). */
         const val FORMAT_VERSION = 2
+        /** prj007's setup / backup files. */
+        const val SETUP_FORMAT = "prj007-setup"
+        /** Read on import: prj007's own and those exported by vlc interface (its tag, kept only for reading them). */
+        val SETUP_FORMATS_READ = setOf(SETUP_FORMAT, "vlc-interface-setup")
 
         fun toJson(s: AppState, pw: (String) -> String): JSONObject = JSONObject()
             .put("settings", s.settings.toJson(pw))

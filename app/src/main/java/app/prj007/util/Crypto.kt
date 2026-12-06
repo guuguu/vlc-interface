@@ -18,7 +18,7 @@ import javax.crypto.spec.SecretKeySpec
  * Passwords inside an export file are encrypted with a key derived from the user's passphrase ("pp:" prefix).
  */
 object Crypto {
-    private const val ALIAS = "vlc-interface-secrets"
+    private const val ALIAS = "prj007-secrets"
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
 

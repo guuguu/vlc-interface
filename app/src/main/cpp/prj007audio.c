@@ -30,7 +30,7 @@
 #include <sys/resource.h>
 #include <errno.h>
 
-#define TAG "vlciaudio"
+#define TAG "prj007audio"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
@@ -140,10 +140,10 @@ static pcmblk_t g_pcmBlk[PCM_BLK];
 static atomic_uint g_pcmBlkW;
 static atomic_bool g_pcmOn;
 
-__attribute__((visibility("default"))) void vlci_pcm_enable(int on) { atomic_store(&g_pcmOn, on ? true : false); }
+__attribute__((visibility("default"))) void prj007_pcm_enable(int on) { atomic_store(&g_pcmOn, on ? true : false); }
 
 /* Copies the frames heard since [*cursor] (up to max, the newest ones) into out (interleaved stereo); returns frames. */
-__attribute__((visibility("default"))) int vlci_pcm_read(float *out, int max, unsigned *cursor) {
+__attribute__((visibility("default"))) int prj007_pcm_read(float *out, int max, unsigned *cursor) {
     int64_t now = vis_now();
     unsigned bw = atomic_load(&g_pcmBlkW);
     unsigned end = *cursor;
@@ -550,7 +550,7 @@ static void cb_play(void *d, const void *samples, unsigned count, int64_t pts) {
 #elif defined(__x86_64__) || defined(__i386__)
         _mm_setcsr(_mm_getcsr() | 0x8040);
 #endif
-        __android_log_print(ANDROID_LOG_INFO, "vlciaudio", "audio thread priority -19: %s", r == 0 ? "ok" : strerror(errno));
+        __android_log_print(ANDROID_LOG_INFO, "prj007audio", "audio thread priority -19: %s", r == 0 ? "ok" : strerror(errno));
     }
     pthread_mutex_lock(&g_lock);
     if (atomic_load(&g_disconnected) || !g_stream) {

@@ -31,7 +31,7 @@ import kotlin.math.sqrt
 
 /**
  * prj007's own engine, step 1: music (2026-12-06 22:52). Android's Media3 player decodes (the phone's decoders: FLAC,
- * MP3, AAC / M4A, Opus, Vorbis, WAV …); the app's sound processing — the same as in vlc interface's native engine:
+ * MP3, AAC / M4A, Opus, Vorbis, WAV …); the app's sound processing — the same as in the app's native engine (prj007audio.c):
  * level and balance (Preamp, ReplayGain, per-output Preamp), the 10 Loudness bands, the Treble band (shelf / peak) and
  * a limiter on overs — runs on every buffer in [AppDsp]. NAS songs come through the app's own SMB / SFTP bridges
  * (local HTTP), phone songs by their content address. Radio and videos stay on libVLC until steps 2 and 3.
@@ -282,7 +282,7 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
 
 /**
  * The app's sound processing for the new engine, in float whatever comes in (16-bit, 24-bit, 32-bit or float samples);
- * written back in the same format — TPDF dither when that's 16-bit. Same filters as the native engine (vlciaudio.c):
+ * written back in the same format — TPDF dither when that's 16-bit. Same filters as the native engine (prj007audio.c):
  * 10 peaking bands at 60 … 16 000 Hz for Loudness, one high shelf or peak for Treble, gains gliding buffer by buffer
  * and the level ramping inside each buffer (no clicks), a soft limiter on overs. Peaks are kept every 10 ms with their
  * playing time, for the stereo meters.

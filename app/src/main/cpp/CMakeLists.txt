@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(vlciaudio C)
-add_library(vlciaudio SHARED vlciaudio.c)
-target_compile_options(vlciaudio PRIVATE -O2 -Wall)
-target_link_libraries(vlciaudio aaudio log dl m)
+project(prj007audio C)
+add_library(prj007audio SHARED prj007audio.c)
+target_compile_options(prj007audio PRIVATE -O2 -Wall)
+target_link_libraries(prj007audio aaudio log dl m)
 
 # LAME 3.100 (LGPL, separate shared library: libmp3lame.so) — MP3 encoding of saved radio songs, with a small JNI
 # wrapper (lamejni.c). Licence text in lame/COPYING-LGPL.
@@ -24,5 +24,5 @@ add_library(projectM-4 SHARED IMPORTED)
 set_target_properties(projectM-4 PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/projectm/lib/${ANDROID_ABI}/libprojectM-4.so)
 add_library(projectmjni SHARED projectmjni.c)
 target_include_directories(projectmjni PRIVATE projectm/include)
-target_link_libraries(projectmjni projectM-4 vlciaudio GLESv3 log)
+target_link_libraries(projectmjni projectM-4 prj007audio GLESv3 log)
 
