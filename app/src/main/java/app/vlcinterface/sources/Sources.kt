@@ -147,8 +147,14 @@ object VlcBrowse {
                 val out = ArrayList<Entry>()
                 main.post {
                     val holder = arrayOfNulls<MediaBrowser>(1)
+                    // 2026-12-06 16:00 (Android 17, native crash 15:43:57 in libVLC's event thread, 1 s after a listing ran
+                    // out of time on an unanswering NAS): the browser was released while libVLC was still busy with it, and
+                    // its next event called into the freed object. Given up on, it's now only marked; it is released when
+                    // libVLC itself says it has finished (its events meanwhile are ignored).
+                    val abandoned = java.util.concurrent.atomic.AtomicBoolean(false)
                     val browser = MediaBrowser(App.instance.player.libVlc, object : MediaBrowser.EventListener {
                         override fun onMediaAdded(index: Int, media: IMedia) {
+                            if (abandoned.get()) return
                             val u = VpnLink.unroute(media.uri?.toString() ?: return)
                             val title = media.getMeta(IMedia.Meta.Title)?.takeIf { it.isNotBlank() } ?: Urls.nameOf(u)
                             out += Entry(title, u, media.type == IMedia.Type.Directory)
@@ -166,7 +172,7 @@ object VlcBrowse {
                     // showed (14:11, "No folders or subtitle files here" next to Episode 15.en.srt). The app filters its own lists.
                     browser.setIgnoreFileTypes("db,ini,sfv,lnk,url")
                     browser.browse(Uri.parse(VpnLink.route(uri)), MediaBrowser.Flag.Interact or MediaBrowser.Flag.NoSlavesAutodetect)
-                    cont.invokeOnCancellation { main.post { holder[0]?.release(); holder[0] = null } }
+                    cont.invokeOnCancellation { abandoned.set(true) }
                 }
             }
         }

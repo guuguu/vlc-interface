@@ -2278,3 +2278,6 @@
 - When the timer rang (also over the screen saver), the player stayed stopped afterwards — a station's stream is closed while paused, so it looked closed for good. Now the player plays on as soon as the alert is over: Stop, +1 / +5 min, or the alert stopping by itself; a station starts again live.
 - Settings → Alarm clock → Timer: "Play again after the alert" (was "Play again after Stop"), now on by default.
 - (15:54, songs player died when the timer rang) The timer's ringing service now always goes to the foreground first — Android ends the whole app when a service started that way doesn't — and logs it if the phone refuses. Its notification no longer shares a number with the "Next alarm" one (they replaced each other).
+
+## Crash when a NAS folder doesn't answer (error log 2026-12-06 16:00)
+- The app could crash completely (native crash in libVLC) a moment after listing a NAS folder ran out of time — e.g. when the NAS was slow to answer while the song's folder was being looked up. The app released libVLC's folder browser while libVLC was still busy with it. A listing given up on now leaves the browser alone until libVLC says it has finished, then releases it; anything it still reports is ignored.
