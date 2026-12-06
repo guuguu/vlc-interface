@@ -2223,3 +2223,9 @@
 - After Exit the app was started again each time the battery reached a level. When Android starts the app by itself (nothing of the app asked: no alarm, no screen, no service) with nothing open or playing, it now closes again at once, quietly (a line in the app's log says so).
 - In the background (nothing open, nothing playing) the battery rules show nothing, post no notification and close nothing; opened at 10 % or less, the message shows when the screen opens.
 - ReplayGain scans kept from last time wait for the app to be opened before going on (a background start doesn't scan).
+
+## Mobile data and nothing playing: no internet traffic (requested 2026-12-06 02:10)
+- On mobile data, while no player plays (paused or stopped), the app uses no internet: album pictures, the next song read ahead, station data and pictures, weather, subtitles looked up by themselves — all held. What you do yourself still goes (a search, opening a list: anything within 10 s of a touch). Starting to play lifts it at once.
+- The radio: a paused station closes its stream at once on mobile data (after a minute on Wi-Fi); the recording for "Save this song" stops at once on mobile data (a song being saved is finished).
+- Background work that reads over the network (a ReplayGain scan, indexing, also of the home NAS over the VPN) pauses, kept, and goes on when something plays or Wi-Fi is back (checked every 30 s; written to the log).
+- Your home network (192.168.x, 10.x …) isn't the internet: the rule doesn't touch it.

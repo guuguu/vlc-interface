@@ -73,6 +73,15 @@ object Pools {
 
 object Net {
     val http: OkHttpClient = OkHttpClient.Builder()
+        // No internet on mobile data while no player plays (2026-12-06), see NetGuard.quietNow.
+        .addInterceptor { chain ->
+            val host = chain.request().url.host
+            val local = host == "127.0.0.1" || host == "localhost" || host.startsWith("192.168.") || host.startsWith("10.") ||
+                Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host)
+            if (!local && app.vlcinterface.player.NetGuard.quietNow())
+                throw java.io.IOException("Mobile data and nothing playing: no internet traffic")
+            chain.proceed(chain.request())
+        }
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)   // 2026-11-28 request 35: a slow server gets longer
         .followRedirects(true)

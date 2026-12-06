@@ -17,6 +17,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object NetGuard {
     /** The phone's internet goes over mobile data right now. */
     val cellular = MutableStateFlow(false)
+
+    /**
+     * 2026-12-06: on mobile data with no player playing (paused, stopped), the app uses no internet at all — no album
+     * pictures, no next song read ahead, no station data, no weather, no scans over the internet. What you do yourself
+     * (a search, opening a list) still goes: anything within 10 s of a touch on the screen. Playing again (or starting
+     * to) lifts it at once.
+     */
+    fun quietNow(touchCounts: Boolean = true): Boolean {
+        if (!cellular.value) return false
+        val p = try { app.vlcinterface.App.instance.player } catch (_: Throwable) { return false }
+        if (p.state.value.isPlaying || p.startingNow()) return false
+        if (!touchCounts) return true
+        val touched = android.os.SystemClock.uptimeMillis() - app.vlcinterface.ui.LastPress.at < 10_000 && app.vlcinterface.ui.LastPress.at > 0
+        return !touched
+    }
     /** The phone's real connection now: "wifi" (or Ethernet), "mobile", or "" (none). */
     val link = MutableStateFlow("")
     /** Show the "Wi-Fi lost" question. */
@@ -141,6 +156,24 @@ object NetGuard {
         ask.value = true
     }
 
+    /**
+     * Mobile data and nothing playing (2026-12-06): background work that reads over the network (a ReplayGain scan,
+     * indexing — the home NAS over the VPN too) pauses, kept; it goes on when something plays or Wi-Fi is back.
+     */
+    @Volatile private var quietPaused = false
+    private fun quietWork() {
+        val q = quietNow(touchCounts = false)
+        val rg = app.vlcinterface.sources.RgScanner
+        val busy = (rg.state.value.running && rg.currentUsesNetwork()) || app.vlcinterface.sources.NetIndex.busy.value.isNotEmpty()
+        if (q && busy && !BackgroundWork.paused.value) {
+            BackgroundWork.pause(); quietPaused = true
+            app.vlcinterface.data.ServerLog.log("network", "quiet", "", "", true, "Mobile data and nothing playing: network background work paused (kept)")
+        } else if (!q && quietPaused) {
+            quietPaused = false
+            if (BackgroundWork.paused.value) BackgroundWork.resume()
+        }
+    }
+
     /** The connection went: network background work pauses (kept) instead of failing file after file. */
     private fun netDropped() {
         val rg = app.vlcinterface.sources.RgScanner
@@ -246,6 +279,7 @@ object NetGuard {
                         if (cellular.value) idleAsk.value = true
                     }
                     if (blocked()) stopInternet()
+                    quietWork()
                 } catch (_: Exception) {}
                 h.postDelayed(this, 30_000)
             }

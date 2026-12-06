@@ -142,7 +142,13 @@ object RadioCapture {
         val live = MutableStateFlow(false)
         scope.launch {
             player.state.map { it.isPlaying }.distinctUntilChanged().collectLatest { p ->
-                if (p) live.value = true else { delay(60_000); live.value = false }
+                if (p) live.value = true
+                else {
+                    // Mobile data: stops at once (2026-12-06: no traffic while nothing plays); Wi-Fi: after a minute.
+                    val until = System.currentTimeMillis() + 60_000
+                    while (System.currentTimeMillis() < until && !app.vlcinterface.player.NetGuard.cellular.value) delay(1000)
+                    live.value = false
+                }
             }
         }
         // Follows the player and the network: on while a station plays and the setting allows it.

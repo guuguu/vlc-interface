@@ -57,6 +57,7 @@ object Weather {
     }
 
     private fun get(url: String): String {
+        if (app.vlcinterface.player.NetGuard.quietNow()) throw java.io.IOException("Mobile data and nothing playing: no internet traffic")
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 8000
         c.setRequestProperty("User-Agent", "vlc-interface")
