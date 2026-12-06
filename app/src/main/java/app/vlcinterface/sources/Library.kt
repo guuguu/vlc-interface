@@ -190,7 +190,8 @@ object MusicLibrary {
                     SmbBridge.urlFor(e.uri, "SMB1", src.user, src.password, src.domain)
                     else if (e.uri.startsWith("sftp://")) Sftp.urlFor(e.uri, src.user, src.password) else VpnLink.route(e.uri)
                 val m = Media(player.libVlc, Uri.parse(url))
-                m.parse(IMedia.Parse.ParseNetwork)
+                // Not finished (the NAS didn't answer in time): nothing kept, the Media released later (see VlcRelease).
+                if (!app.vlcinterface.player.VlcRelease.parse(m)) { app.vlcinterface.player.VlcRelease.release(m, false); return e }
                 fun meta(id: Int) = m.getMeta(id)?.trim().orEmpty()
                 val name = e.name.substringBeforeLast('.')
                 val t = Tags(

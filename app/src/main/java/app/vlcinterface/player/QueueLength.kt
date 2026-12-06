@@ -95,6 +95,8 @@ object QueueLength {
         }
         val m = org.videolan.libvlc.Media(lib, Uri.parse(url))
         if (u.startsWith("smb://") && item.user.isNotEmpty()) { m.addOption(":smb-user=${item.user}"); m.addOption(":smb-pwd=${item.password}") }
-        return try { m.parse(org.videolan.libvlc.interfaces.IMedia.Parse.ParseNetwork); m.duration.coerceAtLeast(0) } finally { m.release() }
+        // A read that doesn't finish (NAS not answering): the Media is released later, not under libVLC's feet.
+        var done = false
+        return try { done = VlcRelease.parse(m); if (done) m.duration.coerceAtLeast(0) else 0 } finally { VlcRelease.release(m, done) }
     }
 }
