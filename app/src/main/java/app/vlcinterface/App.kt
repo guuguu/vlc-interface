@@ -37,15 +37,14 @@ class App : Application() {
         store = Store(this)
         ServerLog.init(this)
         app.vlcinterface.data.CrashLog.init(this)        // crashes now, and why the app ended last time
-        // The "started in the background" notification (2026-12-06 19:55): one left by an earlier process goes; this start
-        // shows it if the screen doesn't open within a moment, then says what started it.
+        // "vlc interface is running" (2026-12-06 19:55 / 19:58): shown for as long as the process runs; in the background it
+        // says what started it. Gone with the process (see BgStartNote).
         BgStartNote.off(this)
+        BgStartNote.show(this, "Starting…")
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (!uiStarted && MainActivity.instance == null) BgStartNote.show(this, "Checking what started it…")
-        }, 700)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (!uiStarted && MainActivity.instance == null) BgStartNote.update(this, "Started by " + (firstEntry ?: "Android itself (nothing of the app asked for)") +
-                (if (startedAfterExit && !human(firstEntry)) " — after Exit: closing" else ""))
+            if (uiStarted || MainActivity.instance != null) BgStartNote.update(this, "Running")
+            else BgStartNote.update(this, "Running in the background — started by " + (firstEntry ?: "Android itself (nothing of the app asked for)") +
+                (if (!human(firstEntry)) " — not a request of yours: closing" else ""))
         }, 1_100)
         // Started again soon after Exit (2026-11-28 03:09): what started it is written to the Player log (Android 15+
         // says why: an alarm, a broadcast, a service, a screen saver …; older phones: just that it started).
@@ -72,20 +71,23 @@ class App : Application() {
                 // 2026-12-06 19:31 / 19:45: "once exited, the app should never start back without a human request" —
                 // alarms and the timer still ring. Whatever started the process (Android 10–14 don't say why), the first
                 // part of the app that runs decides, 1 s after the start: a human request (the screen opened, an alarm or
-                // the timer, a player button, the clock screen saver you chose, the phone's time changed — to set alarms
-                // again) → it stays; anything else (a service started again by Android, nothing at all) → the process ends
+                // the timer, a player button, the clock screen saver you chose) → it stays; anything else (a service started again by Android, nothing at all) → the process ends
                 // at once, before loading anything visible. Until a human request comes the app stays "exited" (the next
                 // start is judged the same way, not only within a day).
-                val secs = (System.currentTimeMillis() - exitAt) / 1000
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    val f = firstEntry
-                    if (human(f) || uiStarted || MainActivity.instance != null || app.vlcinterface.alarm.Alarms.active.isNotEmpty() ||
-                        app.vlcinterface.alarm.ClockTimer.run.value.ringing) return@postDelayed
-                    ServerLog.log("player", "start", "", "", true, "Started by " + (f ?: "Android itself") + " $secs s after Exit — not a request of yours: closed at once")
-                    BgStartNote.killSelf()
-                }, 1_000)
             }
         } catch (_: Exception) {}
+        // 2026-12-06 19:59 (low storage check, Wi-Fi ↔ mobile data: "in these cases it restarted"): the same rule for EVERY
+        // start, not only after Exit — 1 s after the start, unless something of yours asked (the screen, an alarm, the
+        // timer, a player button, the screen saver) or an alarm / the timer is ringing, the process ends at once. A change
+        // of the phone's time (sent by Android when the network changes) only sets the alarms again, then ends too.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            val f = firstEntry
+            if (human(f) || uiStarted || MainActivity.instance != null || everPlayed || app.vlcinterface.alarm.Alarms.active.isNotEmpty() ||
+                app.vlcinterface.alarm.ClockTimer.run.value.ringing) return@postDelayed
+            ServerLog.log("player", "start", "", "", true, "Started by " + (f ?: "Android itself (storage check, network change, housekeeping …)") +
+                (if (startedAfterExit) " after Exit" else "") + " — not a request of yours: closed at once")
+            BgStartNote.killSelf()
+        }, 1_000)
 
         app.vlcinterface.data.CrashLog.state = {
             val s = player.state.value
@@ -337,7 +339,7 @@ class App : Application() {
             val w = what ?: return false
             if (w.contains("started again by Android")) return false
             return w.startsWith("the screen") || w.startsWith("an alarm timer") || w.startsWith("the timer") ||
-                w.startsWith("the clock screen saver") || w.startsWith("the phone's time") ||
+                w.startsWith("the clock screen saver") ||
                 w.startsWith("the alarm service") || w.startsWith("the playback service")
         }
         @Volatile var uiStarted = false
