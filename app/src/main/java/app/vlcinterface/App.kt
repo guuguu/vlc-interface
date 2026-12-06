@@ -182,13 +182,16 @@ class App : Application() {
                 // The volume it had (2026-11-22 19:46): taken from the last reading while it was the output — read now, after the
                 // change, it was the NEW output's volume (a notification moving the sound for a moment, then back, left the
                 // device at the wrong level).
-                lostName = before.name; lostAt = now; lostPct = volByOutput.getOrDefault(before.name, -1); lostApp = player.appVolume
+                // 2026-12-06 11:43: kept per output (was one only): a notification moving the sound to another output and back
+                // overwrote the one kept, so the device it came back to got the start volume instead of its own level.
+                kept[before.name] = Kept(volByOutput.getOrDefault(before.name, -1), player.appVolume, now)
             }
             // A short drop only — and not when the start volume was set meanwhile (2026-11-23 00:55: the old level, noted
             // before the reset, was put back over it).
-            val back = after != null && after.name == lostName && now - lostAt < BLIP_MS && startVolumeAt < lostAt
-            if (back) {
-                val want = lostPct
+            val k = after?.let { kept[it.name] }?.takeIf { now - it.at < BLIP_MS }
+            val back = k != null
+            if (k != null && after != null) {
+                val want = k.pct
                 if (want >= 0) {
                     try {
                         if (output.volumePercent() != want) {
@@ -197,14 +200,27 @@ class App : Application() {
                         }
                     } catch (_: Exception) {}
                 }
-                player.setAppVolume(lostApp)
-                lostName = ""
+                player.setAppVolume(k.app)
+                kept.remove(after.name)
+                // Android may put the device's own remembered level back a moment after it reconnects (Bluetooth absolute
+                // volume): checked again shortly after, like for a new output.
+                if (want >= 0) {
+                    val dev = after.name
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        try {
+                            if (output.active?.name == dev && output.volumePercent() != want) {
+                                output.setVolumePercent(want)
+                                ServerLog.log("player", "volume", "", "", true, dev + ": level changed by Android after coming back — put back to " + want + " %")
+                            }
+                        } catch (_: Exception) {}
+                    }, 1200)
+                }
             } else if (!output.overriding) player.setAppVolume(1f)   // back on Android's routing: Android's volume again
             // The start volume was just set (a reset after the quiet time, or the app's start) and the sound moved to another
             // output within 15 s — e.g. Bluetooth connecting when playback started: that output gets the start volume too,
             // so it doesn't play at its old level (2026-11-23 00:55).
             if (!back && after != null && before?.name != after.name && startVolumeAt > 0 && now - startVolumeAt < 15_000 && !output.overriding) {
-                applyStartVolume()
+                applyStartVolume(newOutput = true)
                 ServerLog.log("player", "volume", "", "", true, after.name + " came in right after the start volume was set: set to it too")
             } else if (!back && after != null && before != null && before.name != after.name && store.current.settings.startVolOnOutput) {
                 // 2026-11-28 01:12 (Settings → Audio → "Start volume on a new output"): the sound moved to another output
@@ -212,7 +228,7 @@ class App : Application() {
                 // 2026-11-30 15:33 (a short bit was heard at the old level first): the app's sound is silenced at once, the
                 // volume set, and the sound comes back 0.4 s later, at the new level.
                 player.muteFor(400)
-                applyStartVolume()
+                applyStartVolume(newOutput = true)
                 if (!output.overriding) player.setAppVolume(1f)
                 else player.setAppVolume(store.current.settings.startVolume / output.volumePercent().coerceAtLeast(1).toFloat())
                 ServerLog.log("player", "volume", "", "", true, "Output changed to " + after.name + ": set to the start volume (" + store.current.settings.startVolume + " %)")
@@ -222,7 +238,7 @@ class App : Application() {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     try {
                         if (output.active?.name == dev && output.volumePercent() != store.current.settings.startVolume) {
-                            applyStartVolume()
+                            applyStartVolume(newOutput = true)
                             ServerLog.log("player", "volume", "", "", true, dev + ": level changed by Android after connecting — start volume set again")
                         }
                     } catch (_: Exception) {}
@@ -248,7 +264,12 @@ class App : Application() {
     /** Fresh app start: set the phone's media volume to the chosen start volume before any sound plays. */
     /** When the start volume was last set (an output coming back right after doesn't get its older level back). */
     @Volatile var startVolumeAt = 0L
-    fun applyStartVolume() {
+    /**
+     * [newOutput] false (app start, quiet time over, back from a video): a deliberate reset, so the levels kept for outputs
+     * that went away are forgotten (they'd otherwise be put back over it); true: just this new output.
+     */
+    fun applyStartVolume(newOutput: Boolean = false) {
+        if (!newOutput) kept.clear()
         try {
             val am = getSystemService(AudioManager::class.java)
             val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -265,10 +286,9 @@ class App : Application() {
     @Volatile var exiting = false
     /** The media volume of each output, read every second while it is the one in use (see onActiveChanged). */
     private val volByOutput = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    @Volatile private var lostName = ""
-    @Volatile private var lostAt = 0L
-    @Volatile private var lostPct = -1
-    @Volatile private var lostApp = 1f
+    /** Outputs that went away: their media volume, the app's own volume and when (put back if one returns within 2 min). */
+    private data class Kept(val pct: Int, val app: Float, val at: Long)
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, Kept>()
 
     companion object {
         /** After Exit: the volume is kept if the app is opened again within this. */

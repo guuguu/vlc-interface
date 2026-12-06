@@ -2264,3 +2264,8 @@
 
 ## Radio after a long pause starts live (requested 2026-12-06 11:40)
 - When a station is played again after more than 15 s of pause — paused by you, a call, a notification or another app — it always starts afresh: whatever was still queued for the output and in libVLC's buffer is thrown away and the stream is opened anew, so you hear the station live, nothing from before the pause. Shorter pauses go on as before. Logged in the Radio log.
+
+## Volume chain rechecked (reported 2026-12-06 11:43)
+- When a notification (or anything else) moved the sound to another output for a moment and back — Bluetooth → speaker → Bluetooth — the device could come back at the start volume instead of its own level: only one "level before" was kept, and the bounce overwrote it. Each output now keeps its own level for 2 minutes after it goes away, and gets exactly that back when it returns.
+- Those kept levels are forgotten only on a deliberate reset (app start, the quiet time of "Reset volume after" over, back from a video), so an old level is never put back over the start volume.
+- A device coming back is checked again 1.2 s later: if Android put its own remembered level back (Bluetooth absolute volume), the kept level is set once more. Every change is in the Volume log.
