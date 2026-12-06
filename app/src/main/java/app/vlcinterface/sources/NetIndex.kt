@@ -143,6 +143,7 @@ object NetIndex {
         // One background check at a time per location (2026-11-28 08:54, error log: thousands of checks a minute — every
         // queue item asked for its own while the last answer was older than 20 s — "6631 failures in a row").
         if ((c == null || now - c.first > 20_000) && checking.add(s.id)) scope.launch { try { usableSources(setOf(s.id)) } catch (_: Exception) {} finally { checking.remove(s.id) } }
+        if ((holdOff[s.id] ?: 0L) > now) return true
         return c != null && !c.second && now - c.first < 60_000
     }
 
@@ -209,6 +210,16 @@ object NetIndex {
      * A NAS song playing whose clock moves proves its location answers (08:54): counted as a good check, no network
      * check needed meanwhile.
      */
+    /** NAS whose port answers but whose files don't come (a song gave no sound for 20 s): off until then (2026-12-06 16:03). */
+    private val holdOff = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun notAnswering(item: PlayItem, ms: Long = 120_000L) {
+        val s = MusicLibrary.sourceOf(item) ?: return
+        holdOff[s.id] = System.currentTimeMillis() + ms
+        synchronized(upAt) { upAt[s.id] = System.currentTimeMillis() to false }
+        lastUp = lastUp?.minus(s.id)
+        app.vlcinterface.data.ServerLog.log("index", "check", s.name, "", false, "${s.name}: its songs give no sound — counted as off line for ${ms / 60_000} min")
+    }
+
     fun sawWorking(item: PlayItem) {
         val s = MusicLibrary.sourceOf(item) ?: return
         failCount.remove(s.id)
@@ -223,7 +234,8 @@ object NetIndex {
             .map { s ->
                 async(Dispatchers.IO) {
                     val c = synchronized(upAt) { upAt[s.id] }
-                    if (c != null && now - c.first < 20_000) s.id to c.second
+                    if ((holdOff[s.id] ?: 0L) > now) s.id to false
+                    else if (c != null && now - c.first < 20_000) s.id to c.second
                     else inFlight[s.id]?.takeIf { it.isActive }?.let { s.id to it.await() } ?: run {
                     val job = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                         // 2026-11-28 01:24 (false reachable / unreachable flapping while a ReplayGain scan ran): one failed

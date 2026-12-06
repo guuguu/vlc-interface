@@ -2883,7 +2883,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         volumeAfterIdle()
         volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
-        endHandled = false; lastTick = 0L
+        endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
         mp.play()
         main.postDelayed({ stopping = false }, 500)
         applySoundChain()
@@ -3611,6 +3611,38 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
     }
 
+    /**
+     * 2026-12-06 16:03 ("the song from the NAS was unreachable, why didn't the player skip to the first local song?"):
+     * the NAS's port still answered (so it counted as on line) but it no longer opened or sent files — the player waited
+     * on the song forever. A NAS song that doesn't start within 20 s, or gives no sound for 20 s while it should play,
+     * now marks its NAS "not answering" for 2 minutes: its songs leave the queue and the next phone song plays (they
+     * come back when the NAS answers again).
+     */
+    @Volatile private var netOpenAt = 0L
+    @Volatile private var netNoSoundSince = 0L
+    private fun netStallCheck(s: PlayerState) {
+        val item = s.item ?: return
+        val u = item.uri
+        val net = !item.isRadio && u.contains("://") && !u.startsWith("content://") && !u.startsWith("file://") && !u.startsWith("http")
+        // Only while it should be sounding: not paused by anyone (you, a call, a notification, another app, an alarm).
+        val paused = try { mp.playerState == IMedia.State.Paused } catch (_: Throwable) { true }
+        val wants = !paused && !s.userPaused && !callPaused && !stopping && !startPaused && s.error.isEmpty()
+        if (!net || !wants || BatteryGuard.blocked(silent = true)) { netNoSoundSince = 0L; return }
+        val now = System.currentTimeMillis()
+        val moving = lastTick > 0 && now - lastTick < 2_500
+        if (moving) { netNoSoundSince = 0L; return }
+        if (netNoSoundSince == 0L) netNoSoundSince = if (lastTick == 0L) netOpenAt.takeIf { it > 0 } ?: now else now
+        val quiet = now - netNoSoundSince
+        if (quiet < 20_000) return
+        netNoSoundSince = 0L
+        val local = s.queue.any { q -> q.uri.startsWith("content://") || q.uri.startsWith("file://") }
+        ServerLog.log("player", "nas", "", "", false, "\"${item.title}\": no sound from the NAS for ${quiet / 1000} s " +
+            (if (lastTick == 0L) "(it never started)" else "(it stopped)") + " — NAS counted as not answering for 2 min" +
+            if (local) ", on to the next phone song" else "")
+        try { app.vlcinterface.sources.NetIndex.notAnswering(item) } catch (_: Exception) {}
+        pruneNas()
+    }
+
     /** Watchdog: the time stopped moving right at the end of the song and no end came → treat it as the end. */
     private val endWatch = object : Runnable {
         override fun run() {
@@ -3622,6 +3654,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val ps = try { mp.playerState } catch (_: Throwable) { -1 }
                 if (ps == IMedia.State.Ended || ps == IMedia.State.Stopped) { handleEnd(_state.value); main.postDelayed(this, 1_000); return }
             }
+            try { netStallCheck(s) } catch (_: Exception) {}
             if (!endHandled && !stopping && s.isPlaying && s.item != null && !s.item.isRadio) {
                 // Right at the end and the time stopped: the end that never came.
                 if (s.length > 0 && s.time >= s.length - 1_500 && stuck > 2_500) handleEnd(s)

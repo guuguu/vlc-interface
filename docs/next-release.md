@@ -2281,3 +2281,6 @@
 
 ## Crash when a NAS folder doesn't answer (error log 2026-12-06 16:00)
 - The app could crash completely (native crash in libVLC) a moment after listing a NAS folder ran out of time — e.g. when the NAS was slow to answer while the song's folder was being looked up. The app released libVLC's folder browser while libVLC was still busy with it. A listing given up on now leaves the browser alone until libVLC says it has finished, then releases it; anything it still reports is ignored.
+
+## A NAS that stops sending files: on to the phone songs (reported 2026-12-06 16:03)
+- The NAS could still answer the app's quick check (its network port open) while no longer opening or sending files, so it counted as on line and the player waited on its song forever. Now a NAS song that doesn't start within 20 s — or gives no sound for 20 s while it should be playing — marks that NAS as not answering for 2 minutes: its songs leave the queue and the next song from the phone plays. When the NAS answers again they come back to their places. Both steps are in the Player log.
