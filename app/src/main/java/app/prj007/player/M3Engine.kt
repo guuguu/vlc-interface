@@ -146,7 +146,12 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     fun peaks(out: FloatArray) {
         val p = exo
         if (p == null || !p.isPlaying) { out[0] = 0f; out[1] = 0f; return }
-        dsp.peaksAt(p.currentPosition * 1000L, out)
+        // The output's own position, in the buffers' time (Media3 adds a large offset to it, so the song's position
+        // can't be used — 0.2.0 / 0.3.0 meters stayed at zero), moved on by the time since the player last asked for it.
+        val at = dsp.posUs; val t0 = dsp.posAtNs
+        if (at == Long.MIN_VALUE || t0 == 0L) { out[0] = 0f; out[1] = 0f; return }
+        val now = at + ((System.nanoTime() - t0) / 1000L).coerceIn(0L, 200_000L)
+        dsp.peaksAt(now, out)
     }
 
     /** Opens [url] (http(s)://, content://, file path) at [startMs] and plays (or stays paused). */
@@ -276,6 +281,13 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
         return done
     }
 
+    /** The playing position (in the buffers' time) each time the player asks — the meters read peaks at it. */
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val p = super.getCurrentPositionUs(sourceEnded)
+        if (p != AudioSink.CURRENT_POSITION_NOT_SET) { dsp.posUs = p; dsp.posAtNs = System.nanoTime() }
+        return p
+    }
+
     override fun flush() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.flush() }
     override fun reset() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.reset() }
 }
@@ -301,6 +313,9 @@ class AppDsp {
     @Volatile private var trebleW = 0.6f
     @Volatile private var trebleGen = 1
     @Volatile var info = ""
+    /** Output position (buffers' time, µs) last read by the player, and when (System.nanoTime). */
+    @Volatile var posUs = Long.MIN_VALUE
+    @Volatile var posAtNs = 0L
 
     private var sr = 48000; private var ch = 2; private var enc = C.ENCODING_PCM_16BIT
     private val eqCur = FloatArray(nb); private val eqUsed = FloatArray(nb) { 99f }
@@ -334,6 +349,7 @@ class AppDsp {
         for (b in 0 until nb) { eqUsed[b] = 99f; z[b][0].fill(0f); z[b][1].fill(0f) }
         trUsed = 99f; tz[0].fill(0f); tz[1].fill(0f); prevL = -1f
         synchronized(ring) { count = 0; lastReadUs = Long.MIN_VALUE }
+        posUs = Long.MIN_VALUE; posAtNs = 0L
     }
 
     // ---- meters: peaks every 10 ms with their playing time ----
