@@ -864,18 +864,18 @@ class PlayerController(private val context: Context, private val store: Store) {
         val moving = s0.isPlaying && s0.buffering >= 100f && lastTick > 0 && s0.time > 500 &&
             System.currentTimeMillis() - lastTick < 1_500
         // Still not moving after ~20 s: checked anyway (a silent output can also stop the position from moving).
-        if (!moving && tries < 8) { main.postDelayed({ watchSound(tries + 1) }, 2_500); return }
+        if (!moving && tries < 20) { main.postDelayed({ watchSound(tries + 1) }, 1_000); return }
         val before = NativeAudio.stats() ?: return
         val timeBefore = mp.time
         main.postDelayed({
             val s = _state.value
             if (!NativeAudio.active || !s.isPlaying || s.item == null || s.item !== s0.item) return@postDelayed
-            if (tries < 8 && (s.buffering < 100f || System.currentTimeMillis() - lastTick > 1_500)) { watchSound(tries + 1); return@postDelayed }
+            if (tries < 20 && (s.buffering < 100f || System.currentTimeMillis() - lastTick > 1_500)) { watchSound(tries + 1); return@postDelayed }
             if (mp.audioTracksCount <= 0) return@postDelayed      // video without sound: nothing to check
             val now = NativeAudio.stats() ?: return@postDelayed
             // Still starting (state 3): Bluetooth in particular can take several seconds to begin taking sound —
             // not a failure yet, look again shortly (your log: "state 3, heard 0" was exactly this).
-            if (now.state == 3L && tries < 8) { main.postDelayed({ watchSound(tries + 1) }, 2_500); return@postDelayed }
+            if (now.state == 3L && tries < 20) { main.postDelayed({ watchSound(tries + 1) }, 1_000); return@postDelayed }
             // Not a failure, look again: the sound stream was opened anew meanwhile (new song format, output
             // changed, Bluetooth reconnected — its "frames heard" start again from 0, which looked like "nothing
             // played"), libVLC is between two sound outputs (no stream open for a moment: track change, end of a
@@ -884,7 +884,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             val moved = mp.time - timeBefore
             val unclear = now.stream != before.stream || now.setups != before.setups || now.state == -1L || moved < 2_000
             if (unclear && now.setupResult == 0L) {
-                if (tries < 8) { watchSound(tries + 1); return@postDelayed }
+                if (tries < 20) { watchSound(tries + 1); return@postDelayed }
                 // Last look: judged only if the song really moved on the same stream.
                 if (moved < 2_000 || now.stream != before.stream) return@postDelayed
             }
@@ -912,7 +912,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 startItem(s.index, pos)
                 outputFellBack(problem)
             } else appRetries = 0                                  // the app's own output plays fine
-        }, 4000)
+        }, 2000)
     }
 
     // ---------- fallback to libVLC's output: tried back twice, then left with a pop-up ----------
@@ -942,7 +942,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         ServerLog.log("sound-engine", "sound", "AAudio", "", true, "Bringing the app output back (try $appRetries of 2) after: $reason", where)
         main.postDelayed({
             if (store.current.settings.soundEngine != "libvlc" && !NativeAudio.active) applySoundEngine()
-        }, 1000)
+        }, 300)
     }
 
     // ---------- picture colour ----------
@@ -1154,6 +1154,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
     private fun parkRadio() {
         val s = _state.value
+        // How long the sound has been away (for a fresh output stream at the next play, see freshOutputBeforePlay).
+        if (s.item != null && !s.isPlaying) { if (pausedSince == 0L) pausedSince = System.currentTimeMillis() } else if (s.isPlaying) pausedSince = 0L
         // The station's pause start (for a fresh, live start after a long pause).
         if (s.item?.isRadio == true && !s.isPlaying) { if (radioPauseBegan == 0L) radioPauseBegan = System.currentTimeMillis() } else radioPauseBegan = 0L
         val item = s.item
@@ -1520,7 +1522,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     if (resumeOnGain) {
                         resumeOnGain = false
                         restoreAfterNote()
-                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark() && !radioFresh()) mp.play() }
+                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); mp.play() } }
                     }
                 }
             }
@@ -1540,6 +1542,22 @@ class PlayerController(private val context: Context, private val store: Store) {
         noteVol = try { app.vlcinterface.App.instance.output.volumePercent() } catch (_: Throwable) { -1 }
         resumeOnGain = true; mp.pause()
     }
+    /**
+     * 2026-12-06 22:09 ("accelerate the output recovery and minimise these cases"): after the sound was taken away for a
+     * while (a notification, another app's video, a call, a pause over 2 s), the app's own sound stream is opened anew
+     * right before playing on — a stream another app's sound left stuck no longer has to be found out by the "no sound"
+     * check (and played through libVLC meanwhile, without your Preamp / Loudness). Then checked quickly.
+     */
+    @Volatile private var pausedSince = 0L
+    private fun freshOutputBeforePlay() {
+        val since = pausedSince
+        pausedSince = 0L
+        if (!NativeAudio.active) { if (store.current.settings.soundEngine != "libvlc") main.postDelayed({ if (!NativeAudio.active) applySoundEngine() }, 300); return }
+        if (since > 0L && System.currentTimeMillis() - since > 2_000) NativeAudio.outputChanged()
+        applySoundChain()
+        main.postDelayed({ watchSound() }, 300)
+    }
+
     private fun restoreAfterNote() {
         val out = app.vlcinterface.App.instance.outputOrNull() ?: return
         try { out.refresh(); out.reapply() } catch (_: Throwable) {}
@@ -1570,7 +1588,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     callPaused = false
                     // Back after the call, unless paused by hand meanwhile or something else holds the sound.
                     if (!_state.value.userPaused && _state.value.item != null && !BatteryGuard.blocked(silent = true)) {
-                        am.requestAudioFocus(focusRequest); if (!unpark() && !radioFresh()) mp.play()
+                        am.requestAudioFocus(focusRequest); if (!unpark() && !radioFresh()) { freshOutputBeforePlay(); mp.play() }
                     }
                 }
             } catch (_: Exception) {}
@@ -3091,9 +3109,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         // Play asked for (headset, Bluetooth button) with nothing loaded yet: the kept queue first (see App.onCreate).
         if (_state.value.item == null) { try { QueueKeeper.restore(this) } catch (_: Exception) {}; if (_state.value.item == null) return }
         if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() }
-        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
+        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); mp.play() }
     }
-    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() } }
+    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); mp.play() } }
     fun pause() { callPaused = false; if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() } }
     /**
      * Set when the sleep timer closed the player. Kept across the app being closed, so the pop-up shows when the app

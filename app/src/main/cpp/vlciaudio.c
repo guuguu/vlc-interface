@@ -641,6 +641,14 @@ static void cb_play(void *d, const void *samples, unsigned count, int64_t pts) {
         atomic_store(&st_lastWrite, w);
         if (w < 0) { atomic_store(&g_disconnected, true); break; }
         if (w == 0 && !g_started) ensure_started();
+        /* 2026-12-06 22:09: nothing taken in a whole second while running — the stream was left stuck by another app's
+           sound (a notification, a video): opened anew at the next buffer instead of waiting for the app's "no sound"
+           check to fall back to libVLC's output. Not running: started again. */
+        else if (w == 0 && outN > 0) {
+            aaudio_stream_state_t sst = AAudioStream_getState(g_stream);
+            if (sst == AAUDIO_STREAM_STATE_STARTED) { atomic_store(&g_disconnected, true); break; }
+            ensure_started();
+        }
         atomic_fetch_add(&st_frames, w);
         atomic_store(&st_heard, (long)AAudioStream_getFramesRead(g_stream));
         atomic_store(&st_state, (long)AAudioStream_getState(g_stream));
