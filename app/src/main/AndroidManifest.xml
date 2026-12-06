@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- prj007 (same signing key) may ask this app to close when it starts (2026-12-06 22:42). -->
+    <permission android:name="app.vlcinterface.permission.QUIT" android:protectionLevel="signature" />
+    <uses-permission android:name="app.vlcinterface.permission.QUIT" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -521,6 +524,14 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.VlcInterface" />
+        <receiver
+            android:name=".QuitReceiver"
+            android:exported="true"
+            android:permission="app.vlcinterface.permission.QUIT">
+            <intent-filter>
+                <action android:name="app.vlcinterface.QUIT" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".RunningService"
             android:exported="false"
