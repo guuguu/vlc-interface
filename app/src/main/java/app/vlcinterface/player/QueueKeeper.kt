@@ -94,6 +94,42 @@ object QueueKeeper {
         } catch (_: Exception) {}
     }
 
+    /** The kept queue of [kind] (items, index, origin), without loading it; null when none is kept. */
+    fun peek(kind: String): Triple<List<PlayItem>, Int, Origin>? {
+        if (!::dir.isInitialized) return null
+        val f = file(kind); if (!f.isFile) return null
+        return try {
+            val o = JSONObject(f.readText())
+            val qa = o.getJSONArray("queue")
+            val q = (0 until qa.length()).map { itemOf(qa.getJSONObject(it)) }
+            val og = o.optJSONObject("origin")
+            val origin = if (og == null) Origin() else Origin(og.optString("kind", "single"), og.optString("sourceId"), og.optString("uri"),
+                og.optString("title"), og.optString("playlistId"), og.optString("localFolderId"))
+            Triple(q, o.optInt("index").coerceIn(0, (q.size - 1).coerceAtLeast(0)), origin)
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * Items for another player's queue (2026-12-06: songs added while the radio plays go to the songs player's queue,
+     * never into the stations): put into that kind's kept queue — after its current item ([next]) or at its end;
+     * duplicates left out. Returns how many went in. The player playing now isn't touched.
+     */
+    fun addToKept(kind: String, items: List<PlayItem>, next: Boolean): Int {
+        if (!::dir.isInitialized || items.isEmpty()) return 0
+        val (q0, idx, origin) = peek(kind) ?: Triple(emptyList(), 0, Origin("single"))
+        val q = q0.toMutableList()
+        val have = q.map { it.uri + "|" + it.startMs }.toHashSet()
+        val add = items.filter { have.add(it.uri + "|" + it.startMs) }
+        if (add.isEmpty()) return 0
+        if (next && q.isNotEmpty()) q.addAll((idx + 1).coerceAtMost(q.size), add) else q.addAll(add)
+        try {
+            val keepLast = try { lastKindFile.readText() } catch (_: Exception) { null }
+            save(PlayerState(queue = q, index = idx.coerceIn(0, q.size - 1), origin = origin), null)
+            keepLast?.let { lastKindFile.writeText(it) }      // the player in use stays the one to come back to
+        } catch (_: Exception) {}
+        return add.size
+    }
+
     /**
      * The kept queue of [kind] back (at app start: the kind used last), its song ready and paused at the kept
      * position. [force]: replaces what's loaded now (the player button of another kind).

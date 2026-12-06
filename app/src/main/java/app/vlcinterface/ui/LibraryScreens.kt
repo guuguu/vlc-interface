@@ -57,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -117,10 +118,18 @@ fun BackHeader(title: String, nav: Navigator, sub: String = "", afterHome: @Comp
     // width on top, then the symbols (back, home … on the left; the page's own and the gear / red ✕ on the right).
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
         // Only the title above the buttons (18:03); its small line goes under the button row.
-        PageTitle(title, Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 2.dp))
+        val inSettings = LocalSettingsClose.current
+        // Settings pages: the app's version on top, at the title's right (2026-12-06).
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            PageTitle(title, Modifier.weight(1f))
+            if (inSettings) Text("v${app.vlcinterface.App.VERSION}", color = C.muted, fontSize = 12.sp, maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SymButton(onClick = { nav.back() }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
             HomeButton(nav)
+            // Every settings sub-page: the gear takes you straight back to the main Settings page (2026-12-06).
+            if (inSettings && title != "Settings") SymButton({ SettingsNav.toMain(nav) }) { SymIcon(Icons.Filled.Settings, "Main Settings page", tint = C.text) }
             afterHome()
             Spacer(Modifier.weight(1f))
             actions()
@@ -149,6 +158,13 @@ fun CloseToPlayerButton(nav: Navigator) {
 object SettingsNav {
     fun isSettingsPage(s: Screen) = s is Screen.Settings || s is Screen.SoundSettings || s is Screen.SettingsGroup ||
         s is Screen.MediaFolders || s is Screen.Backup || s is Screen.AlarmSettings || s is Screen.ClockAspect
+
+    /** The main Settings page: back to it when it's under this page, else opened in this page's place. */
+    fun toMain(nav: Navigator) {
+        val i = nav.stack.indexOfLast { it is Screen.Settings }
+        if (i < 0) nav.replace(Screen.Settings)
+        else while (nav.stack.lastIndex > i) nav.stack.removeAt(nav.stack.lastIndex)
+    }
 
     /** Back to the most recent player in the stack (songs / radio or video); none → the app's main page. */
     fun toPlayer(nav: Navigator) {
@@ -993,11 +1009,13 @@ fun RadioTab(nav: Navigator) {
             RadioBrowser.search(name, tag, country).onSuccess { results = it }.onFailure { results = emptyList(); error = it.message ?: "Search failed" }
         }
     }
-    // Stations play in the audio player (radio mode); the favourites are its station list.
+    // Stations play in the audio player (radio mode); the favourites are its station list. The page stays here
+    // (2026-12-06): the station playing is marked in the lists, so you can go on through them and pick another.
     fun play(name: String, url: String) {
         App.instance.player.playStation(name, url)
-        nav.go(Screen.Music)
     }
+    val pNow by App.instance.player.state.collectAsState()
+    fun playingUrl(url: String) = pNow.item?.let { it.isRadio && it.uri == url } == true
     val scroll = rememberKeptScroll("lib:radio")
     // Favourites export / import: a standard M3U playlist (name, link, logo, details), readable by other players too.
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1077,7 +1095,7 @@ fun RadioTab(nav: Navigator) {
             CardBox {
                 st.stations.forEach { s ->
                     // Long-press: rename the station.
-                    StationRow(s.name, s.meta, fav = true, onFav = {
+                    StationRow(s.name, s.meta, fav = true, playing = playingUrl(s.url), onFav = {
                         App.instance.store.update { x -> x.copy(stations = x.stations.filterNot { it.id == s.id }) }
                     }, onLong = { renameS = s }) { play(s.name, s.url) }
                     Divider()
@@ -1094,7 +1112,7 @@ fun RadioTab(nav: Navigator) {
                         val fav = st.stations.any { it.url == r.url }
                         Box(Modifier.then(if (ri < reqs.size) Modifier.bringIntoViewRequester(reqs[ri]) else Modifier)
                             .background(if (ri == at) accent().copy(alpha = 0.18f) else Color.Transparent)) {
-                        StationRow(r.name, r.meta, fav, onFav = {
+                        StationRow(r.name, r.meta, fav, playing = playingUrl(r.url), onFav = {
                             App.instance.store.update { x ->
                                 if (fav) x.copy(stations = x.stations.filterNot { it.url == r.url })
                                 else x.copy(stations = x.stations + Station(name = r.name, url = r.url, meta = r.meta, favicon = r.favicon))
@@ -1128,10 +1146,16 @@ fun RadioTab(nav: Navigator) {
 }
 
 @Composable
-fun StationRow(name: String, meta: String, fav: Boolean, onFav: () -> Unit, onLong: (() -> Unit)? = null, list: String = if (fav) "radioFav" else "radioFind", onPlay: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = lrDp(60)).combinedClickable(onClick = onPlay, onLongClick = onLong).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun StationRow(name: String, meta: String, fav: Boolean, onFav: () -> Unit, onLong: (() -> Unit)? = null, list: String = if (fav) "radioFav" else "radioFind",
+               playing: Boolean = false, onPlay: () -> Unit) {
+    val a = accent()
+    Row(Modifier.fillMaxWidth().heightIn(min = lrDp(60)).combinedClickable(onClick = onPlay, onLongClick = onLong)
+        // The station playing now (2026-12-06): a thin accent bar on its left, its name in the accent colour, "▶ playing" under it.
+        .then(if (playing) Modifier.background(a.copy(alpha = 0.10f)).drawBehind { drawRect(a, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) } else Modifier)
+        .padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            MarqueeText(name, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = list)
+            MarqueeText(name, if (playing) a else C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = list)
+            if (playing) Text("▶ playing", color = a, fontSize = 12.sp, maxLines = 1)
             if (meta.isNotEmpty()) Text(stationMetaShort(meta), color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         SymButton(onFav) { SymIcon(Icons.Filled.Star, if (fav) "Remove from favourites" else "Add to favourites", tint = if (fav) accent() else C.muted) }

@@ -285,6 +285,9 @@ class App : Application() {
             uiStarted = true
             try { app.vlcinterface.sources.NetIndex.autoStart() } catch (_: Exception) {}
         }
-        const val VERSION = "0.3.0"
+        /** This build's version (2026-12-06: was a fixed "0.3.0"; now the installed version, e.g. 1.143.0). */
+        val VERSION: String get() = try {
+            instance.packageManager.getPackageInfo(instance.packageName, 0).versionName ?: "?"
+        } catch (_: Throwable) { "?" }
     }
 }

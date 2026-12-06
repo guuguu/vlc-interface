@@ -2195,3 +2195,26 @@
 
 ## Player scrolling fixed (reported 2026-11-30 20:41 / 20:42)
 - 1.139–1.141: the song player broke when scrolling, and on the radio player the clock came back drawn under the alarms and the buttons. The cause was the section spacing of 20:14 (each section wrapped on its own). The sections are back straight in the page; the constant small gap (6 dp, never touching, none for a section that shows nothing) is now the page's own spacing. The title block stays at the top again, the clock / picture hides and comes back as before.
+
+## Settings pages (requested 2026-12-06 01:49)
+- Every settings sub-page has a gear in its header (after Home) straight back to the main Settings page.
+- The app's version is on top of every settings page, at the right of the title ("v1.143.0").
+- About and licences shows the real installed version (it said 0.3.0); logs, reports and the cover lookup use it too.
+
+## Songs and radio keep their own queues (reported 2026-12-06 01:49)
+- A song played from search while the radio played took all the radio stations into the songs queue. Now a song played while the radio (or a video) plays starts in the songs player's own queue — its kept queue with the song after its place. Play next / Add to queue of a song while the radio plays add it to the songs queue, the radio playing on untouched (and the same for stations / videos the other way).
+
+## Notifications: pause, then back as it was (requested 2026-12-06 01:49)
+- Another app's notification sound pauses playback; after it, playback comes back on the same output device (the one picked in the app, e.g. the phone speaker while Bluetooth is connected) at the same phone volume. (Before: the sound jumped to Bluetooth and back.)
+
+## Hi-res files from a network share (reported 2026-12-06 01:49)
+- A 176.4 kHz / 24-bit FLAC (6 Mbit/s) from the router's SMB share stuttered. The SMB bridge now reads up to 8 MB ahead of the player, so a slow moment of the share or Wi-Fi isn't heard; and streams above 96 kHz are opened at half rate (176.4 → 88.2, 192 → 96 kHz) and converted in the app's engine (many phones convert such rates poorly in Android's mixer).
+
+## Radio (requested 2026-12-06 01:49 – 01:50)
+- A station whose sound stops (its buffer used up) waits and reconnects every 5 s before the next station of the list: Settings → Radio → "Wait before the next station", 5–30 s (15 by default).
+- Library → Radio: Play on a search result or a favourite no longer opens the player — the page stays, and the station playing is marked (accent bar on the left, its name in the accent colour, "▶ playing"), so you can go on through the list and pick another.
+- No mobile data while nothing plays: the recording kept for "Save this song" runs only while a station plays (or stopped less than a minute ago — a song being saved is finished); a station paused for more than a minute (by you, a call, a notification) closes its stream; Play starts it again, live.
+
+## Treble band up to 20 kHz (requested 2026-12-06 01:53)
+- The Treble band's frequency goes up to 20 kHz (typed, slid or dragged on the curve).
+- The graph is drawn at the rate the sound engine filters at (the song's: 44.1, 48, 96 kHz …), so near 20 kHz it shows what is heard; a thick white curve shows the correction as set now (players' Treble + the output's own, at the volume now), with its value in dB.

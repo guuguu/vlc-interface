@@ -25,6 +25,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -135,16 +137,24 @@ object RadioCapture {
         scope.launch { cleanLeftovers(ctx) }
         scope.launch { while (true) { delay(1000); try { tick() } catch (_: Exception) {} } }
         val player = App.instance.player
+        // Playing now, or stopped less than a minute ago (2026-12-06: mobile data was used by the radio while nothing
+        // played — the recording went on while the player was paused by a call, a notification or a stalled stream).
+        val live = MutableStateFlow(false)
+        scope.launch {
+            player.state.map { it.isPlaying }.distinctUntilChanged().collectLatest { p ->
+                if (p) live.value = true else { delay(60_000); live.value = false }
+            }
+        }
         // Follows the player and the network: on while a station plays and the setting allows it.
         scope.launch {
-            combine(player.state, app.vlcinterface.player.NetGuard.cellular, App.instance.store.state, holding) { s, cell, st, hold ->
+            combine(player.state, app.vlcinterface.player.NetGuard.cellular, App.instance.store.state, holding, live) { s, cell, st, hold, on ->
                 val cur = s.item
                 val mode = st.settings.radioCapture
                 // While held (connection just changed) the recording stays as it is, waiting for the decision.
                 // "Always" (any network, your choice in Settings): goes on over mobile data, and even while the
                 // player was stopped by the Wi-Fi-lost pop-up.
                 val netPaused = mode == "always" && app.vlcinterface.player.NetGuard.stoppedPlayback
-                if (cur != null && cur.isRadio && (!s.userPaused || netPaused) && !s.ended &&
+                if (cur != null && cur.isRadio && (!s.userPaused || netPaused) && !s.ended && (on || netPaused || hold) &&
                     (hold || (if (cell) mode == "always" else mode != "off")))
                     cur.uri + "\u0000" + (st.stations.firstOrNull { x -> x.url == cur.uri }?.name ?: cur.title) else ""
             }.distinctUntilChanged().collect { key ->

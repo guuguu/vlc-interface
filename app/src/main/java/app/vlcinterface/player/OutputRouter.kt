@@ -224,6 +224,16 @@ class OutputRouter(private val context: Context) {
         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /**
+     * The sound back on the device picked in the app (2026-12-06: after another app's notification the sound jumped to
+     * Bluetooth and back): the sound engine is pointed at it again. Nothing when Android's choice is followed.
+     */
+    fun reapply() {
+        val k = chosen ?: return
+        val d = _devices.value.firstOrNull { it.key == k && it.connected } ?: return
+        if (NativeAudio.active && d.id > 0) { appliedId = d.id; try { NativeAudio.device(d.id) } catch (_: Throwable) {} }
+    }
+
     fun volumePercent(): Int {
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         return if (max == 0) 0 else am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max

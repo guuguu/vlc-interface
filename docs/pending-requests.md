@@ -213,3 +213,13 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 161. **2026-11-30 20:29 — 1.139.0: the song title block stayed fixed in the middle and the page scrolled over it; the ↺ beside the sound sliders was cut — fixed.** In 1.140.0.
 162. **2026-11-30 20:37 — The Preamp slider had no ↺ on its right: added — this song's / station's own preamp back (dimmed when none is saved).** In 1.141.0.
 163. **2026-11-30 20:41 / 20:42 — Songs player broken on scrolling; on the radio player the clock came back drawn under the alarms and buttons: the section wrapping of 20:14 undone, the constant gap kept as the page's spacing.** In 1.142.0.
+164. **2026-12-06 01:49 — Every settings page / sub-page: a gear in the header back to the main Settings page; the app version on top of every settings page.** Done after 1.142.0, not built yet.
+165. **2026-12-06 01:49 — About showed version 0.3.0: the real installed version everywhere (About, logs, reports).** Done after 1.142.0, not built yet.
+166. **2026-12-06 01:49 — A song played from search while the radio played took all the stations into the songs queue: songs go to the songs player's own queue (Play: its kept queue with the song; Play next / Add to queue: added to it, the radio untouched).** Done after 1.142.0, not built yet.
+167. **2026-12-06 01:49 — Another app's notification made the sound jump to Bluetooth and back: playback pauses during a notification and comes back on the same output at the same volume.** Done after 1.142.0, not built yet.
+168. **2026-12-06 01:49 — Stutter on a 176.4 kHz / 24-bit FLAC (6 Mbit/s) from the router's SMB share: 8 MB read-ahead in the SMB bridge; streams over 96 kHz opened at half rate (88.2 / 96 kHz) and converted in the app.** Done after 1.142.0, not built yet — to verify.
+169. **2026-12-06 01:49 — Radio stream used up: waits and reconnects (every 5 s) before the next station; Settings → Radio slider 5–30 s (15 by default).** Done after 1.142.0, not built yet.
+170. **2026-12-06 01:50 — Battery-low wake-up of the app: to be disabled.** Waiting for details (see the reply).
+171. **2026-12-06 01:50 — Library radio search / favourites Play: the page stays, the station playing is marked in the lists (accent bar, name in accent, "▶ playing").** Done after 1.142.0, not built yet.
+172. **2026-12-06 01:50 — Radio used mobile data while nothing played: the recording for saving songs runs only while a station plays (or stopped < 1 min); a station paused over a minute closes its stream.** Done after 1.142.0, not built yet.
+173. **2026-12-06 01:53 — Treble band up to 20 kHz; its graph now drawn at the song's rate and showing the correction as set now.** Done after 1.142.0, not built yet.

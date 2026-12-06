@@ -249,7 +249,12 @@ static bool open_stream(void) {
     AAudioStreamBuilder_setChannelCount(b, 2);
     /* Always ask for the song's rate; Android may still give another one (then converted in cb_play). */
     int pref = atomic_load(&g_prefRate);
-    AAudioStreamBuilder_setSampleRate(b, (int32_t)(pref > 0 ? (unsigned)pref : (g_src ? g_src : g_rate)));
+    unsigned want = pref > 0 ? (unsigned)pref : (g_src ? g_src : g_rate);
+    /* Over 96 kHz (2026-12-06: a 176.4 kHz / 24-bit FLAC stuttered): many phones can't take such a stream straight and
+       convert it in Android's mixer at a cost that breaks the sound. Asked at half (176.4 → 88.2, 192 → 96 kHz) and
+       converted here with the windowed-sinc converter (exact 2:1, nothing above 44 kHz is lost that anyone hears). */
+    if (want > 96000) want = (want % 44100 == 0) ? 88200 : 96000;
+    AAudioStreamBuilder_setSampleRate(b, (int32_t)want);
     AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);
     AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
     /* Other apps may listen to the app's sound (Shazam's "listen to apps" without the microphone). */
@@ -834,7 +839,7 @@ static long n_over_peak_take(void) { return atomic_exchange(&st_overPeak, 0); }
 JNIEXPORT void JNICALL
 Java_app_vlcinterface_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongArray out) {
     (void)thiz;
-    jlong v[18];
+    jlong v[19];
     /* 2026-11-28 14:33 (scrolling names stuttering): the sound thread holds g_lock while AAudioStream_write waits for
      * room (tens of ms); this read came from the screen's thread every second and waited with it — a dropped frame each
      * time. It never waits now: when the lock is busy, the last values read are given (they're a second old at most). */
@@ -849,8 +854,9 @@ Java_app_vlcinterface_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongA
     v[14] = atomic_load(&st_loudAt); v[15] = now_us();
     v[16] = atomic_load(&st_over);
     v[17] = n_over_peak_take();
+    v[18] = (jlong)(g_src ? g_src : g_rate);   /* the rate the tone filters work at (the song's), for the Treble graph */
     jsize n = (*env)->GetArrayLength(env, out);
-    (*env)->SetLongArrayRegion(env, out, 0, n < 18 ? n : 18, v);
+    (*env)->SetLongArrayRegion(env, out, 0, n < 19 ? n : 19, v);
 }
 
 /* Picture hue/saturation, live (libVLC "adjust" filter). Returns 0 when applied. */

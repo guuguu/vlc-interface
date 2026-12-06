@@ -81,6 +81,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("radio", "Radio", "Saved songs", "Format", "", true),
     E("radio", "Radio", "Saved songs", "Keep radio ready to save", "Records the playing station (a second connection: double data). ", true),
     E("radio", "Radio", "Saved songs", "Radio buffer", "", true),
+    E("radio", "Radio", "Saved songs", "Wait before the next station", "When a station's sound stops (its buffer used up), it reconnects every 5 s for this long before the next station of the list plays", true),
     E("radio", "Radio", "Saved songs", "Free space limit", "", true),
     E("radio", "Radio", "Saved songs", "Share of free space", "Recordings (kept minutes and saves) may use", true),
     E("radio", "Radio", "Saved songs", "Saved songs log", "Each song saved, or why not", true),

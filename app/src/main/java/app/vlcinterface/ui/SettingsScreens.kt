@@ -117,12 +117,8 @@ fun SettingsScreen(nav: Navigator) {
     val ctxV = LocalContext.current
     val explainNow = LocalExplain.current
     Column(Modifier.fillMaxSize()) {
-        // Exact version of this build, e.g. "vlc interface 0.3.0-build29 (29)".
-        val version = remember {
-            try { ctxV.packageManager.getPackageInfo(ctxV.packageName, 0).let { "vlc interface ${it.versionName} (${it.longVersionCode})" } }
-            catch (_: Exception) { "vlc interface ${app.vlcinterface.App.VERSION}" }
-        }
-        BackHeader("Settings", nav, version)
+        // The version is on top of every settings page now (2026-12-06), at the title's right.
+        BackHeader("Settings", nav)
         // Search every settings page (2026-11-22 07:19): each result opens its page at that setting.
         val q = SettingsSearch.query
         SmallSearchBar(q, { SettingsSearch.query = it }, "Search settings", count = if (q.isBlank()) 0 else SettingsSearch.results(q).size,
@@ -476,6 +472,10 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     ThinSlider(v, { v = it }, valueRange = 1f..20f, steps = 18,
                         onValueChangeFinished = { set(s.copy(radioBufferMin = Math.round(v).coerceIn(1, 20))) })
                 }
+                Divider()
+                // 2026-12-06: a stalled station (buffer used up) waits and reconnects this long before the next station.
+                ValueSlider("Wait before the next station", "When a station's sound stops (its buffer used up), it reconnects every 5 s for this long before the next station of the list plays",
+                    "${s.radioRetrySec} s", s.radioRetrySec, 5..30, 1) { set(s.copy(radioRetrySec = it)) }
                 Divider()
                 // Free space: under X GB free, recordings may use Y % of it (every decision is said and logged).
                 ValueSlider("Free space limit", (if (s.spaceUnderGb == 0) "Off: recordings use any free space"
@@ -1640,9 +1640,12 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
     }
 }
 
-/** Response in dB of the treble band at [hz] for a gain of [db] (the same filter the sound engine uses, 48 kHz). */
-private fun trebleDb(f: Double, peak: Boolean, f0: Double, w: Double, db: Double): Double {
-    val fs = 48000.0
+/**
+ * Response in dB of the treble band at [hz] for a gain of [db] — the same filter the sound engine uses, at the rate it
+ * works at ([fs]: the song's rate; 48 kHz when nothing plays), so the curve is what is heard, up to 20 kHz.
+ */
+private fun trebleDb(f: Double, peak: Boolean, f0: Double, w: Double, db: Double, fs: Double = 48000.0): Double {
+    if (f >= fs / 2) return Double.NaN
     val a = Math.pow(10.0, db / 40.0); val w0 = 2 * Math.PI * minOf(f0, fs * 0.45) / fs; val cw = Math.cos(w0); val sw = Math.sin(w0)
     val b: DoubleArray; val d: DoubleArray
     if (peak) {
@@ -1676,6 +1679,14 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
     var volNow by remember { mutableStateOf(App.instance.player.volumeNowPct()) }
     LaunchedEffect(Unit) { while (true) { volNow = App.instance.player.volumeNowPct(); kotlinx.coroutines.delay(1000) } }
     val flatK = if (s.trebleFlatPct <= 0) 1f else (1f - volNow / s.trebleFlatPct).coerceIn(0f, 1f)
+    // 2026-12-06: the curve of the correction as set now (players' Treble slider + this output's own), and the rate the
+    // sound engine filters at (the song's), refreshed every second, so the drawing matches what is heard.
+    var nowDb by remember { mutableStateOf(App.instance.player.trebleNowDb()) }
+    var fsNow by remember { mutableStateOf(48000.0) }
+    LaunchedEffect(Unit) { while (true) {
+        nowDb = App.instance.player.trebleNowDb()
+        fsNow = (app.vlcinterface.player.NativeAudio.stats()?.toneRate ?: 0L).takeIf { it >= 8000 }?.toDouble() ?: 48000.0
+        kotlinx.coroutines.delay(1000) } }
     SectionTitle("Treble band")
     CardBox {
         Column(Modifier.explain("Treble band").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
@@ -1689,7 +1700,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0D0F13))
                 .pointerInput(s.trebleType) {
                     fun setX(x: Float) {
-                        val hz = (Math.round(fOf(x, size.width.toFloat()) / 100.0) * 100).toInt().coerceIn(1000, 16000)
+                        val hz = (Math.round(fOf(x, size.width.toFloat()) / 100.0) * 100).toInt().coerceIn(1000, 20000)
                         if (hz != App.instance.store.current.settings.trebleHz) put(App.instance.store.current.settings.copy(trebleHz = hz))
                     }
                     detectDragGestures(onDragStart = { o -> setX(o.x) }) { ch, _ -> ch.consume(); setX(ch.position.x) }
@@ -1699,7 +1710,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 val bottom = h - 26.dp.toPx(); val mid = (pad + bottom) / 2; val half = (bottom - pad) / 2
                 fun yOf(db: Double) = (mid - (db / range * half)).toFloat()
                 drawLine(grid, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(w, mid), 1f)
-                listOf(100.0, 1000.0, 4000.0, 12000.0).forEach { f ->
+                listOf(100.0, 1000.0, 4000.0, 12000.0, 20000.0).forEach { f ->
                     val x = xOf(f, w)
                     drawLine(grid.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1f)
                     // Labels measured, so they sit fully inside the box (23:31: they were cut off at the bottom).
@@ -1710,7 +1721,8 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
                         val f = fMin * Math.pow(fMax / fMin, i / 120.0)
-                        val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), sign * s.trebleMaxDb))
+                        val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), sign * s.trebleMaxDb, fsNow))
+                        if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
                     }
                     drawPath(path, if (dashed) a.copy(alpha = 0.5f) else a, style = androidx.compose.ui.graphics.drawscope.Stroke(
@@ -1721,16 +1733,29 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
                         val f = fMin * Math.pow(fMax / fMin, i / 120.0)
-                        val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble() * flatK))
+                        val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble() * flatK, fsNow))
+                        if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
                     }
                     drawPath(path, Color.White.copy(alpha = 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
                 }
+                // The correction as set now (players' Treble + this output's own, at the volume now): thick white.
+                if (Math.abs(nowDb) > 0.01f) {
+                    val path = androidx.compose.ui.graphics.Path()
+                    for (i in 0..120) {
+                        val f = fMin * Math.pow(fMax / fMin, i / 120.0)
+                        val y = yOf(trebleDb(f, peak, s.trebleHz.toDouble(), width.toDouble(), nowDb.toDouble(), fsNow))
+                        if (y.isNaN()) break
+                        if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
+                    }
+                    drawPath(path, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
+                }
                 // The dot: the frequency, on the +5 curve.
                 val fx = xOf(s.trebleHz.toDouble(), w)
-                drawCircle(a, 12f, androidx.compose.ui.geometry.Offset(fx, yOf(trebleDb(s.trebleHz.toDouble(), peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble()))))
+                drawCircle(a, 12f, androidx.compose.ui.geometry.Offset(fx, yOf(trebleDb(s.trebleHz.toDouble(), peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble(), fsNow))))
             }
-            Text("Solid: Treble +5 · dashed: −5" + (if (s.trebleFlatPct > 0) " · white: +5 at the volume now" else "") + " · drag on the curve to set the frequency",
+            Text("Solid: Treble +5 · dashed: −5 · thick white: as set now (%+.1f dB)".format(java.util.Locale.US, nowDb) +
+                (if (s.trebleFlatPct > 0) " · thin white: +5 at the volume now" else "") + " · drag on the curve to set the frequency",
                 color = C.muted, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill("Shelf", selected = !peak) { put(s.copy(trebleType = "shelf")) }
@@ -1740,17 +1765,17 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
             }
             Text(if (peak) "Peak: one band around the frequency is raised or lowered." else "Shelf: everything above the frequency is raised or lowered.",
                 color = C.muted, fontSize = 12.sp)
-            // Frequency: typed with the app's digit pad, or slid (log scale 1–16 kHz).
+            // Frequency: typed with the app's digit pad, or slid (log scale 1–20 kHz).
             // Frequency: label, then the field across the full width so its digit pad has room (23:31: the pad was cut off in a
-            // narrow box). What is typed is kept as typed and applied as soon as it is a frequency of 1000–16000 Hz.
+            // narrow box). What is typed is kept as typed and applied as soon as it is a frequency of 1000–20000 Hz (2026-12-06: up to 20 kHz).
             Text("Frequency", color = C.text, modifier = Modifier.anchor("Frequency"), fontSize = 15.sp)
             var hzText by remember(s.trebleHz) { mutableStateOf(s.trebleHz.toString()) }
-            DigitField(hzText, "Hz (1000–16000)", 5, Modifier.fillMaxWidth()) { v ->
+            DigitField(hzText, "Hz (1000–20000)", 5, Modifier.fillMaxWidth()) { v ->
                 hzText = v
-                v.toIntOrNull()?.let { if (it in 1000..16000 && it != s.trebleHz) put(s.copy(trebleHz = it)) }
+                v.toIntOrNull()?.let { if (it in 1000..20000 && it != s.trebleHz) put(s.copy(trebleHz = it)) }
             }
-            ThinSlider((Math.log(s.trebleHz / 1000.0) / Math.log(16.0)).toFloat(), { v ->
-                val hz = (Math.round(1000.0 * Math.pow(16.0, v.toDouble()) / 100.0) * 100).toInt().coerceIn(1000, 16000); put(s.copy(trebleHz = hz))
+            ThinSlider((Math.log(s.trebleHz / 1000.0) / Math.log(20.0)).toFloat(), { v ->
+                val hz = (Math.round(1000.0 * Math.pow(20.0, v.toDouble()) / 100.0) * 100).toInt().coerceIn(1000, 20000); put(s.copy(trebleHz = hz))
             }, valueRange = 0f..1f)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (peak) "Width (Q)" else "Width (slope)", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))

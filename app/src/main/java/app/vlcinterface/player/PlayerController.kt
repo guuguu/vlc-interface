@@ -537,6 +537,14 @@ class PlayerController(private val context: Context, private val store: Store) {
         return bands + floatArrayOf(total * set.trebleMaxDb / 5f * trebleFlatten())
     }
 
+    /** The Treble correction in dB the sound gets now (slider + output device, at the volume now): for the settings graph. */
+    fun trebleNowDb(): Float {
+        val s = _state.value; val set = store.current.settings
+        val t = if (set.toneSliders) s.trebleDb else 0f
+        val dev = store.current.deviceTreble[currentOutputName] ?: 0f
+        return (t + dev).coerceIn(-10f, 10f) * set.trebleMaxDb / 5f * trebleFlatten()
+    }
+
     // ---------- clipping log (2026-11-28 11:48) ----------
     /** The item the clipping counts belong to, the engine's over count when it started, and what was found. */
     private var clipItem: PlayItem? = null
@@ -1102,11 +1110,32 @@ class PlayerController(private val context: Context, private val store: Store) {
     private var radioHeard = -1L
     private var radioTime = -1L
     private var radioStream = -1L
+    /**
+     * A station paused for more than a minute (by you, a call, a notification) lets go of its stream (2026-12-06: mobile
+     * data was used while nothing played): a paused live stream still downloads. Play starts it again, live.
+     */
+    @Volatile private var radioPausedAt = 0L
+    private fun parkRadio() {
+        val s = _state.value
+        val item = s.item
+        if (item == null || !item.isRadio || s.isPlaying) { radioPausedAt = 0L; return }
+        val now = System.currentTimeMillis()
+        if (radioPausedAt == 0L) { radioPausedAt = now; return }
+        if (radioPausedAt > 0 && now - radioPausedAt > 60_000) {
+            radioPausedAt = -1L                                       // once per pause
+            try { if (mp.playerState == IMedia.State.Paused) { stopping = true; mp.stop(); stopping = false } } catch (_: Throwable) {}
+            ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" paused for a minute: its stream is closed (no data used); play starts it again")
+        }
+    }
+
+    /** Last reconnect of a stalled station. */
+    @Volatile private var radioRetryAt = 0L
     /** Stations skipped one after another for having no sound (all of them silent → stop). */
     private var radioSkips = 0
     private val radioWatch: Runnable = object : Runnable {
         override fun run() {
             try { checkRadioSound() } catch (_: Exception) {}
+            try { parkRadio() } catch (_: Exception) {}
             main.postDelayed(this, 1000)
         }
     }
@@ -1141,8 +1170,20 @@ class PlayerController(private val context: Context, private val store: Store) {
         // gone. A station is skipped only when its stream really stands still: neither libVLC's clock nor the output moves,
         // or an error, for 20 s (after its 15 s to connect).
         val sound = s.isPlaying && s.error.isEmpty() && (clockMoving || heardMoving)
-        if (sound) { radioSoundAt = now; radioSkips = 0; return }
-        if (now - radioSoundAt <= 20_000) return
+        if (sound) { radioSoundAt = now; radioSkips = 0; radioRetryAt = 0L; return }
+        // 2026-12-06: the station's buffer used up (stream stalled): it waits and reconnects for the time set in
+        // Settings → Radio (5…30 s, 15 by default) — a reconnect every 5 s — before going to the next station.
+        val limit = store.current.settings.radioRetrySec.coerceIn(5, 30) * 1000L
+        val stalled = now - radioSoundAt
+        if (stalled > 3_000 && stalled <= limit && now - radioRetryAt >= 5_000 && s.index >= 0) {
+            radioRetryAt = now
+            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${stalled / 1000} s — reconnecting (next station after ${limit / 1000} s)")
+            val keep = radioSoundAt
+            startItem(s.index, -1)
+            radioSoundAt = keep                                       // the wait counts from the stall, not the reconnect
+            return
+        }
+        if (stalled <= limit) return
         val why = when {
             s.error.isNotEmpty() -> "error: ${s.error}"
             !s.isPlaying -> "the stream stopped"
@@ -1150,14 +1191,15 @@ class PlayerController(private val context: Context, private val store: Store) {
             else -> "silence"
         }
         radioSoundAt = now + 15_000                                   // the next station gets its time to connect
+        radioRetryAt = 0L
         val more = s.queue.count { it.isRadio } > 1
         if (more && radioSkips < s.queue.size - 1) {
             radioSkips++
-            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for 20 s ($why) — next station")
+            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${limit / 1000} s ($why) — next station")
             next()
         } else {
             radioSkips = 0
-            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for 20 s ($why) — stopped" +
+            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${limit / 1000} s ($why) — stopped" +
                 if (more) " (no station of the list has sound)" else "")
             stop()
             try { app.vlcinterface.ui.ShortNote.hint(if (more) "No station has sound — stopped" else "\"${item.title}\" has no sound — stopped") } catch (_: Exception) {}
@@ -1414,8 +1456,17 @@ class PlayerController(private val context: Context, private val store: Store) {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (mp.isPlaying) { resumeOnGain = true; mp.pause() } }
                 // Pop-ups and notifications never lower the sound — but a call (WhatsApp and other call apps can ask
                 // only this) pauses, like a phone call (2026-11-30 19:28).
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() }
-                AudioManager.AUDIOFOCUS_GAIN -> { ducked = false; mp.setVolume((100 * fadeK).toInt()); if (resumeOnGain) { resumeOnGain = false; if (!BatteryGuard.blocked(silent = true)) mp.play() } }
+                // Another app's notification sound (2026-12-06): playback pauses while it sounds, and comes back after it on
+                // the same output device at the same volume (the sound had jumped to Bluetooth and back).
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() else notePause() }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    ducked = false; mp.setVolume((100 * fadeK).toInt())
+                    if (resumeOnGain) {
+                        resumeOnGain = false
+                        restoreAfterNote()
+                        if (!BatteryGuard.blocked(silent = true)) mp.play()
+                    }
+                }
             }
         }, main)
         .build()
@@ -1426,6 +1477,19 @@ class PlayerController(private val context: Context, private val store: Store) {
      * second while something plays or a call paused it — Android 10 has no notice for it. Paused by a call: plays on
      * when the call is over (not if paused by hand in between).
      */
+    /** Paused for a notification: the phone volume and the output device then, put back after it. */
+    @Volatile private var noteVol = -1
+    private fun notePause() {
+        if (!mp.isPlaying) return
+        noteVol = try { app.vlcinterface.App.instance.output.volumePercent() } catch (_: Throwable) { -1 }
+        resumeOnGain = true; mp.pause()
+    }
+    private fun restoreAfterNote() {
+        val out = app.vlcinterface.App.instance.outputOrNull() ?: return
+        try { out.refresh(); out.reapply() } catch (_: Throwable) {}
+        if (noteVol >= 0) { try { if (out.volumePercent() != noteVol) out.setVolumePercent(noteVol) } catch (_: Throwable) {}; noteVol = -1 }
+    }
+
     @Volatile private var callPaused = false
     /** Played by hand during a call: that call doesn't pause it again. */
     @Volatile private var callOverride = false
@@ -2291,6 +2355,13 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         val s = _state.value
         if (s.item == null) { playQueue(items0, 0, Origin("single")); return items0.distinctBy { qKey(it) }.size }
+        // Items of another player's kind go to that player's kept queue, not into this one (2026-12-06).
+        val other = items0.filter { otherKind(it) }
+        if (other.isNotEmpty()) {
+            val n = other.groupBy { QueueKeeper.kindOf(it) }.entries.sumOf { (k, l) -> QueueKeeper.addToKept(k, l, next = false) }
+            val same = items0 - other.toSet()
+            return n + if (same.isEmpty()) 0 else addToQueue(same)
+        }
         val have = s.queue.map { qKey(it) }.toHashSet()
         if (items0.isNotEmpty() && items0.all { nasOff(it) }) { nasOfflineToast(); return 0 }
         val items = items0.filter { !nasOff(it) && have.add(qKey(it)) }
@@ -2390,10 +2461,29 @@ class PlayerController(private val context: Context, private val store: Store) {
      * Player's "Play next" search: the song goes right after the playing one in the current queue (already in the
      * queue → moved there). The playlist itself isn't changed; nothing else moves.
      */
+    /** [item] belongs to another player than the one playing now (songs vs radio vs video). */
+    private fun otherKind(item: PlayItem): Boolean {
+        val cur = _state.value.item ?: return false
+        return QueueKeeper.kindOf(cur) != QueueKeeper.kindOf(item)
+    }
+
+    /** [item] played in its own player's kept queue (after that queue's place), that queue loaded instead of this one. */
+    private fun playInOwnQueue(item: PlayItem) {
+        val k = QueueKeeper.kindOf(item)
+        val kept = QueueKeeper.peek(k)
+        if (kept == null || kept.first.isEmpty()) { playQueue(listOf(item), 0, Origin("single")); return }
+        val (q0, idx, origin) = kept
+        val q = q0.filter { qKey(it) != qKey(item) }.toMutableList()
+        val at = (q0.take(idx + 1).count { qKey(it) != qKey(item) }).coerceIn(0, q.size)
+        q.add(at, item)
+        playQueue(q, at, origin, keepOrder = true)
+    }
+
     fun queueNext(item: PlayItem) {
         if (!readable(item)) { encryptedNote(); return }
         if (nasOff(item)) { nasOfflineToast(); return }                // never a NAS item while the NAS can't be used (19:35)
         val s = _state.value
+        if (otherKind(item)) { QueueKeeper.addToKept(QueueKeeper.kindOf(item), listOf(item), next = true); return }
         session(null, listOf(item))
         if (s.item == null) { playQueue(listOf(item), 0, Origin("single")); return }
         val q = s.queue.toMutableList()
@@ -2455,6 +2545,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (!readable(item)) { encryptedNote(); return }
         if (nasOff(item)) { nasOfflineToast(); return }                // never a NAS item while the NAS can't be used (19:35)
         val s = _state.value
+        // Another player's kind (2026-12-06: a song played from search while the radio played took all the stations into
+        // the songs queue): that player's own kept queue, with this song after its place, and the song starts.
+        if (otherKind(item)) { playInOwnQueue(item); return }
         sessionManualChoice()
         if (s.queue.none { qKey(it) == qKey(item) }) session(null, listOf(item))
         val at = s.queue.indexOfFirst { qKey(it) == qKey(item) }

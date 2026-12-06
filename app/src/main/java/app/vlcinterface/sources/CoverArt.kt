@@ -45,7 +45,7 @@ object CoverArt {
     // result); the shared client waits up to 30 s for web streams.
     private val http by lazy { Net.http.newBuilder().connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build() }
-    private const val UA = "vlc-interface/0.3.0 ( https://github.com/guuguu/vlc-interface )"
+    private val UA by lazy { "vlc-interface/${app.vlcinterface.App.VERSION} ( https://github.com/guuguu/vlc-interface )" }
     private const val MAX = 800
     private val names = listOf("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png", "artist.jpg")
     // Pictures in memory, limited by size (not count): 24 MB at most — 24 pictures of 800 px could take ~60 MB.

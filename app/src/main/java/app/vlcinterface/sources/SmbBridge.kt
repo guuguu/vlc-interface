@@ -95,15 +95,36 @@ object SmbBridge {
                     out.write(head.toString().toByteArray())
                     if (method == "HEAD") return
                     raf.seek(start)
-                    val buf = ByteArray(256 * 1024)
-                    var left = len
-                    while (left > 0) {
-                        val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        left -= n
-                    }
-                    out.flush()
+                    // Read ahead (2026-12-06: a 6 Mbit/s 176.4 kHz / 24-bit FLAC from the router's USB drive stuttered): a
+                    // reader thread keeps up to 8 MB fetched from the share ahead of what the player has taken, so a slow
+                    // moment of the server or the Wi-Fi never reaches the player; the player's pace sets the sending.
+                    val chunks = java.util.concurrent.ArrayBlockingQueue<ByteArray>(32)
+                    val end0 = ByteArray(0)
+                    val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val reader = Thread({
+                        try {
+                            var left = len
+                            while (left > 0 && !stop.get()) {
+                                val buf = ByteArray(256 * 1024)
+                                val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                                if (n <= 0) break
+                                left -= n
+                                val c = if (n == buf.size) buf else buf.copyOf(n)
+                                while (!stop.get() && !chunks.offer(c, 500, java.util.concurrent.TimeUnit.MILLISECONDS)) {}
+                            }
+                        } catch (_: Exception) {
+                        } finally { try { chunks.offer(end0, 2, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {} }
+                    }, "smb-readahead")
+                    reader.isDaemon = true
+                    reader.start()
+                    try {
+                        while (true) {
+                            val c = chunks.poll(30, java.util.concurrent.TimeUnit.SECONDS) ?: break
+                            if (c.isEmpty()) break
+                            out.write(c)
+                        }
+                        out.flush()
+                    } finally { stop.set(true); chunks.clear(); reader.join(3000) }
                 }
             } catch (_: Exception) {
             }
