@@ -144,9 +144,9 @@ object RadioCapture {
             player.state.map { it.isPlaying }.distinctUntilChanged().collectLatest { p ->
                 if (p) live.value = true
                 else {
-                    // Mobile data: stops at once (2026-12-06: no traffic while nothing plays); Wi-Fi: after a minute.
-                    val until = System.currentTimeMillis() + 60_000
-                    while (System.currentTimeMillis() < until && !app.vlcinterface.player.NetGuard.cellular.value) delay(1000)
+                    // Stops at once (2026-12-06 02:14: no internet while nothing plays, on any connection); a few
+                    // seconds' grace for a station starting or switching.
+                    delay(5_000)
                     live.value = false
                 }
             }

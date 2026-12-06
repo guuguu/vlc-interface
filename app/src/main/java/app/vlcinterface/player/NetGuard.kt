@@ -19,18 +19,15 @@ object NetGuard {
     val cellular = MutableStateFlow(false)
 
     /**
-     * 2026-12-06: on mobile data with no player playing (paused, stopped), the app uses no internet at all — no album
-     * pictures, no next song read ahead, no station data, no weather, no scans over the internet. What you do yourself
-     * (a search, opening a list) still goes: anything within 10 s of a touch on the screen. Playing again (or starting
-     * to) lifts it at once.
+     * 2026-12-06 02:10 / 02:14: with no player playing (paused, stopped), the app uses no internet at all, on any
+     * connection — no album pictures, no next song read ahead, no station data, no weather, no subtitles looked up by
+     * themselves. The one exception: searching internet radio stations (see Net.http). Playing again (or starting to)
+     * lifts it at once. [mobileOnly]: only on mobile data (background work reading the home NAS over the VPN).
      */
-    fun quietNow(touchCounts: Boolean = true): Boolean {
-        if (!cellular.value) return false
+    fun quietNow(mobileOnly: Boolean = false): Boolean {
+        if (mobileOnly && !cellular.value) return false
         val p = try { app.vlcinterface.App.instance.player } catch (_: Throwable) { return false }
-        if (p.state.value.isPlaying || p.startingNow()) return false
-        if (!touchCounts) return true
-        val touched = android.os.SystemClock.uptimeMillis() - app.vlcinterface.ui.LastPress.at < 10_000 && app.vlcinterface.ui.LastPress.at > 0
-        return !touched
+        return !(p.state.value.isPlaying || p.startingNow())
     }
     /** The phone's real connection now: "wifi" (or Ethernet), "mobile", or "" (none). */
     val link = MutableStateFlow("")
@@ -162,7 +159,7 @@ object NetGuard {
      */
     @Volatile private var quietPaused = false
     private fun quietWork() {
-        val q = quietNow(touchCounts = false)
+        val q = quietNow(mobileOnly = true)
         val rg = app.vlcinterface.sources.RgScanner
         val busy = (rg.state.value.running && rg.currentUsesNetwork()) || app.vlcinterface.sources.NetIndex.busy.value.isNotEmpty()
         if (q && busy && !BackgroundWork.paused.value) {

@@ -73,13 +73,15 @@ object Pools {
 
 object Net {
     val http: OkHttpClient = OkHttpClient.Builder()
-        // No internet on mobile data while no player plays (2026-12-06), see NetGuard.quietNow.
+        // No internet while no player plays (2026-12-06), see NetGuard.quietNow — searching internet radio stations
+        // (radio-browser.info) excepted.
         .addInterceptor { chain ->
             val host = chain.request().url.host
+            if (host.endsWith("radio-browser.info")) return@addInterceptor chain.proceed(chain.request())
             val local = host == "127.0.0.1" || host == "localhost" || host.startsWith("192.168.") || host.startsWith("10.") ||
                 Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host)
             if (!local && app.vlcinterface.player.NetGuard.quietNow())
-                throw java.io.IOException("Mobile data and nothing playing: no internet traffic")
+                throw java.io.IOException("Nothing playing: no internet traffic")
             chain.proceed(chain.request())
         }
         .connectTimeout(10, TimeUnit.SECONDS)
