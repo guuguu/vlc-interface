@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -116,8 +119,8 @@ fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L, timerTap: Bool
     var dialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Only touches on the hourglass are taken: the clock's own gestures (double tap → full screen …) stay as they were.
     val tapMod = if (hg == null || !timerTap) Modifier else Modifier.pointerInput(Unit) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
             // At least a finger's size around the small symbol.
             val minHalf = 24.dp.toPx()
             val cx = (hit[0] + hit[2]) / 2; val cy = (hit[1] + hit[3]) / 2
@@ -125,7 +128,7 @@ fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L, timerTap: Bool
             val p = down.position
             if (hit[2] > 0f && kotlin.math.abs(p.x - cx) <= hw && kotlin.math.abs(p.y - cy) <= hh) {
                 down.consume()
-                val up = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                val up = waitForUpOrCancellation()
                 if (up != null) { up.consume(); dialog = true }
             }
         }
