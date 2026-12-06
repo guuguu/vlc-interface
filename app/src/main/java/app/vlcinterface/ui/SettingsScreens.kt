@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1697,7 +1698,8 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
             fun fOf(x: Float, w: Float) = fMin * Math.pow(fMax / fMin, (x / w).toDouble().coerceIn(0.0, 1.0))
             val range = maxOf(6f, s.trebleMaxDb + 2f)
             val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0D0F13))
+            // 2026-12-06 03:43: sized by the screen — as wide as the card, height in proportion (kept between 130 and 260 dp).
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().heightIn(min = 130.dp, max = 260.dp).aspectRatio(2.3f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0D0F13))
                 .pointerInput(s.trebleType) {
                     fun setX(x: Float) {
                         val hz = (Math.round(fOf(x, size.width.toFloat()) / 100.0) * 100).toInt().coerceIn(1000, 20000)
@@ -1705,19 +1707,29 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                     }
                     detectDragGestures(onDragStart = { o -> setX(o.x) }) { ch, _ -> ch.consume(); setX(ch.position.x) }
                 }) {
-                val w = size.width; val h = size.height; val pad = 14f
+                val w = size.width; val h = size.height; val pad = 8.dp.toPx()
                 // The curves keep above the frequency labels at the bottom.
                 val bottom = h - 26.dp.toPx(); val mid = (pad + bottom) / 2; val half = (bottom - pad) / 2
                 fun yOf(db: Double) = (mid - (db / range * half)).toFloat()
-                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(w, mid), 1f)
+                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(w, mid), 1.dp.toPx())
+                val gap = 4.dp.toPx()
                 listOf(100.0, 1000.0, 4000.0, 12000.0, 20000.0).forEach { f ->
                     val x = xOf(f, w)
-                    drawLine(grid.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1f)
-                    // Labels measured, so they sit fully inside the box (23:31: they were cut off at the bottom).
+                    drawLine(grid.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1.dp.toPx())
+                }
+                // Labels measured, so they sit fully inside the box (23:31: they were cut off at the bottom); the edge one (20k)
+                // on the left of its line; a label that would touch one already placed is left out (03:43: 12k and 20k overlapped
+                // on a narrow screen). Placed in order of importance.
+                val placed = ArrayList<Pair<Float, Float>>()
+                listOf(100.0, 1000.0, 20000.0, 4000.0, 12000.0).forEach { f ->
+                    val x = xOf(f, w)
                     val lay = textMeasurer.measure(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", androidx.compose.ui.text.TextStyle(color = muted, fontSize = 10.sp))
-                    // 2026-12-06 03:19: a label that would pass the right edge (20k) sits on the left of its line, inside the box.
-                    val lx = if (x + 4f + lay.size.width > w) x - 4f - lay.size.width else x + 4f
-                    drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(lx, h - lay.size.height - 4f))
+                    val lx = if (x + gap + lay.size.width > w - gap) x - gap - lay.size.width else x + gap
+                    val r = lx + lay.size.width
+                    if (placed.none { (l0, r0) -> lx < r0 + gap * 2 && r > l0 - gap * 2 }) {
+                        placed += lx to r
+                        drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(lx, h - lay.size.height - gap))
+                    }
                 }
                 for ((sign, dashed) in listOf(1.0 to false, -1.0 to true)) {
                     val path = androidx.compose.ui.graphics.Path()
@@ -1728,7 +1740,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
                     }
                     drawPath(path, if (dashed) a.copy(alpha = 0.5f) else a, style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = if (dashed) 2f else 5f, pathEffect = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 10f)) else null))
+                        width = if (dashed) 1.dp.toPx() else 2.5.dp.toPx(), pathEffect = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null))
                 }
                 // Flattening on: the +5 curve as it is at the volume now (thin, full colour).
                 if (s.trebleFlatPct > 0) {
@@ -1739,7 +1751,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                         if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
                     }
-                    drawPath(path, Color.White.copy(alpha = 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
+                    drawPath(path, Color.White.copy(alpha = 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()))
                 }
                 // The correction as set now (players' Treble + this output's own, at the volume now): thick white —
                 // always drawn, also flat at 0 dB (03:19).
@@ -1751,11 +1763,11 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                         if (y.isNaN()) break
                         if (i == 0) path.moveTo(0f, y) else path.lineTo(xOf(f, w), y)
                     }
-                    drawPath(path, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
+                    drawPath(path, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 }
                 // The dot: the frequency, on the +5 curve.
                 val fx = xOf(s.trebleHz.toDouble(), w)
-                drawCircle(a, 12f, androidx.compose.ui.geometry.Offset(fx, yOf(trebleDb(s.trebleHz.toDouble(), peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble(), fsNow))))
+                drawCircle(a, 5.dp.toPx(), androidx.compose.ui.geometry.Offset(fx, yOf(trebleDb(s.trebleHz.toDouble(), peak, s.trebleHz.toDouble(), width.toDouble(), s.trebleMaxDb.toDouble(), fsNow))))
             }
             Text("Solid: Treble +5 · dashed: −5 · thick white: as set now (%+.1f dB)".format(java.util.Locale.US, nowDb) +
                 (if (s.trebleFlatPct > 0) " · thin white: +5 at the volume now" else "") + " · drag on the curve to set the frequency",

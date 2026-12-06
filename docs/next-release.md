@@ -2255,3 +2255,8 @@
 
 ## Hourglass clear of the hands (reported 2026-12-06 03:23)
 - The hourglass could sit in the narrow gap between the hour and minute hands, touching one. It now goes out towards the numbers, where it is clear of both hands (their thickness counted) and of the date and weather, and stays put while it's still clear instead of moving every minute.
+
+## Treble band graph fits the screen (reported 2026-12-06 03:43)
+- The graph's height follows the screen's width (between 130 and 260 dp), so it keeps its proportions on any phone and sideways.
+- Its lines, dashes and the frequency dot are sized for the screen's density, so they look the same on every phone.
+- Frequency marks never overlap: when two would touch (12k and 20k on a narrow screen), the less important one is left out.
