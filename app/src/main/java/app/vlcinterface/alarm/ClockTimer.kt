@@ -37,8 +37,8 @@ data class TimerSet(
     /** Rings at most this many minutes, then stops by itself. */
     val maxMin: Int = 5,
     val vibrate: Boolean = true,
-    /** After Stop the app's player plays again (if it was playing). */
-    val resume: Boolean = false,
+    /** After the alert (Stop, +1 / +5, or its time over) the app's player plays again if the timer paused it (default on, 2026-12-06 15:52). */
+    val resume: Boolean = true,
     /** Minutes last set (the set dialog starts there). */
     val lastMin: Int = 10,
 )
@@ -71,7 +71,7 @@ object ClockTimer {
         val p = pSet(ctx)
         set.value = TimerSet(p.getBoolean("show", true), p.getString("sound", "beep") ?: "beep", p.getString("soundName", "") ?: "",
             p.getInt("volume", 80).coerceIn(5, 100), p.getInt("rampSec", 0).coerceIn(0, 30), p.getInt("maxMin", 5).coerceIn(1, 30),
-            p.getBoolean("vibrate", true), p.getBoolean("resume", false), p.getInt("lastMin", 10).coerceIn(1, 999))
+            p.getBoolean("vibrate", true), p.getBoolean("resumeAfter", true), p.getInt("lastMin", 10).coerceIn(1, 999))
         val r = pRun(ctx)
         run.value = TimerRun(r.getLong("endAt", 0L), r.getLong("left", 0L), r.getInt("total", 0), false)
         // Its time passed while the app was closed (and Android's timer didn't wake it): ring now.
@@ -81,7 +81,7 @@ object ClockTimer {
     fun setSettings(ctx: Context, s: TimerSet) {
         set.value = s
         pSet(ctx).edit().putBoolean("show", s.show).putString("sound", s.sound).putString("soundName", s.soundName).putInt("volume", s.volume)
-            .putInt("rampSec", s.rampSec).putInt("maxMin", s.maxMin).putBoolean("vibrate", s.vibrate).putBoolean("resume", s.resume)
+            .putInt("rampSec", s.rampSec).putInt("maxMin", s.maxMin).putBoolean("vibrate", s.vibrate).putBoolean("resumeAfter", s.resume)
             .putInt("lastMin", s.lastMin).apply()
     }
 
@@ -143,7 +143,8 @@ object ClockTimer {
     fun add(ctx: Context, n: Int) {
         val r = run.value
         when {
-            r.ringing -> { stopRing(ctx.applicationContext, resumeOk = false); start(ctx, n) }
+            // The alert is over: the player goes on (it was paused for the alert only) and a new timer runs.
+            r.ringing -> { stopRing(ctx.applicationContext, resumeOk = true); start(ctx, n) }
             r.paused -> saveRun(ctx.applicationContext, r.copy(left = (r.left + n * 60_000L).coerceAtMost(999 * 60_000L)))
             r.endAt > 0L -> { val at = r.endAt + n * 60_000L; saveRun(ctx.applicationContext, r.copy(endAt = at)); arm(ctx.applicationContext, at) }
             else -> start(ctx, n)
@@ -261,7 +262,12 @@ object ClockTimer {
         } catch (_: Exception) {}
         try { focus?.let { app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) } } catch (_: Exception) {}
         focus = null
-        if (resumeOk && pausedPlayer && set.value.resume) try { appPlayer().resume() } catch (_: Throwable) {}
+        // 2026-12-06 15:52 ("the player was closed completely, not paused for the alert only"): it plays on after the
+        // alert — a station paused meanwhile (its stream closed after a while) is opened again, live.
+        if (resumeOk && pausedPlayer && set.value.resume) {
+            ServerLog.log("alarm", "timer", "", "", true, "Timer: alert over — the player plays on")
+            h.postDelayed({ try { appPlayer().resume() } catch (_: Throwable) {} }, 400)
+        }
         pausedPlayer = false
         val was = run.value.ringing
         saveRun(app, TimerRun())

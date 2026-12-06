@@ -2273,3 +2273,7 @@
 ## The app no longer comes back after Exit (error log 2026-12-06 14:22)
 - On Android 12 the app kept coming back a few seconds after Exit — each time closing again at once ("the playback service started again by Android"), sometimes ten times in a row. Every start of the app's process switched its playback and ReplayGain services back on, so a start of the service Android still had pending from before Exit went through and brought the app back. They're now switched on only right before the app itself needs one (playing, a ReplayGain scan) or when you open it.
 - The radio recording's free-space limit ("recording limited to 30 %") is no longer an error (409 entries in the error log) and no longer pops up at every station start: it's noted in the log, and shown once per session only when it really shortens the buffer.
+
+## Timer: the player is paused for the alert only (reported 2026-12-06 15:52)
+- When the timer rang (also over the screen saver), the player stayed stopped afterwards — a station's stream is closed while paused, so it looked closed for good. Now the player plays on as soon as the alert is over: Stop, +1 / +5 min, or the alert stopping by itself; a station starts again live.
+- Settings → Alarm clock → Timer: "Play again after the alert" (was "Play again after Stop"), now on by default.

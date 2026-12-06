@@ -576,7 +576,7 @@ private fun TimerSection() {
         SliderRow("Timer rings at most", t.maxMin.toFloat(), 1f..30f, "${t.maxMin} min") { set(t.copy(maxMin = Math.round(it).coerceIn(1, 30))) }
         Divider()
         HToggleRow("Timer vibrates", "", t.vibrate) { set(t.copy(vibrate = it)) }; Divider()
-        HToggleRow("Play again after Stop", "The app's player goes on if the timer paused it", t.resume) { set(t.copy(resume = it)) }
+        HToggleRow("Play again after the alert", "The player was paused for the alert only", t.resume) { set(t.copy(resume = it)) }
     }
 }
 
@@ -829,7 +829,7 @@ internal val HELP: Map<String, String> = mapOf(
     "Timer gentle start" to "The timer's sound starts quiet and grows to its volume in this time (0–30 s; 0 = at full volume at once).",
     "Timer rings at most" to "If nobody stops it, the timer stops ringing by itself after this time (1–30 min, default 5).",
     "Timer vibrates" to "The phone also vibrates while the timer rings.",
-    "Play again after Stop" to "When the timer paused the app's player, Stop lets it play on. Off (default): it stays paused.",
+    "Play again after the alert" to "On (default): the timer pauses the app's player only while it rings — after Stop, +1 / +5 min or when it stops by itself, the player plays on (a station starts again live). Off: it stays paused.",
     "Walk step" to "Against burn-in, the clock of the charging screen saver and the full-screen clock walks around the free screen: this is how many pixels it moves at each step (2–15, default 4). The players' own clock doesn't move.",
     "Walk every" to "How long the clock stays put between two steps of its walk (5–60 seconds, default 20). Screen saver and full-screen clock only.",
     "Scrolling name size" to "The letter size of the name of what's playing gliding along the full-screen clock — the same upright and sideways (16–96 sp, default 36). Its colour is set just under it; Reset puts back white and 36 sp.",
