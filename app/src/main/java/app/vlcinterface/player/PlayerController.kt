@@ -1204,7 +1204,10 @@ class PlayerController(private val context: Context, private val store: Store) {
         val s = _state.value
         val item = s.item
         val now = System.currentTimeMillis()
-        if (item == null || !item.isRadio || s.userPaused || sleepClosing || app.vlcinterface.alarm.AlarmEngine.ui.value.phase != "idle") {
+        // 2026-12-06 17:34 (error log: "Paused for a call" 384 times, a reconnect every 4 s during the call): not while the
+        // station is paused by anyone — a call, a notification, another app, the timer — nor while its stream is parked.
+        if (item == null || !item.isRadio || s.userPaused || sleepClosing || app.vlcinterface.alarm.AlarmEngine.ui.value.phase != "idle" ||
+            callPaused || noteVol >= 0 || resumeOnGain || parkedAt >= 0 || inCallMode() || app.vlcinterface.alarm.ClockTimer.run.value.ringing) {
             radioSoundAt = now; return
         }
         // 2026-11-23 08:39 (every station skipped after 15 s): the engine's figures were read even when the sound didn't go
@@ -1552,8 +1555,10 @@ class PlayerController(private val context: Context, private val store: Store) {
     } catch (_: Exception) { false }
     private fun callPause() {
         if (!mp.isPlaying || callOverride) return
+        val mode = try { when (am.mode) { AudioManager.MODE_RINGTONE -> "ringing"; AudioManager.MODE_IN_CALL -> "phone call"
+            AudioManager.MODE_IN_COMMUNICATION -> "app call (WhatsApp, Meet …)"; else -> "call screening" } } catch (_: Exception) { "?" }
         callPaused = true; resumeOnGain = false; mp.pause()
-        try { ServerLog.log(CrashLog.KEY, "info", "player", "", false, "Paused for a call") } catch (_: Exception) {}
+        try { ServerLog.log(CrashLog.KEY, "info", "player", "", false, "Paused for a call ($mode)") } catch (_: Exception) {}
     }
     private val callWatch = object : Runnable {
         override fun run() {

@@ -128,7 +128,11 @@ class App : Application() {
         app.vlcinterface.sources.RgScanner.recoverPatches(this) // an interrupted in-place tag update put right
         app.vlcinterface.player.QueueKeeper.init(this)          // queue and song kept over a restart
         try { app.vlcinterface.sources.SftpAccess.mergeTwins() } catch (_: Exception) {}   // NAS saved twice → one share (Samba + SFTP)
-        app.vlcinterface.player.QueueKeeper.restore(player)
+        // 2026-12-06 17:34 (Android 12, error log: after Exit "the playback service started again" 16:46, 16:55, 17:19, 17:31):
+        // a start of the process after Exit (by Android, a broadcast, a timer …) loaded the kept queue at once — which starts
+        // the playback service, and the guard then had to close the app. After Exit the queue is now loaded only when the
+        // screen opens (MainActivity), so such a start has nothing running and ends quietly.
+        if (!startedAfterExit) app.vlcinterface.player.QueueKeeper.restore(player)
         app.vlcinterface.alarm.Alarms.init(this)               // alarm clock: set again, missed ones handled
         app.vlcinterface.alarm.Weather.init(this)
         app.vlcinterface.player.VideoAuto.init(this)
