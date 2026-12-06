@@ -1444,6 +1444,22 @@ fun DeviceSoundList() {
         }
         Text(if (App.instance.player.m3Active) "Playing now on the new engine (Media3) — the app's own sound processing; a song it can't play goes to libVLC by itself"
             else "Songs on the new engine from the next song on; radio and videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
+        if (st.settings.m3Music) {
+            Text("New engine output", color = C.text, fontSize = 15.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                listOf(24 to "24-bit", 16 to "16-bit").forEach { (k, l) ->
+                    Pill(l, selected = st.settings.m3Bits == k) {
+                        store.update { it.copy(settings = it.settings.copy(m3Bits = k)) }
+                        App.instance.player.m3Bits(k)
+                    }
+                }
+            }
+            var outNow by remember { mutableStateOf("") }
+            LaunchedEffect(Unit) { while (true) { outNow = App.instance.player.m3OutInfo(); kotlinx.coroutines.delay(1000) } }
+            Text(if (outNow.isNotEmpty()) "To the output now: $outNow" else if (st.settings.m3Bits == 24)
+                "24-bit: the song's full resolution (float) through the sound processing to Android's mixer"
+                else "16-bit: processed in float, dithered to 16-bit", color = C.muted, fontSize = 12.sp)
+        }
         Divider()
         Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
             listOf("app" to "App output", "libvlc" to "libVLC output").forEach { (k, l) ->

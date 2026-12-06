@@ -148,7 +148,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     var playNextPick by remember { mutableStateOf(false) }
     var upMenu by remember { mutableStateOf(-1) }
     val scroll = rememberScrollState()
-    val meters = NativeAudio.active
+    val meters = App.instance.player.metersOn
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val landscape = conf.screenWidthDp > conf.screenHeightDp
     // VU meters sideways: narrower in proportion to the shorter screen height.
@@ -907,7 +907,7 @@ fun StereoVu(modifier: Modifier) {
             if (!App.instance.player.state.value.isPlaying && lvL == 0f && lvR == 0f && pkL == 0f && pkR == 0f) { kotlinx.coroutines.delay(250); last = 0L; continue }
             withFrameNanos { t ->
             val dt = if (last == 0L) 0f else ((t - last) / 1e9f).coerceAtMost(0.1f); last = t
-            NativeAudio.peaks(buf)
+            App.instance.player.meterPeaks(buf)
             val nl = meter(buf[0]); val nr = meter(buf[1])
             lvL = if (nl > lvL) nl else maxOf(nl, lvL - dt * 1.2f)
             lvR = if (nr > lvR) nr else maxOf(nr, lvR - dt * 1.2f)

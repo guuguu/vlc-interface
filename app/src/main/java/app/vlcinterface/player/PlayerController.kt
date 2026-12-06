@@ -492,7 +492,14 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun appVolOut(v: Float) { NativeAudio.appVolume(v); if (m3Made) m3.appVol = v }
     /** The output picked in the app (OutputRouter): the new engine plays there too. */
     fun m3Device(id: Int) { if (m3Made) m3.preferDevice(id) }
-    fun m3Peaks(out: FloatArray): Boolean { if (!m3Active) return false; out[0] = m3.dsp.peakL; out[1] = m3.dsp.peakR; return true }
+    /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or the new engine). */
+    val metersOn: Boolean get() = NativeAudio.active || m3Active
+    /** Stereo peaks for the meters: from the new engine (matched to what is heard) or the native output. */
+    fun meterPeaks(out: FloatArray) { if (m3Active) m3.peaks(out) else NativeAudio.peaks(out) }
+    /** New engine output bits (16 / 24): applied at once, the song carries on at the same place. */
+    fun m3Bits(b: Int) { if (m3Made) m3.setBits(b) }
+    /** What the new engine sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
+    fun m3OutInfo(): String = if (m3Active) m3.outInfo() else ""
 
     private val m3cb = object : M3Engine.Callbacks {
         override fun m3Playing() {
@@ -831,7 +838,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             ", ±${"%.0f".format(set.trebleMaxDb)} dB at ±5" + (if (set.trebleHz < 3000 && set.trebleType == "shelf") " — a shelf this low also moves the upper mids (sound can turn dull / bright)" else "")
         // Volumes and format chosen by the app.
         r += "Phone volume / app volume" to "${volumeNowPct().toInt()} % / ${"%.0f".format(appVolume * 100)} %"
-        r += "Sound engine" to if (m3Active) "new engine (Media3, prj007)" else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
+        r += "Sound engine" to if (m3Active) "new engine (Media3, prj007) — " + m3.outInfo() else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
         r += "libVLC → app" to "16-bit PCM (libVLC's output for apps; files with more bits are cut to 16 before the engine)"
         r += "Network buffer" to (if (radio) "5 s" else if (music) "8 s" else "4 s") + " (libVLC network caching)"
         return r
@@ -3017,7 +3024,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
         endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
-        if (m3Url != null) { m3.open(m3Url, pendingSeek.coerceAtLeast(0), true); pendingSeek = -1 } else ePlay()
+        if (m3Url != null) { m3.setBits(store.current.settings.m3Bits); m3.open(m3Url, pendingSeek.coerceAtLeast(0), true); pendingSeek = -1 } else ePlay()
         main.postDelayed({ stopping = false }, 500)
         applySoundChain()
         startService()
