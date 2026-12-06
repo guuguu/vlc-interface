@@ -891,6 +891,14 @@ Java_app_vlcinterface_player_NativeAudio_reroute(JNIEnv *env, jobject thiz) {
 }
 
 /* Deep buffer on/off (music on / video off), applied to the open stream at once. */
+/* 2026-12-06 11:40: everything queued for the output thrown away (a station played again after a long pause starts
+   live, with nothing of before it). */
+JNIEXPORT void JNICALL
+Java_app_vlcinterface_player_NativeAudio_clearBuffer(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    cb_flush(NULL, 0);
+}
+
 JNIEXPORT void JNICALL
 Java_app_vlcinterface_player_NativeAudio_setDeep(JNIEnv *env, jobject thiz, jboolean on) {
     (void)env; (void)thiz;

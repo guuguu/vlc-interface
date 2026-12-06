@@ -1134,8 +1134,28 @@ class PlayerController(private val context: Context, private val store: Store) {
         startItem(s.index, at)
         return true
     }
+    /** When the station playing was paused (0 = playing / not a station). */
+    @Volatile private var radioPauseBegan = 0L
+    /**
+     * 2026-12-06 11:40: a station played again after more than 15 s of pause (by you, a call, a notification, another app)
+     * starts afresh and live: the output's queued sound and libVLC's buffer are thrown away and the stream opened anew.
+     * True when that was done.
+     */
+    private fun radioFresh(): Boolean {
+        val s = _state.value
+        val item = s.item ?: return false
+        val began = radioPauseBegan
+        if (!item.isRadio || began <= 0L || System.currentTimeMillis() - began < 15_000L || s.index < 0) return false
+        radioPauseBegan = 0L
+        NativeAudio.clear()
+        ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" played again after ${(System.currentTimeMillis() - began) / 1000} s of pause: buffer cleared, started live")
+        startItem(s.index, 0L)
+        return true
+    }
     private fun parkRadio() {
         val s = _state.value
+        // The station's pause start (for a fresh, live start after a long pause).
+        if (s.item?.isRadio == true && !s.isPlaying) { if (radioPauseBegan == 0L) radioPauseBegan = System.currentTimeMillis() } else radioPauseBegan = 0L
         val item = s.item
         if (item != null && !item.isRadio && internetItem(item) && !s.isPlaying && parkedAt < 0 && s.time > 0) {
             if (try { mp.playerState == IMedia.State.Paused } catch (_: Throwable) { false }) {
@@ -1497,7 +1517,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     if (resumeOnGain) {
                         resumeOnGain = false
                         restoreAfterNote()
-                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark()) mp.play() }
+                        if (!BatteryGuard.blocked(silent = true)) { if (!unpark() && !radioFresh()) mp.play() }
                     }
                 }
             }
@@ -1545,7 +1565,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     callPaused = false
                     // Back after the call, unless paused by hand meanwhile or something else holds the sound.
                     if (!_state.value.userPaused && _state.value.item != null && !BatteryGuard.blocked(silent = true)) {
-                        am.requestAudioFocus(focusRequest); if (!unpark()) mp.play()
+                        am.requestAudioFocus(focusRequest); if (!unpark() && !radioFresh()) mp.play()
                     }
                 }
             } catch (_: Exception) {}
@@ -3064,9 +3084,9 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     fun togglePause() {
         if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() }
-        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
+        else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
     }
-    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() } }
+    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!mp.isPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() } }
     fun pause() { callPaused = false; if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() } }
     /**
      * Set when the sleep timer closed the player. Kept across the app being closed, so the pop-up shows when the app

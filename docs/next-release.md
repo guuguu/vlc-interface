@@ -2261,3 +2261,6 @@
 - Its lines, dashes and the frequency dot are sized for the screen's density, so they look the same on every phone.
 - Frequency marks never overlap: when two would touch (12k and 20k on a narrow screen), the less important one is left out.
 - (03:46) The graph's frequency axis is now linear, 0 to 20 kHz, with a mark every 2 kHz (0, 2k … 18k along the bottom, 20k at the top of its line so it never covers 18k). The treble region gets most of the width; dragging on the curve sets the frequency along the same axis.
+
+## Radio after a long pause starts live (requested 2026-12-06 11:40)
+- When a station is played again after more than 15 s of pause — paused by you, a call, a notification or another app — it always starts afresh: whatever was still queued for the output and in libVLC's buffer is thrown away and the stream is opened anew, so you hear the station live, nothing from before the pause. Shorter pauses go on as before. Logged in the Radio log.
