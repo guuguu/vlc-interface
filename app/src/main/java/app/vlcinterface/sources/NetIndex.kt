@@ -184,13 +184,7 @@ object NetIndex {
                     lastUp = up
                     if (before != null) {
                         if ((before - up).isNotEmpty()) try { App.instance.player.pruneNas() } catch (_: Exception) {}
-                        if ((up - before).isNotEmpty()) {
-                            try { App.instance.player.restoreNas() } catch (_: Exception) {}
-                            // Back on line (01:14: the app kept saying "inaccessible" until restarted): its state is renewed
-                            // at once — kept failures dropped, and a NAS item that stopped on an error starts again where it was.
-                            (up - before).forEach { failCount.remove(it) }
-                            try { App.instance.player.nasBack() } catch (_: Exception) {}
-                        }
+                        if ((up - before).isNotEmpty()) cameBack(up - before)
                     }
                 } catch (_: Exception) {}
                 kotlinx.coroutines.delay(20_000)
@@ -210,6 +204,28 @@ object NetIndex {
      * A NAS song playing whose clock moves proves its location answers (08:54): counted as a good check, no network
      * check needed meanwhile.
      */
+    /**
+     * A NAS answering again (2026-12-06 16:06: "everything should be brought back — the queue, the operations …"): the
+     * queue gets its NAS songs back at their places (the song playing goes on), a NAS song that stopped on an error
+     * starts again where it was, a ReplayGain scan waiting for it goes on at once, and indexing that was cut (or held)
+     * resumes.
+     */
+    private fun cameBack(ids: Set<String>) {
+        ids.forEach { failCount.remove(it); holdOff.remove(it) }
+        val names = App.instance.store.current.sources.filter { it.id in ids }.joinToString(", ") { it.name }
+        app.vlcinterface.data.ServerLog.log("player", "nas-back", "", "", true, "$names answers again: queue, ReplayGain scan and indexing brought back")
+        try { App.instance.player.restoreNas() } catch (_: Exception) {}
+        try { App.instance.player.nasBack() } catch (_: Exception) {}
+        try { RgScanner.serverBack() } catch (_: Exception) {}
+        try { resumeStopped(); autoLan(); runHeldPaths() } catch (_: Exception) {}
+    }
+
+    /** A NAS held off now (its files don't come) — by its host, for work that only knows a file's address. */
+    fun heldOffHost(host: String): Boolean {
+        val now = System.currentTimeMillis()
+        return App.instance.store.current.sources.any { s -> (holdOff[s.id] ?: 0L) > now && Urls.hostOnly(s.host).equals(host, true) }
+    }
+
     /** NAS whose port answers but whose files don't come (a song gave no sound for 20 s): off until then (2026-12-06 16:03). */
     private val holdOff = java.util.concurrent.ConcurrentHashMap<String, Long>()
     fun notAnswering(item: PlayItem, ms: Long = 120_000L) {

@@ -181,8 +181,17 @@ object RgScanner {
     private suspend fun serverGone(item: PlayItem): Boolean = try {
         val u = android.net.Uri.parse(item.uri)
         val port = if (u.port > 0) u.port else when (u.scheme?.lowercase()) { "smb" -> 445; "https", "davs" -> 443; "sftp" -> 22; "ftp" -> 21; else -> 80 }
-        !Net.reachable(u.host ?: "", port, 2500)
+        // A NAS whose port answers but whose files don't come (held off by the player, 2026-12-06 16:06) counts as gone.
+        NetIndex.heldOffHost(u.host ?: "") || !Net.reachable(u.host ?: "", port, 2500)
     } catch (_: Exception) { false }
+
+    /** The server answers again (NetIndex's monitor): a scan waiting for it goes on now, not at its next 30 s look. */
+    fun serverBack() {
+        if (!waitingNet.value || held.value) return
+        waitingNet.value = false
+        ServerLog.log(ServerLog.REPLAYGAIN, "scan", "resume", "", true, "ReplayGain scan goes on: the server answers again")
+        startNext()
+    }
 
     /** Paused because the server or the connection went: [waitServer] resumes it when the server answers again. */
     @Volatile private var waitServer: kotlinx.coroutines.Job? = null
