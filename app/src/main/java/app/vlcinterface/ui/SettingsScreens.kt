@@ -1715,7 +1715,9 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                     drawLine(grid.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1f)
                     // Labels measured, so they sit fully inside the box (23:31: they were cut off at the bottom).
                     val lay = textMeasurer.measure(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", androidx.compose.ui.text.TextStyle(color = muted, fontSize = 10.sp))
-                    drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(x + 4f, h - lay.size.height - 4f))
+                    // 2026-12-06 03:19: a label that would pass the right edge (20k) sits on the left of its line, inside the box.
+                    val lx = if (x + 4f + lay.size.width > w) x - 4f - lay.size.width else x + 4f
+                    drawText(lay, topLeft = androidx.compose.ui.geometry.Offset(lx, h - lay.size.height - 4f))
                 }
                 for ((sign, dashed) in listOf(1.0 to false, -1.0 to true)) {
                     val path = androidx.compose.ui.graphics.Path()
@@ -1739,8 +1741,9 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                     }
                     drawPath(path, Color.White.copy(alpha = 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
                 }
-                // The correction as set now (players' Treble + this output's own, at the volume now): thick white.
-                if (Math.abs(nowDb) > 0.01f) {
+                // The correction as set now (players' Treble + this output's own, at the volume now): thick white —
+                // always drawn, also flat at 0 dB (03:19).
+                run {
                     val path = androidx.compose.ui.graphics.Path()
                     for (i in 0..120) {
                         val f = fMin * Math.pow(fMax / fMin, i / 120.0)
@@ -1788,7 +1791,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 Text("At slider end (±5)", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("At slider end (±5)").weight(1f))
                 Text("±%.0f dB".format(java.util.Locale.US, s.trebleMaxDb), color = accent(), fontWeight = FontWeight.SemiBold)
             }
-            ThinSlider(s.trebleMaxDb, { v -> put(s.copy(trebleMaxDb = Math.round(v).toFloat())) }, valueRange = 4f..15f)
+            ThinSlider(s.trebleMaxDb, { v -> put(s.copy(trebleMaxDb = Math.round(v).toFloat())) }, valueRange = 4f..25f)
             // Fourth value (22:03): the correction flattens in proportion to the volume, to none at this volume.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Flatten at volume", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Flatten at volume").weight(1f))

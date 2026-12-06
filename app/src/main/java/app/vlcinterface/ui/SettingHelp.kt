@@ -39,7 +39,7 @@ object SettingHelp {
             "Shelf: everything above the frequency is raised (Treble +) or lowered (Treble −) — like an amplifier's treble knob. " +
             "Peak: only a band around the frequency is raised or lowered — one band of a parametric equalizer.\n\n" +
             "Frequency 1–20 kHz (type it, slide it, or drag on the curve). Width: the shelf's slope (smaller = gentler rise) or " +
-            "the peak's Q (smaller = wider band). At slider end: how many dB the slider's ±5 means.\n\n" +
+            "the peak's Q (smaller = wider band). At slider end: how many dB the slider's ±5 means (4–25 dB).\n\n" +
             "Flatten at volume: the correction shrinks in proportion to the volume — all of it at volume 0, none at the volume set " +
             "(e.g. 150 %: two thirds left at 50 %, a third at 100 %). Off (0): the whole correction at every volume. The white curve " +
             "shows Treble +5 at the volume now.\n\n" +

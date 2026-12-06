@@ -2247,3 +2247,8 @@
 
 ## No yellow bar while snoozed (reported 2026-12-06 03:00)
 - After Snooze the yellow bar no longer shows over the app's pages. The alarm's notification now says "Snoozed until HH:MM — Tap to dismiss the alarm"; a tap opens the alarm screen with Dismiss alarm. (The bar still shows while an alarm rings or checks you're awake.)
+
+## Treble band graph and range (reported 2026-12-06 03:19)
+- The "20k" mark now shows inside the graph (it was cut off at the right edge).
+- The thick white "as set now" curve is always drawn — a flat line when the treble is at 0 dB.
+- "At slider end (±5)" goes up to ±25 dB (was ±15); the graph's scale follows it.
