@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import app.vlcinterface.App
+import app.vlcinterface.BgStartNote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +33,7 @@ class PlaybackService : Service() {
             if (!app.exiting) try { ServerLog.log("player", "start", "", "", false,
                 "Android started the playback service again after Exit (${intent?.action ?: "restart"}) — closed at once") } catch (_: Exception) {}
             if (!app.exiting) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (!App.uiStarted && !App.everPlayed) app.vlcinterface.BgStartNote.killSelf() }, 1_000)
+                if (!App.uiStarted && !App.everPlayed) BgStartNote.killSelf() }, 1_000)
             return START_NOT_STICKY
         }
         val player = app.player
