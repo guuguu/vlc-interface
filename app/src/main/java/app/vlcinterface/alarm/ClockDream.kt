@@ -82,11 +82,18 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onDreamingStarted() { super.onDreamingStarted(); reg.currentState = Lifecycle.State.RESUMED }
     override fun onDreamingStopped() { super.onDreamingStopped(); reg.currentState = Lifecycle.State.STARTED }
-    override fun onDetachedFromWindow() { on = false; reg.currentState = Lifecycle.State.DESTROYED; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        on = false; reg.currentState = Lifecycle.State.DESTROYED; super.onDetachedFromWindow()
+        // The app was closed (sleep timer) while this showed: its process ends now that the screen saver is over.
+        if (endAfter && app.vlcinterface.MainActivity.instance == null)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 500)
+    }
 
     companion object {
         /** The screen saver is showing now (the app's process must stay). */
         @Volatile var on = false
+        /** Closed by the sleep timer while the screen saver showed: the process ends with the screen saver. */
+        @Volatile var endAfter = false
         /** null = Android doesn't tell; true / false otherwise. */
         data class Status(val available: Boolean, val chosen: Boolean?, val enabled: Boolean?, val whileCharging: Boolean?)
 

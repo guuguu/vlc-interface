@@ -2229,3 +2229,6 @@
 - Paused, a station closes its stream at once (Play starts it again, live), and so does a song or video from the internet (Play goes on at the same place). The recording for "Save this song" stops a few seconds after the radio stops (a song being saved is finished).
 - On mobile data, background work reading over the network (a ReplayGain scan, indexing, also of the home NAS over the VPN) pauses, kept, and goes on when something plays or Wi-Fi is back (checked every 30 s; written to the log).
 - Your home network (192.168.x, 10.x …) isn't the internet: the rule doesn't touch it.
+
+## Sleep timer keeps the app's clock screen saver (reported 2026-12-06 02:19)
+- When the sleep timer closed the player while the app's clock was the screen saver (charging), the app's screen saver went away and Android's own one showed. Now the sleep timer closes everything else but leaves the clock screen saver as it is — it keeps showing, and it's the one Android uses next time too; the app's process ends by itself when the screen saver ends. (Exit by hand still switches it off until the app is opened again.)

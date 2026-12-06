@@ -1225,10 +1225,13 @@ fun BackButton(nav: Navigator, tint: Color = C.text) {
 
 
 /** Exit: stops playback and any scan, removes the notifications and closes the app completely ([restart]: then starts it again fresh). */
-fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
+fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Boolean = false) {
     // Songs being saved from the radio: finished first (a pop-up shows them), then the app closes.
     val rc = app.vlcinterface.sources.RadioCapture
-    if (rc.hasWork() && !rc.exiting.value) { rc.finishThen { exitApp(restart, keepNotice) }; return }
+    if (rc.hasWork() && !rc.exiting.value) { rc.finishThen { exitApp(restart, keepNotice, keepSaver) }; return }
+    // The sleep timer (2026-12-06): the app's clock screen saver stays — it isn't switched off, and while it shows, the
+    // app's process lives on (everything else closed) until the screen saver ends; Android's own one doesn't take over.
+    val saverStays = keepSaver && app.vlcinterface.alarm.ClockDream.on
     val a = app.vlcinterface.App.instance
     // Exit: the volume now is kept for a start within the "Reset volume after" time. Restart the app (2026-11-22 18:41):
     // a fresh start — the Start volume is set (it was kept, so the volume never changed on a restart).
@@ -1245,7 +1248,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
     try { app.vlcinterface.player.QueueKeeper.save(a.player.state.value, a.player.originalOrder()) } catch (_: Exception) {}
     // The process is ended by a plain thread in 1.5 s whatever happens next — even if stop() hangs on a network read
     // stuck in libVLC (the screen's thread then can't run the usual end below).
-    Thread({ try { Thread.sleep(1500) } catch (_: InterruptedException) {}; android.os.Process.killProcess(android.os.Process.myPid()) }, "exit-guard").start()
+    if (!saverStays) Thread({ try { Thread.sleep(1500) } catch (_: InterruptedException) {}; android.os.Process.killProcess(android.os.Process.myPid()) }, "exit-guard").start()
     try { a.player.stop() } catch (_: Exception) {}
     // Sleep closing the app keeps its "Player closed by sleep timer" notification; everything else is removed.
     // 2026-11-28 01:10: Exit closes everything — no notification left but the alarms' (next alarm, ringing, snoozed,
@@ -1273,7 +1276,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
     // The app's clock as the phone's screen saver (2026-11-28 10:12): Android starts the app whenever the screen saver
     // starts (charging, docked) — the process seen again after Exit. On Exit it is switched off for Android until the
     // app is opened again (then it's back as before; meanwhile the phone shows its own screen saver or none).
-    if (!restart) try { a.packageManager.setComponentEnabledSetting(android.content.ComponentName(a, app.vlcinterface.alarm.ClockDream::class.java),
+    if (!restart && !keepSaver) try { a.packageManager.setComponentEnabledSetting(android.content.ComponentName(a, app.vlcinterface.alarm.ClockDream::class.java),
         android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
     fun clearNotes() = try {
         val nm = a.getSystemService(android.app.NotificationManager::class.java)
@@ -1291,6 +1294,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false) {
         return
     }
     act?.finishAndRemoveTask()
+    if (saverStays) { app.vlcinterface.alarm.ClockDream.endAfter = true; return }
     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()); kotlin.system.exitProcess(0) }, 300)
     // 2026-11-28 03:09 (process still there after Exit): the end no longer depends on the screen's thread being free
     // (a player or network call stuck on it kept the delayed end from ever running) — a plain thread ends the process

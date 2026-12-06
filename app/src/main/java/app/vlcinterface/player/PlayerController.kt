@@ -3094,7 +3094,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             nm.notify(7301, android.app.Notification.Builder(context, "sleep_quiet").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Sleep").setContentText("Player closed by sleep timer at $t").setAutoCancel(true).build())
         } catch (_: Exception) {}
-        main.postDelayed({ app.vlcinterface.ui.exitApp(keepNotice = true) }, 250)
+        main.postDelayed({ app.vlcinterface.ui.exitApp(keepNotice = true, keepSaver = true) }, 250)
     }
 
     fun stop() {
