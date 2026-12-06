@@ -105,6 +105,7 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.7.6")
     // prj007 step 1: the new engine (music) on Android Media3.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")   // radio: HLS stations (step 2)
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     // SFTP: the app's own client (modern SSH algorithms; BouncyCastle for Ed25519 / Curve25519 on Android).
     implementation("com.github.mwiede:jsch:0.2.21")

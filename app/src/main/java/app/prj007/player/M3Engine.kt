@@ -20,6 +20,13 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Metadata
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -42,7 +49,10 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         fun m3Playing()
         fun m3Paused()
         fun m3Ended()
-        fun m3Error(msg: String)
+        /** [io]: a network / connection error (the stream may come back), else the format or decoder failed. */
+        fun m3Error(msg: String, io: Boolean)
+        /** Radio: the song the stream announces now (ICY StreamTitle / HLS ID3) and the station's own name ("" = none). */
+        fun m3Meta(nowPlaying: String, station: String)
         fun m3Time(ms: Long)
         fun m3Length(ms: Long)
         fun m3Buffering(pct: Float)
@@ -70,7 +80,11 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
                 DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp,
                     { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } })
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setEnableAudioFloatOutput(hi)
-        val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper()).build()
+        // Network: the app's name, http ↔ https redirects followed (many stations redirect), 10 s to connect, 15 s per read.
+        val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+        val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper())
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http))).build()
         // Audio focus, ducking, calls and notifications are handled by the app's own player (as with libVLC).
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
         p.addListener(object : Player.Listener {
@@ -87,8 +101,14 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
             }
             override fun onPlayerError(error: PlaybackException) {
                 stopTicks()
-                cb.m3Error(error.errorCodeName + (error.cause?.message?.let { ": $it" } ?: ""))
+                val code = error.errorCode
+                val io = code in 2000..2999 || code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW || code == PlaybackException.ERROR_CODE_TIMEOUT
+                val msg = error.errorCodeName + (error.cause?.message?.let { ": $it" } ?: "")
+                // A station whose address turned out to be a playlist (no telling from its name): read it once, play its stream.
+                if (radio && !io && code in 3000..3999 && !radioResolved) { radioResolved = true; resolveThenOpen(lastUrl, byContent = true, msg = msg); return }
+                cb.m3Error(msg, io)
             }
+            override fun onMetadata(metadata: Metadata) { if (radio) radioMeta(metadata) }
         })
         exo = p
         applyVol()
@@ -116,6 +136,9 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     var bits = 24
         private set
     private var lastUrl = ""
+    private var lastHls = false
+    /** Opens the same item again after the player was rebuilt (a station live again, a song at [pos]). */
+    private fun reopen(pos: Long, play: Boolean) { if (lastUrl.isNotEmpty()) openNow(lastUrl, if (radio) 0 else pos, play, lastHls) }
     fun setBits(b: Int) {
         val nb = if (b >= 24) 24 else 16
         if (nb == bits) return
@@ -123,7 +146,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         val p = exo ?: return
         val was = active; val pos = p.currentPosition; val play = p.playWhenReady
         stopTicks(); p.release(); exo = null
-        if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
+        if (was) reopen(pos, play)
     }
 
     /** 24-bit output found not to work on this phone (timing check): 16-bit for the rest of this run. */
@@ -136,7 +159,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         val was = active; val pos = p.currentPosition; val play = p.playWhenReady
         stopTicks(); p.release(); exo = null
         cb.m3Note("24-bit output didn't play right on this phone — the new engine plays 16-bit until the app restarts", false)
-        if (was && lastUrl.isNotEmpty()) open(lastUrl, pos, play)
+        if (was) reopen(pos, play)
     }
 
     /** What reaches the output now, for the Sound engine card and the log. */
@@ -156,12 +179,105 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
 
     /** Opens [url] (http(s)://, content://, file path) at [startMs] and plays (or stays paused). */
     fun open(url: String, startMs: Long, play: Boolean) {
+        radio = false; openGen++
+        openNow(url, startMs, play, hls = false)
+    }
+
+    private fun openNow(url: String, startMs: Long, play: Boolean, hls: Boolean) {
         val p = player()
-        lastLen = -1L; lastUrl = url
+        lastLen = -1L; lastUrl = url; lastHls = hls
         val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
-        p.setMediaItem(MediaItem.fromUri(uri), startMs.coerceAtLeast(0))
+        val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
+        p.setMediaItem(mi, startMs.coerceAtLeast(0))
         p.prepare()
         p.playWhenReady = play
+    }
+
+    // ---------- radio (engine step 2, 2026-12-07 00:50) ----------
+
+    /** The item open is a radio station (live: no length, "now playing" from the stream). */
+    @Volatile var radio = false
+        private set
+    private var radioResolved = false
+    private var openGen = 0
+    private var lastNp = ""; private var lastStation = ""
+
+    /**
+     * Opens a station: plain Icecast / Shoutcast streams (MP3, AAC / AAC+, Ogg Vorbis / Opus, FLAC) straight away; .pls /
+     * .m3u / .xspf playlists read first (their first stream); HLS (.m3u8, or a playlist that turns out to be one) as HLS.
+     * A station whose address gives a playlist without saying so in its name is read when the plain open fails.
+     */
+    fun openRadio(url: String, play: Boolean) {
+        radio = true; radioResolved = false; lastNp = ""; lastStation = ""
+        val gen = ++openGen
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        when {
+            path.endsWith(".m3u8") -> openNow(url, 0, play, hls = true)
+            path.endsWith(".pls") || path.endsWith(".m3u") || path.endsWith(".xspf") || path.endsWith(".asx") -> {
+                radioResolved = true; resolveThenOpen(url, byContent = false, msg = "", play = play, gen = gen)
+            }
+            else -> openNow(url, 0, play, hls = false)
+        }
+    }
+
+    private val resolver by lazy {
+        okhttp3.OkHttpClient.Builder().connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).followRedirects(true).followSslRedirects(true).build()
+    }
+
+    /** Reads [url] as a playlist (off the main thread), then plays the stream found; nothing found → [Callbacks.m3Error]. */
+    private fun resolveThenOpen(url: String, byContent: Boolean, msg: String, play: Boolean = exo?.playWhenReady ?: true, gen: Int = openGen) {
+        Thread {
+            var found: String? = null; var hls = false; var why = ""
+            try {
+                var target = url
+                for (hop in 0 until 3) {                      // a playlist pointing at another playlist: followed twice
+                    val req = okhttp3.Request.Builder().url(target).header("User-Agent", "prj007").header("Icy-MetaData", "0").build()
+                    resolver.newCall(req).execute().use { r ->
+                        val ct = (r.header("Content-Type") ?: "").lowercase()
+                        if (ct.startsWith("audio/") && !ct.contains("mpegurl") && !ct.contains("scpls") || ct.startsWith("video/")) {
+                            why = "it sends $ct, not a playlist"; return@use
+                        }
+                        val body = r.body ?: return@use
+                        val bytes = body.source().let { src -> src.request(65_536); src.buffer.readByteArray(minOf(src.buffer.size, 65_536L)) }
+                        val text = String(bytes, Charsets.UTF_8)
+                        if (text.contains("#EXT-X-")) { found = target; hls = true; return@use }
+                        val st = app.prj007.sources.StreamLinks.parse(text)
+                        if (st == null) why = "no stream address inside" else { found = st.url; target = st.url }
+                    }
+                    if (hls || found == null) break
+                    val fp = found!!.substringBefore('?').lowercase()
+                    if (fp.endsWith(".m3u8")) { hls = true; break }
+                    if (!(fp.endsWith(".pls") || fp.endsWith(".m3u") || fp.endsWith(".xspf"))) break
+                }
+            } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName }
+            main.post {
+                if (gen != openGen) return@post                 // another item was opened meanwhile
+                val f = found
+                if (f != null && (f != url || hls)) {
+                    cb.m3Note("Station address read as a playlist: playing " + (if (hls) "HLS " else "") + f, true)
+                    openNow(f, 0, play, hls)
+                } else cb.m3Error((if (byContent) "$msg — " else "") + "couldn't read the station's playlist" + (if (why.isNotEmpty()) " ($why)" else ""), false)
+            }
+        }.start()
+    }
+
+    /** ICY StreamTitle / icy-name, or the HLS stream's ID3 title and artist. */
+    private fun radioMeta(m: Metadata) {
+        var np: String? = null; var name: String? = null; var t2 = ""; var t1 = ""
+        for (i in 0 until m.length()) {
+            when (val e = m.get(i)) {
+                is IcyInfo -> np = e.title?.trim().orEmpty()
+                is IcyHeaders -> name = e.name?.trim().orEmpty()
+                is TextInformationFrame -> when (e.id) { "TIT2" -> t2 = e.values.firstOrNull().orEmpty().trim(); "TPE1" -> t1 = e.values.firstOrNull().orEmpty().trim() }
+                else -> {}
+            }
+        }
+        if (np == null && t2.isNotEmpty()) np = if (t1.isNotEmpty()) "$t1 - $t2" else t2
+        val n = np ?: lastNp; val st = name ?: lastStation
+        if (n == lastNp && st == lastStation) return
+        lastNp = n; lastStation = st
+        cb.m3Meta(n, st)
     }
 
     val active: Boolean get() = exo?.let { it.playbackState != Player.STATE_IDLE } ?: false

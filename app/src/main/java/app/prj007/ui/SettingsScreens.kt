@@ -1442,9 +1442,18 @@ fun DeviceSoundList() {
                 Pill(l, selected = st.settings.m3Music == k) { store.update { it.copy(settings = it.settings.copy(m3Music = k)) } }
             }
         }
-        Text(if (App.instance.player.m3Active) "Playing now on the new engine (Media3) — the app's own sound processing; a song it can't play goes to libVLC by itself"
-            else "Songs on the new engine from the next song on; radio and videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
-        if (st.settings.m3Music) {
+        Text(if (App.instance.player.m3Active) "Playing now on the new engine (Media3) — the app's own sound processing; a song or station it can't play goes to libVLC by itself"
+            else "Songs on the new engine from the next song on; videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
+        // Engine step 2 (2026-12-07 00:50): radio on the new engine.
+        Text("Radio engine", color = C.text, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+            listOf(true to "New engine", false to "libVLC").forEach { (k, l) ->
+                Pill(l, selected = st.settings.m3Radio == k) { store.update { it.copy(settings = it.settings.copy(m3Radio = k)) } }
+            }
+        }
+        Text("Stations on the new engine from the next station on (Icecast / Shoutcast, .pls / .m3u / .xspf, HLS); one it can't play goes to libVLC by itself",
+            color = C.muted, fontSize = 12.sp)
+        if (st.settings.m3Music || st.settings.m3Radio) {
             Text("New engine output", color = C.text, fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                 listOf(24 to "24-bit", 16 to "16-bit").forEach { (k, l) ->

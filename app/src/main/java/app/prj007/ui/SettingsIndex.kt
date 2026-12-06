@@ -30,6 +30,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("audio", "Audio", "Treble band", "Flatten at volume", "", true),
     E("audio", "Audio", "Sound engine", "Sound engine", "", true),
     E("audio", "Audio", "Sound engine", "Music engine", "", false),
+    E("audio", "Audio", "Sound engine", "Radio engine", "", false),
     E("audio", "Audio", "Sound engine", "New engine output", "", false),
     E("audio", "Audio", "Per output device", "Per output device", "", true),
     E("audio", "Audio", "Per output device", "Auto loudness", "", true),
