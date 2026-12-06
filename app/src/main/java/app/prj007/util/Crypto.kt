@@ -19,6 +19,13 @@ import javax.crypto.spec.SecretKeySpec
  */
 object Crypto {
     private const val ALIAS = "prj007-secrets"
+    /**
+     * The key prj007 used before 0.3.0 (2026-12-07 00:15): renaming it in 0.3.0 made every saved password unreadable
+     * (opened as empty → NAS logons refused, and the empty value saved back). Still read, never written.
+     */
+    private const val LEGACY_ALIAS = "vlc-interface-secrets"
+    /** A sealed value no key could open: kept as it is (handed back unchanged by [seal]) instead of being lost. */
+    private const val UNREAD = "\u0000"
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
 
@@ -35,8 +42,20 @@ object Crypto {
         return gen.generateKey()
     }
 
+    private fun legacyKey(): SecretKey? = try {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(LEGACY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+    } catch (_: Exception) { null }
+
+    private fun openWith(key: SecretKey, parts: List<String>): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, unb64(parts[1])))
+        return String(c.doFinal(unb64(parts[2])))
+    }
+
     fun seal(plain: String): String {
         if (plain.isEmpty()) return ""
+        if (plain.startsWith(UNREAD)) return plain.removePrefix(UNREAD)   // unreadable: saved back exactly as it was
         return try {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.ENCRYPT_MODE, keystoreKey())
@@ -48,14 +67,12 @@ object Crypto {
 
     fun open(stored: String): String {
         if (!stored.startsWith("ks:")) return stored
-        return try {
-            val parts = stored.split(":")
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, unb64(parts[1])))
-            String(c.doFinal(unb64(parts[2])))
-        } catch (e: Exception) {
-            ""
-        }
+        val parts = stored.split(":")
+        // prj007's key, then the one it used before 0.3.0; the next save seals it again with prj007's key.
+        try { return openWith(keystoreKey(), parts) } catch (_: Exception) {}
+        try { legacyKey()?.let { return openWith(it, parts) } } catch (_: Exception) {}
+        // No key opens it: kept sealed (not emptied) so it's never lost; it acts as a wrong password until typed again.
+        return UNREAD + stored
     }
 
     private fun passKey(pass: String, salt: ByteArray): SecretKey {
