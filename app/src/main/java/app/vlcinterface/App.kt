@@ -70,6 +70,14 @@ class App : Application() {
                         val f = firstEntry
                         if (f != "the screen (opened)") ServerLog.log("player", "start", "", "", false,
                             "App started again $secs s after Exit — first: ${f ?: "nothing of the app in 3 s (Android started the process by itself)"}")
+                        // 2026-12-06 (Android 12: after Exit the app came back each time a battery level was reached):
+                        // started by Android with nothing of the app asking for it, nothing open and nothing playing —
+                        // it closes again at once, saying nothing.
+                        if (f == null && !uiStarted && !everPlayed && MainActivity.instance == null &&
+                            app.vlcinterface.alarm.Alarms.active.isEmpty()) {
+                            ServerLog.log("player", "start", "", "", true, "Started by Android after Exit with nothing to do: closed again")
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+                        }
                     }, 3_000)
                 }
             }
@@ -283,6 +291,7 @@ class App : Application() {
         fun uiOpened() {
             if (uiStarted) return
             uiStarted = true
+            try { app.vlcinterface.player.BatteryGuard.onUiOpened(instance) } catch (_: Exception) {}
             try { app.vlcinterface.sources.NetIndex.autoStart() } catch (_: Exception) {}
         }
         /** This build's version (2026-12-06: was a fixed "0.3.0"; now the installed version, e.g. 1.143.0). */

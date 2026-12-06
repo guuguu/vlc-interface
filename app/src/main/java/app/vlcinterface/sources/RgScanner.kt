@@ -264,7 +264,11 @@ object RgScanner {
                 _state.value = _state.value.copy(phase = if (held.value) "Paused" else "Waiting to resume")
                 ServerLog.log(ServerLog.REPLAYGAIN, "scan", "resume", "", true, "ReplayGain: ${queue.size} scan(s) kept from last time" +
                     if (held.value) " — paused, resume on the scan page" else " — they go on when possible")
-                if (!held.value) scope.launch { kotlinx.coroutines.delay(20_000); startNext() }
+                // Only once the app is opened (a start in the background by Android doesn't begin scanning).
+                if (!held.value) scope.launch {
+                    while (!app.vlcinterface.App.uiStarted) kotlinx.coroutines.delay(5_000)
+                    kotlinx.coroutines.delay(20_000); startNext()
+                }
             }
         } catch (_: Exception) {}
     }

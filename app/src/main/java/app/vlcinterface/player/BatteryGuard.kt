@@ -41,7 +41,7 @@ object BatteryGuard {
         val sticky = try { ctx.registerReceiver(rx, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (_: Exception) { null }
         // Closed at 10 % last time: the pop-up shows once at this opening.
         try { val p = ctx.getSharedPreferences("battery", Context.MODE_PRIVATE)
-            if (p.getBoolean("closed", false)) { p.edit().remove("closed").apply(); notice.value = 11 } } catch (_: Exception) {}
+            if (p.getBoolean("closed", false) && App.uiStarted) { p.edit().remove("closed").apply(); notice.value = 11 } } catch (_: Exception) {}
         sticky?.let { rx.onReceive(ctx, it) }
     }
 
@@ -72,8 +72,16 @@ object BatteryGuard {
         try { updateInner(pct, charging) } catch (_: Throwable) {} finally { first = false }
     }
 
+    private var chargingNow = false
+    /** The screen opened (the first time in this run): what couldn't be said in the background is said now. */
+    fun onUiOpened(ctx: Context) {
+        try { val p = ctx.getSharedPreferences("battery", Context.MODE_PRIVATE)
+            if (p.getBoolean("closed", false)) { p.edit().remove("closed").apply(); notice.value = 11; return } } catch (_: Exception) {}
+        if (!chargingNow && level <= 10) notice.value = 11
+    }
+
     private fun updateInner(pct: Int, charging: Boolean) {
-        level = pct
+        level = pct; chargingNow = charging
         val was = warnColour.value
         warnColour.value = !charging && pct <= 15
         if (warnColour.value && !was) stopBackgroundWork()
@@ -81,12 +89,16 @@ object BatteryGuard {
         // Safe at any point of the start (2026-11-28 13:26: at 15 % or less the app closed as it opened — this runs from
         // App.onCreate before the player exists, and reading it then crashed the start).
         val playing = try { App.instance.player.state.value.let { it.item != null && it.isPlaying } } catch (_: Throwable) { false }
+        // 2026-12-06: the app running in the background with nothing open and nothing playing (started by Android, an
+        // alarm timer …) shows nothing and posts nothing for the battery — no pop-up, no notification, no close.
+        val seen = App.uiStarted || playing
         if (pct <= 10) {
             low.value = true
             if (!stopped) {
                 stopped = true
-                if (!first) closeAll()                       // reached 10 % while running: everything stops
-                else notice.value = 11                       // opened at 10 % or less: just the message
+                if (!seen) {}                                 // nobody to tell: nothing
+                else if (!first) closeAll()                   // reached 10 % while running: everything stops
+                else notice.value = 11                        // opened at 10 % or less: just the message
             }
         } else {
             low.value = false

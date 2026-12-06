@@ -2218,3 +2218,8 @@
 ## Treble band up to 20 kHz (requested 2026-12-06 01:53)
 - The Treble band's frequency goes up to 20 kHz (typed, slid or dragged on the curve).
 - The graph is drawn at the rate the sound engine filters at (the song's: 44.1, 48, 96 kHz …), so near 20 kHz it shows what is heard; a thick white curve shows the correction as set now (players' Treble + the output's own, at the volume now), with its value in dB.
+
+## No coming back after Exit at battery levels (reported 2026-12-06 02:05, Android 12)
+- After Exit the app was started again each time the battery reached a level. When Android starts the app by itself (nothing of the app asked: no alarm, no screen, no service) with nothing open or playing, it now closes again at once, quietly (a line in the app's log says so).
+- In the background (nothing open, nothing playing) the battery rules show nothing, post no notification and close nothing; opened at 10 % or less, the message shows when the screen opens.
+- ReplayGain scans kept from last time wait for the app to be opened before going on (a background start doesn't scan).
