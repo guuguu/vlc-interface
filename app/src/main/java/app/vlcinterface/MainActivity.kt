@@ -38,6 +38,19 @@ class MainActivity : ComponentActivity() {
         try { if (App.startedAfterExit && App.instance.player.state.value.item == null) app.vlcinterface.player.QueueKeeper.restore(App.instance.player) } catch (_: Exception) {}
         enableEdgeToEdge()
         App.entered("the screen (opened)")
+        // 2026-12-06 19:25 ("no notification, the app just started" after installing another app): who opened the screen,
+        // when it wasn't your tap on the app's icon — the asking app (Android's referrer) and what it asked for, in the
+        // Player log (as an error after Exit, so it shows in the error log).
+        try {
+            val i = intent
+            val byIcon = i?.action == android.content.Intent.ACTION_MAIN && i.hasCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            if (savedInstanceState == null && !byIcon) {
+                val who = try { referrer?.host ?: referrer?.toString() } catch (_: Exception) { null } ?: "unknown"
+                app.vlcinterface.data.ServerLog.log("player", "start", "", "", !App.startedAfterExit,
+                    "Screen opened by $who — ${i?.action ?: "no action"}" + (i?.data?.let { " · ${it.scheme}:" } ?: "") +
+                    (if (App.startedAfterExit) " (after Exit)" else ""))
+            }
+        } catch (_: Exception) {}
         App.uiOpened()                                   // background work held back for the screen starts now (13:20)
         instance = this
         // Volume buttons always control media volume in this app (not the ringer while playback is paused / resuming).
