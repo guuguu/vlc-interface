@@ -135,7 +135,11 @@ class App : Application() {
         // a start of the process after Exit (by Android, a broadcast, a timer …) loaded the kept queue at once — which starts
         // the playback service, and the guard then had to close the app. After Exit the queue is now loaded only when the
         // screen opens (MainActivity), so such a start has nothing running and ends quietly.
-        if (!startedAfterExit) app.vlcinterface.player.QueueKeeper.restore(player)
+        // 2026-12-06 19:30 ("started in the background with its notification, on a paused radio — also at 15 % battery"):
+        // not only after Exit — any start of the process without the screen (Android restarting it after it was closed for
+        // memory, an update, power saving …) loaded the kept queue, which showed the player's notification. The kept queue
+        // is now loaded only when the screen opens or play is asked for (headset / notification button).
+
         app.vlcinterface.alarm.Alarms.init(this)               // alarm clock: set again, missed ones handled
         app.vlcinterface.alarm.Weather.init(this)
         app.vlcinterface.player.VideoAuto.init(this)

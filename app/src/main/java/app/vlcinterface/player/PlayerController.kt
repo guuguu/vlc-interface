@@ -3088,6 +3088,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     fun togglePause() {
+        // Play asked for (headset, Bluetooth button) with nothing loaded yet: the kept queue first (see App.onCreate).
+        if (_state.value.item == null) { try { QueueKeeper.restore(this) } catch (_: Exception) {}; if (_state.value.item == null) return }
         if (mp.isPlaying) { _state.value = _state.value.copy(userPaused = true); mp.pause() }
         else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); mp.play() }
     }

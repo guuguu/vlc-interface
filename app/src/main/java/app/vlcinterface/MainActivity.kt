@@ -34,8 +34,8 @@ class MainActivity : ComponentActivity() {
         try { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, app.vlcinterface.alarm.ClockDream::class.java),
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
         try { App.instance.servicesOn() } catch (_: Exception) {}
-        // Opened after Exit: the kept queue is loaded now (not at the process start, see App.onCreate).
-        try { if (App.startedAfterExit && App.instance.player.state.value.item == null) app.vlcinterface.player.QueueKeeper.restore(App.instance.player) } catch (_: Exception) {}
+        // The kept queue is loaded when the screen opens (not at the process start, see App.onCreate).
+        try { if (App.instance.player.state.value.item == null) app.vlcinterface.player.QueueKeeper.restore(App.instance.player) } catch (_: Exception) {}
         enableEdgeToEdge()
         App.entered("the screen (opened)")
         // 2026-12-06 19:25 ("no notification, the app just started" after installing another app): who opened the screen,
