@@ -142,6 +142,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("network", "Network, NAS and VPN", "", "", "", true),
     E("network", "Network, NAS and VPN", "Shares", "Shares", "", true),
     E("network", "Network, NAS and VPN", "Shares", "Add a share", "A home NAS or computer on the LAN", true),
+    E("network", "Network, NAS and VPN", "Shares", "NAS off line for", "When a NAS song gives no sound for 20 s, its NAS counts as off line this long: its songs leave the queue and the phone's songs play; then it's checked again and everything comes back when it answers", true),
     E("network", "Network, NAS and VPN", "VPN", "VPN", "", true),
     E("network", "Network, NAS and VPN", "VPN", "VPN on", "", true),
     E("network", "Network, NAS and VPN", "VPN", "Home NAS through the VPN", "Away from home with the VPN on, your LAN servers are reached through it — only playing (and album pictures on Wi-Fi); no indexing or ReplayGain scans. At home, directly", true),

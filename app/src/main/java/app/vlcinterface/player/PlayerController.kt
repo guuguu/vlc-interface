@@ -3637,9 +3637,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         netNoSoundSince = 0L
         val local = s.queue.any { q -> q.uri.startsWith("content://") || q.uri.startsWith("file://") }
         ServerLog.log("player", "nas", "", "", false, "\"${item.title}\": no sound from the NAS for ${quiet / 1000} s " +
-            (if (lastTick == 0L) "(it never started)" else "(it stopped)") + " — NAS counted as not answering for 2 min" +
+            (if (lastTick == 0L) "(it never started)" else "(it stopped)") + " — NAS counted as off line for ${store.current.settings.nasOffSec} s" +
             if (local) ", on to the next phone song" else "")
-        try { app.vlcinterface.sources.NetIndex.notAnswering(item) } catch (_: Exception) {}
+        try { app.vlcinterface.sources.NetIndex.notAnswering(item, store.current.settings.nasOffSec.coerceIn(30, 300) * 1000L) } catch (_: Exception) {}
         pruneNas()
     }
 

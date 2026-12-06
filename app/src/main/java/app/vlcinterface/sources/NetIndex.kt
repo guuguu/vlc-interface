@@ -233,7 +233,7 @@ object NetIndex {
         holdOff[s.id] = System.currentTimeMillis() + ms
         synchronized(upAt) { upAt[s.id] = System.currentTimeMillis() to false }
         lastUp = lastUp?.minus(s.id)
-        app.vlcinterface.data.ServerLog.log("index", "check", s.name, "", false, "${s.name}: its songs give no sound — counted as off line for ${ms / 60_000} min")
+        app.vlcinterface.data.ServerLog.log("index", "check", s.name, "", false, "${s.name}: its songs give no sound — counted as off line for ${ms / 1000} s")
     }
 
     fun sawWorking(item: PlayItem) {

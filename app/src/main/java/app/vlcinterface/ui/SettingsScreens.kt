@@ -1057,6 +1057,10 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 }
                 if (lan.isNotEmpty()) Divider()
                 ValueRow("Add a share", "A home NAS or computer on the LAN", "Add") { nav.go(Screen.EditSource(Zone.LAN)) }
+                Divider()
+                // 2026-12-06 16:07: how long a NAS whose files don't come (a song silent for 20 s) counts as off line.
+                ValueSlider("NAS off line for", "When a NAS song gives no sound for 20 s, its NAS counts as off line this long: its songs leave the queue and the phone's songs play; then it's checked again and everything comes back when it answers",
+                    "${s.nasOffSec} s", s.nasOffSec, 30..300, 10) { set(s.copy(nasOffSec = it)) }
             }
             // VPN: home NAS through ZeroTier / Tailscale … (their own app keeps the login: nothing to enter here).
             SectionTitle("VPN")
