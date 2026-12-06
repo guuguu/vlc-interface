@@ -41,7 +41,7 @@ class App : Application() {
         // says why: an alarm, a broadcast, a service, a screen saver …; older phones: just that it started).
         try {
             val exitAt = getSharedPreferences("volkeep", MODE_PRIVATE).getLong("exitAt", 0L)
-            if (exitAt > 0 && System.currentTimeMillis() - exitAt < 24 * 3600_000L) {      // the first start within a day of Exit (19:07)
+            if (exitAt > 0) {      // exited, and nothing of yours has opened it since (2026-12-06 19:45: no 24 h limit any more)
                 startedAfterExit = true
                 var why = "reason not given by Android before version 15"
                 var byHand = false
@@ -59,31 +59,24 @@ class App : Application() {
                 // An error entry, so it is in "Collect error logs" (2026-11-28 10:10: the process still seen after Exit).
                 // Only an unexpected start is written (13:28: no entry for each start — opened by hand isn't logged).
                 if (android.os.Build.VERSION.SDK_INT >= 35 && !byHand) ServerLog.log("player", "start", "", "", false, "App started again ${(System.currentTimeMillis() - exitAt) / 1000} s after Exit — $why")
-                // Android 10–14 don't say why (2026-11-28 19:07, Android 12: woken after Exit): the first part of the app
-                // that runs after the start tells — an alarm timer (which), a service started again, the screen saver,
-                // the screen. Looked at 3 s after the start; the screen opened by hand isn't logged.
-                if (android.os.Build.VERSION.SDK_INT < 35) {
-                    val secs = (System.currentTimeMillis() - exitAt) / 1000
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        val f = firstEntry
-                        // 2026-12-06 18:12 ("installing another app launched the application"): Android 12 starts an app's
-                        // process by itself at times (another app installed, the system's own housekeeping) without asking
-                        // anything of it — nothing of the app runs, and it closes again. Noted as information, not an error.
-                        if (f != null && f != "the screen (opened)") ServerLog.log("player", "start", "", "", false,
-                            "App started again $secs s after Exit — first: $f")
-                        // 2026-12-06 (Android 12: after Exit the app came back each time a battery level was reached):
-                        // started by Android with nothing of the app asking for it, nothing open and nothing playing —
-                        // it closes again at once, saying nothing.
-                        if (f == null && !uiStarted && !everPlayed && MainActivity.instance == null &&
-                            app.vlcinterface.alarm.Alarms.active.isEmpty()) {
-                            ServerLog.log("player", "start", "", "", true, "Android started the app's process by itself $secs s after Exit (e.g. another app installed) — nothing of the app was asked for: closed again")
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
-                        }
-                    }, 1_500)
-                }
+                // 2026-12-06 19:31 / 19:45: "once exited, the app should never start back without a human request" —
+                // alarms and the timer still ring. Whatever started the process (Android 10–14 don't say why), the first
+                // part of the app that runs decides, 1 s after the start: a human request (the screen opened, an alarm or
+                // the timer, a player button, the clock screen saver you chose, the phone's time changed — to set alarms
+                // again) → it stays; anything else (a service started again by Android, nothing at all) → the process ends
+                // at once, before loading anything visible. Until a human request comes the app stays "exited" (the next
+                // start is judged the same way, not only within a day).
+                val secs = (System.currentTimeMillis() - exitAt) / 1000
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val f = firstEntry
+                    if (human(f) || uiStarted || MainActivity.instance != null || app.vlcinterface.alarm.Alarms.active.isNotEmpty() ||
+                        app.vlcinterface.alarm.ClockTimer.run.value.ringing) return@postDelayed
+                    ServerLog.log("player", "start", "", "", true, "Started by " + (f ?: "Android itself") + " $secs s after Exit — not a request of yours: closed at once")
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }, 1_000)
             }
-            getSharedPreferences("volkeep", MODE_PRIVATE).edit().remove("exitAt").apply()
         } catch (_: Exception) {}
+
         app.vlcinterface.data.CrashLog.state = {
             val s = player.state.value
             "Playing: ${s.item?.title ?: "nothing"} (${s.item?.uri ?: ""})\nOutput: " +
@@ -321,7 +314,22 @@ class App : Application() {
          */
         /** The first part of the app that ran after the process started (19:07: why it was woken, on Android 10–14). */
         @Volatile var firstEntry: String? = null
-        fun entered(what: String) { if (firstEntry == null) firstEntry = what }
+        fun entered(what: String) {
+            if (firstEntry == null) firstEntry = what
+            // Opening the app (or a player button) ends the "exited" state; an alarm, the timer or the screen saver doesn't —
+            // after them the app is still "exited" for any later start by Android.
+            if (startedAfterExit && (what.startsWith("the screen") || (what.startsWith("the playback service") && human(what)))) try {
+                instance.getSharedPreferences("volkeep", MODE_PRIVATE).edit().remove("exitAt").apply()
+            } catch (_: Exception) {}
+        }
+        /** What counts as your request after Exit: opening the app, an alarm / the timer, a player button, the screen saver. */
+        fun human(what: String?): Boolean {
+            val w = what ?: return false
+            if (w.contains("started again by Android")) return false
+            return w.startsWith("the screen") || w.startsWith("an alarm timer") || w.startsWith("the timer") ||
+                w.startsWith("the clock screen saver") || w.startsWith("the phone's time") ||
+                w.startsWith("the alarm service") || w.startsWith("the playback service")
+        }
         @Volatile var uiStarted = false
         /** This process started within a day of an Exit (19:31). */
         @Volatile var startedAfterExit = false
