@@ -1787,17 +1787,8 @@ private fun RadioHeader(item: PlayItem, p: PlayerState, tk: Float) {
         if (details.isNotEmpty()) FitText(details.joinToString(" · "), color = accent(), fontSize = 12.sp, minSize = 10.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, modifier = station.padding(horizontal = 4.dp, vertical = 3.dp))
         if (p.error.isNotEmpty()) Text(p.error, color = C.bad, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         // No VPN-NAS button on the radio player: radio doesn't use the NAS.
-        // Mobile data only: what this station has used so far, live.
-        val cell by app.prj007.player.NetGuard.cellular.collectAsState()
-        if (cell) {
-            var used by remember { mutableStateOf(0L) }
-            var total by remember { mutableStateOf(0L) }
-            LaunchedEffect(item.uri) { while (true) { used = app.prj007.player.NetGuard.stationBytes().coerceAtLeast(0)
-                total = app.prj007.player.NetGuard.radioMobileTotal(); kotlinx.coroutines.delay(1000) } }
-            Text("On mobile data · this station ${app.prj007.player.NetGuard.fmt(used)} · radio total ${app.prj007.player.NetGuard.fmt(total)}" +
-                if (fav?.meta?.contains("flac", true) == true) " · FLAC uses a lot of data" else "",
-                color = C.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        }
+        // Mobile data only: what this station has used so far, live — the same line as on the songs and video players.
+        MobileDataLine(modifier = Modifier.fillMaxWidth(), extra = if (fav?.meta?.contains("flac", true) == true) " · FLAC uses a lot of data" else "")
     }
 }
 
@@ -2532,25 +2523,40 @@ fun SaveQueueButton(modifier: Modifier = Modifier, tile: Boolean = false) {
 }
 
 /**
- * On mobile data, what the item playing has used so far and its player's total in this app run, live — on every
- * player (2026-11-29 01:51), like the radio's line.
+ * On mobile data, on every player (songs, radio, video — 2026-12-07 01:21, one line for all three): what the item playing
+ * has used so far, its rate, where it comes from (the NAS and how, or the station) and its player's total in this app
+ * run, live. A phone file uses no data: the line shows only once something of that player went over mobile data.
+ * Tap: the mobile-data report (totals, by source, the last items).
  */
 @Composable
-fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier) {
-    val cell by app.prj007.player.NetGuard.cellular.collectAsState()
+fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier, extra: String = "") {
+    val ng = app.prj007.player.NetGuard
+    val cell by ng.cellular.collectAsState()
     val p by App.instance.player.state.collectAsState()
     val item = p.item ?: return
     if (!cell) return
     var used by remember { mutableStateOf(0L) }
     var total by remember { mutableStateOf(0L) }
-    val kind = app.prj007.player.NetGuard.kindOf(item)
-    LaunchedEffect(item.uri) { while (true) { used = app.prj007.player.NetGuard.itemBytes().coerceAtLeast(0)
-        total = app.prj007.player.NetGuard.mobileTotal(kind); kotlinx.coroutines.delay(1000) } }
+    var kbps by remember { mutableStateOf(0L) }
+    var via by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf(false) }
+    val kind = ng.kindOf(item)
+    LaunchedEffect(item.uri) { while (true) {
+        used = ng.itemBytes().coerceAtLeast(0); total = ng.mobileTotal(kind); kbps = ng.itemKbps(); via = ng.currentVia()
+        kotlinx.coroutines.delay(1000) } }
+    val local = item.uri.startsWith("content://") || item.uri.startsWith("file://") || item.uri.startsWith("/")
+    if (local && total < 64 * 1024) return
     val what = when (kind) { "songs" -> "this song"; "video" -> "this video"; else -> "this station" }
     val all = when (kind) { "songs" -> "songs total"; "video" -> "videos total"; else -> "radio total" }
-    Text("On mobile data · $what ${app.prj007.player.NetGuard.fmt(used)} · $all ${app.prj007.player.NetGuard.fmt(total)}",
-        color = C.bad, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    val first = "On mobile data · " + (if (local) "$what: phone file" else "$what ${ng.fmt(used)}" + if (kbps > 0) " · $kbps kbps" else "") +
+        " · $all ${ng.fmt(total)}" + extra
+    Column(modifier.clickable { report = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(first, color = C.bad, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+        if (!compact && !local && via.isNotEmpty() && !item.isRadio)
+            Text("from $via", color = C.muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (report) HelperDialog("Mobile data", ng.mobileReport()) { report = false }
 }
 
 /** The space between two sections of the player (2026-11-30 20:14: constant, under 8 dp). */

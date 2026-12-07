@@ -65,6 +65,28 @@ object NetGuard {
         else -> "phone"
     }
 
+    /** Where the item playing gets its data from (for the players' line), "" when not counted now. */
+    fun currentVia(): String = startVia
+    /** The item playing: its average rate on mobile data so far (kbps), 0 before 3 s. */
+    fun itemKbps(): Long {
+        val b = itemBytes(); val sec = (System.currentTimeMillis() - startAt) / 1000
+        return if (b <= 0 || sec < 3) 0 else b * 8 / 1000 / sec
+    }
+
+    /** The mobile-data report as text: this run's totals, by source, and the last items (newest first). */
+    fun mobileReport(lastN: Int = 12): String {
+        val sb = StringBuilder("This app run: ").append(mobileSummary())
+        val by = mobileBySource()
+        if (by.isNotEmpty()) { sb.append("\n\nBy source:"); by.forEach { (v, b) -> sb.append("\n• ").append(v.ifEmpty { "?" }).append(": ").append(fmt(b)) } }
+        val lines = try { app.prj007.data.ServerLog.entries(MOBILE_LOG).take(lastN) } catch (_: Exception) { emptyList() }
+        if (lines.isNotEmpty()) {
+            val t = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault())
+            sb.append("\n\nLast items:"); lines.forEach { e -> sb.append("\n• ").append(t.format(java.util.Date(e.at))).append("  ").append(e.message) }
+        }
+        sb.append("\n\nEverything: Settings → Logs → Mobile data.")
+        return sb.toString()
+    }
+
     /** "Songs 120.3 MB · radio 40.1 MB · video 0 KB" for this app run (the item playing included). */
     fun mobileSummary(): String = listOf("songs" to "Songs", "radio" to "radio", "video" to "video")
         .joinToString(" · ") { (k, n) -> "$n ${fmt(mobileTotal(k))}" }
