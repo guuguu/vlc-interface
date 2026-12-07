@@ -27,6 +27,8 @@ import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -83,8 +85,16 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         // Network: the app's name, http ↔ https redirects followed (many stations redirect), 10 s to connect, 15 s per read.
         val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+        val base = DefaultDataSource.Factory(ctx, http)
+        // A station's stream also feeds the recording for saving songs (one connection, RadioTap); HLS and songs don't.
+        val tapped = androidx.media3.datasource.DataSource.Factory { TapDataSource(base.createDataSource(), radio && !lastHls) }
         val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper())
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http))).build()
+            // Short network blips ride on the buffer: a read that fails is retried up to 6 times (growing waits) before
+            // the stream counts as lost (radio: then the reconnect / next-station rules).
+            .setMediaSourceFactory(DefaultMediaSourceFactory(tapped).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6)))
+            // Starts after 1.5 s of sound in hand (Media3: 2.5 s), 3 s after running dry (5 s); up to 50 s kept ahead.
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_500, 3_000).build())
+            .build()
         // Audio focus, ducking, calls and notifications are handled by the app's own player (as with libVLC).
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
         p.addListener(object : Player.Listener {
@@ -136,7 +146,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     var bits = 24
         private set
     private var lastUrl = ""
-    private var lastHls = false
+    @Volatile private var lastHls = false
     /** Opens the same item again after the player was rebuilt (a station live again, a song at [pos]). */
     private fun reopen(pos: Long, play: Boolean) { if (lastUrl.isNotEmpty()) openNow(lastUrl, if (radio) 0 else pos, play, lastHls) }
     fun setBits(b: Int) {
@@ -179,13 +189,14 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
 
     /** Opens [url] (http(s)://, content://, file path) at [startMs] and plays (or stays paused). */
     fun open(url: String, startMs: Long, play: Boolean) {
-        radio = false; openGen++
+        radio = false; openGen++; RadioTap.leave()
         openNow(url, startMs, play, hls = false)
     }
 
     private fun openNow(url: String, startMs: Long, play: Boolean, hls: Boolean) {
         val p = player()
         lastLen = -1L; lastUrl = url; lastHls = hls
+        if (hls) RadioTap.leave()
         val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
         val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         p.setMediaItem(mi, startMs.coerceAtLeast(0))
@@ -198,6 +209,14 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     /** The item open is a radio station (live: no length, "now playing" from the stream). */
     @Volatile var radio = false
         private set
+    /** The stream format the engine got for the item playing ("AAC · 48 kHz · 2 ch · 128 kbps"), "" before it's known. */
+    fun streamInfo(): String {
+        val f = exo?.audioFormat ?: return ""
+        val codec = (f.codecs ?: f.sampleMimeType ?: "").substringAfter("audio/").uppercase().replace("MP4A.40.2", "AAC").replace("MP4A.40.5", "HE-AAC").replace("MPEG", "MP3")
+        return listOf(codec, if (f.sampleRate > 0) "${f.sampleRate / 1000.0} kHz".replace(".0 ", " ") else "", if (f.channelCount > 0) "${f.channelCount} ch" else "",
+            (if (f.bitrate > 0) f.bitrate else f.averageBitrate).takeIf { it > 0 }?.let { "${it / 1000} kbps" } ?: "")
+            .filter { it.isNotEmpty() }.joinToString(" · ")
+    }
     private var radioResolved = false
     private var openGen = 0
     private var lastNp = ""; private var lastStation = ""
@@ -210,6 +229,12 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     fun openRadio(url: String, play: Boolean) {
         radio = true; radioResolved = false; lastNp = ""; lastStation = ""
         val gen = ++openGen
+        RadioTap.leave(); RadioTap.overflowed = false; RadioTap.station = url
+        // On mobile data an HLS station plays its lowest-bitrate version (data saved); on Wi-Fi the best one.
+        try {
+            player().trackSelectionParameters = player().trackSelectionParameters.buildUpon()
+                .setForceLowestBitrate(app.prj007.player.NetGuard.cellular.value).build()
+        } catch (_: Exception) {}
         val path = url.substringBefore('?').substringBefore('#').lowercase()
         when {
             path.endsWith(".m3u8") -> openNow(url, 0, play, hls = true)
@@ -292,7 +317,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
     fun seek(ms: Long) { exo?.seekTo(ms.coerceAtLeast(0)) }
     fun setRate(r: Float) { exo?.setPlaybackSpeed(r.coerceIn(0.25f, 4f)) }
     val rate: Float get() = exo?.playbackParameters?.speed ?: 1f
-    fun release() { stopTicks(); exo?.release(); exo = null }
+    fun release() { stopTicks(); RadioTap.leave(); exo?.release(); exo = null }
 
     /** The output picked in the app (a Bluetooth device, the speaker …); 0 = Android's own choice. */
     private var preferred: AudioDeviceInfo? = null

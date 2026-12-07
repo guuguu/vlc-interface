@@ -218,8 +218,11 @@ object RadioCapture {
             while (isActive && tries < 4) {
                 // Held after a connection change: no new connection until it's decided (never over mobile data).
                 while (holding.value && isActive) delay(200)
+                var tapped = false; var tapGen = -1
                 try {
-                    val next = capture(target, again) { isActive }
+                    // The new engine plays this station: its connection feeds the recording (no second connection).
+                    tapped = viaTap(url); tapGen = app.prj007.player.RadioTap.gen
+                    val next = if (tapped) captureTap(again) { isActive } else capture(target, again) { isActive }
                     again = true
                     if (next != null) { target = next; continue }   // a playlist: its first stream
                 } catch (e: Exception) {
@@ -229,6 +232,13 @@ object RadioCapture {
                     status.value = status.value.copy(message = "Recording interrupted: ${e.message ?: e.javaClass.simpleName}")
                 }
                 if (status.value.format == "unsupported") break
+                // The player reconnected the station (a stall, a fresh start): the recording follows its new connection
+                // at once — that isn't one of the recording's own failed tries.
+                if (tapped && app.prj007.player.RadioTap.station == url) {
+                    var w = 0
+                    while (isActive && app.prj007.player.RadioTap.gen == tapGen && w < 10_000) { delay(200); w += 200 }
+                    if (app.prj007.player.RadioTap.gen != tapGen) continue
+                }
                 tries++; delay(2000L * tries)
             }
             synchronized(lock) { status.value.pending?.let { status.value = status.value.copy(pending = null); finishLater(it, total, partialEnd = true) } }
@@ -263,6 +273,7 @@ object RadioCapture {
         val p = status.value.pending
         job?.cancel(); job = null
         try { call?.cancel() } catch (_: Exception) {}; call = null
+        try { app.prj007.player.RadioTap.release() } catch (_: Exception) {}
         if (p != null) finishLater(p, total, partialEnd = true)
         closeJobs()
         synchronized(lock) {
@@ -373,6 +384,32 @@ object RadioCapture {
     /** The song's copy deleted (saved, failed, cancelled). */
     private fun dropJob(p: Pending) { jobs.remove(p.id)?.let { it.close(); it.file.delete() } }
 
+    /** The new engine plays [url] as a plain stream and its connection can still be read from its first byte. */
+    private fun viaTap(url: String): Boolean {
+        val t = app.prj007.player.RadioTap
+        if (t.station != url || !App.instance.player.m3Active) return false
+        // Just started: give the engine's connection a moment to open (it opens before the player says "playing").
+        var w = 0
+        while (!t.open && t.station == url && w < 5_000) { Thread.sleep(100); w += 100 }
+        return t.attachable
+    }
+    @Volatile private var tapNoted = ""
+
+    /** Records from the new engine's own connection to the station (RadioTap) — the same bytes, no second download. */
+    private fun captureTap(reconnect: Boolean, alive: () -> Boolean): String? {
+        val t = app.prj007.player.RadioTap
+        t.wanted = true
+        try {
+            val g = t.gen; val h = t.headers; val st = t.station
+            if (tapNoted != st) {
+                tapNoted = st
+                ServerLog.log("saved-songs", "tap", "radio", "", true, "Recording from the player's own connection to \"$station\" (one download for both)")
+            }
+            val ct = (h["content-type"] ?: "").lowercase()
+            return record(st, ct, { k -> h[k.lowercase()] }, t.input(g, alive), reconnect, alive)
+        } finally { t.release() }
+    }
+
     /** Reads the stream, keeps its audio and the title marks. Returns another address when it was a playlist. */
     @Volatile private var call: okhttp3.Call? = null
 
@@ -392,14 +429,24 @@ object RadioCapture {
                 return Regex("https?://\\S+").find(text.lines().filterNot { it.startsWith("#") }.joinToString("\n").replace(Regex("File\\d+="), ""))?.value
                     ?: throw Exception("empty playlist")
             }
+            return record(url, ct, { h -> r.header(h) }, input, reconnect, alive)
+        }
+    }
+
+    /**
+     * Records the stream [input] (its [ct] content type and headers from [hdr]): keeps its audio and the title marks.
+     * Fed by this recording's own connection, or by the new engine's connection to the same station (RadioTap).
+     */
+    private fun record(url: String, ct: String, hdr: (String) -> String?, input: java.io.InputStream, reconnect: Boolean, alive: () -> Boolean): String? {
+        run {
             val fmt = when {
                 "mpeg" in ct || "mp3" in ct -> "mp3"
                 "aac" in ct || "mp4a" in ct -> "aac"
                 "ogg" in ct || "opus" in ct -> "ogg"
                 else -> { unsupported(ct.ifEmpty { "unknown format" }); return null }
             }
-            r.header("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull()?.takeIf { it in 8..1000 }?.let { bytesPerSec = it * 125.0 }
-            val metaint = r.header("icy-metaint")?.toIntOrNull() ?: 0
+            hdr("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull()?.takeIf { it in 8..1000 }?.let { bytesPerSec = it * 125.0 }
+            val metaint = hdr("icy-metaint")?.toIntOrNull() ?: 0
             // Under 2 GB free: no recording at all.
             if (belowFloor()) {
                 val m = floorMsg()

@@ -1457,7 +1457,7 @@ fun LogsScreen(nav: Navigator) {
     val saved by App.instance.store.state.collectAsState()
     // Servers only: the app's own logs (deleted files, ReplayGain, sound engine, player) have their own pages in Settings.
     val servers = remember(v, saved.sources) { ServerLog.servers(saved.sources.filter { it.proto != "upnp" }.map { it.host to it.proto })
-        .filter { it.key !in setOf(ServerLog.DELETED, ServerLog.REPLAYGAIN, "sound-engine", "player") } }
+        .filter { it.key !in setOf(ServerLog.DELETED, ServerLog.REPLAYGAIN, "sound-engine", "player", app.prj007.player.NetGuard.MOBILE_LOG) } }
     val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
         BackHeader("Network logs", nav, "One page per server")

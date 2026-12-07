@@ -518,7 +518,13 @@ class PlayerController(private val context: Context, private val store: Store) {
                 s.item?.takeIf { !it.isRadio && it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") }?.let { item ->
                     ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true, "Playing ${item.title} (new engine)")
                 }
-                s.item?.takeIf { it.isRadio }?.let { ServerLog.log("sound-engine", "m3", "Media3", "", true, "Station \"${it.title}\" on the new engine: ${m3.outInfo()}", it.uri) }
+                // The station's stream as the engine got it (codec, rate, channels, bitrate — the station's icy-br when the
+                // stream doesn't say) and what goes to the output; and whether the recording shares the connection.
+                s.item?.takeIf { it.isRadio }?.let {
+                    val info = m3.streamInfo().let { i -> if ("kbps" in i) i else listOf(i, RadioTap.headers["icy-br"]?.substringBefore(',')?.trim()?.takeIf { b -> b.isNotEmpty() }?.let { b -> "$b kbps" } ?: "").filter { x -> x.isNotEmpty() }.joinToString(" · ") }
+                    ServerLog.log("sound-engine", "m3", "Media3", "", true, "Station \"${it.title}\" on the new engine: ${info.ifEmpty { "stream" }} → ${m3.outInfo()}" +
+                        if (RadioTap.station == it.uri) " · recording shares the connection" else "", it.uri)
+                }
             }
         }
         override fun m3Paused() { if (!m3Active) return; _state.value = _state.value.copy(isPlaying = false); saveProgress() }

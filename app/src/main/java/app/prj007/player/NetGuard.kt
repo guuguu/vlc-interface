@@ -48,6 +48,33 @@ object NetGuard {
     private var online = false
     private var startBytes = -1L
     private var startKey = ""
+    private var startTitle = ""; private var startVia = ""; private var startAt = 0L
+
+    /** The mobile-data report's log page (Settings → Logs → Mobile data): one line per item played on mobile data. */
+    const val MOBILE_LOG = "mobile-data"
+    /** This app run, on mobile data: bytes per server / station ("192.168.5.1 · NAS", "Radio Paradise" …). */
+    private val viaTotals = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Where an item's data comes from, for the report: the NAS / server it's read from, or the station. */
+    private fun viaOf(item: PlayItem): String = when {
+        item.isRadio -> item.title
+        item.uri.startsWith("smb://") || item.uri.startsWith("sftp://") ->
+            item.uri.substringAfter("://").substringBefore('/').substringAfter('@') + " · " + item.uri.substringBefore("://").uppercase() +
+                (if (app.prj007.sources.VpnLink.route(item.uri) != item.uri) " over the VPN" else "")
+        item.uri.startsWith("http") -> item.uri.substringAfter("://").substringBefore('/')
+        else -> "phone"
+    }
+
+    /** "Songs 120.3 MB · radio 40.1 MB · video 0 KB" for this app run (the item playing included). */
+    fun mobileSummary(): String = listOf("songs" to "Songs", "radio" to "radio", "video" to "video")
+        .joinToString(" · ") { (k, n) -> "$n ${fmt(mobileTotal(k))}" }
+
+    /** The servers / stations that used mobile data in this app run, most first. */
+    fun mobileBySource(): List<Pair<String, Long>> {
+        val cur = itemBytes().coerceAtLeast(0)
+        val m = HashMap(viaTotals); if (startVia.isNotEmpty() && cur > 0) m.merge(startVia, cur) { a, b -> a + b }
+        return m.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
 
     fun init(ctx: Context) {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
@@ -260,6 +287,10 @@ object NetGuard {
      */
     private fun watch() {
         val h = android.os.Handler(android.os.Looper.getMainLooper())
+        // Counted every 2 s also with no player on screen (the screen off, another page): each item gets its own bytes.
+        h.postDelayed(object : Runnable {
+            override fun run() { try { if (cellular.value || startBytes >= 0) itemBytes() } catch (_: Exception) {}; h.postDelayed(this, 2_000) }
+        }, 2_000)
         h.postDelayed(object : Runnable {
             override fun run() {
                 try {
@@ -297,9 +328,27 @@ object NetGuard {
     @Synchronized fun itemBytes(): Long {
         val item = App.instance.player.state.value.item
         val now = TrafficStats.getUidRxBytes(android.os.Process.myUid()).takeIf { it >= 0 } ?: return -1
-        fun close() { if (startBytes >= 0 && startKind.isNotEmpty()) kindTotals.merge(startKind, (now - startBytes).coerceAtLeast(0)) { a, b -> a + b }; startBytes = -1; startKey = ""; startKind = "" }
+        fun close() {
+            if (startBytes >= 0 && startKind.isNotEmpty()) {
+                val used = (now - startBytes).coerceAtLeast(0)
+                kindTotals.merge(startKind, used) { a, b -> a + b }
+                // The mobile-data report (2026-12-07 01:04): what this item used, from where, how long, at what rate.
+                if (used >= 64 * 1024) {
+                    viaTotals.merge(startVia, used) { a, b -> a + b }
+                    val sec = ((System.currentTimeMillis() - startAt) / 1000).coerceAtLeast(1)
+                    try {
+                        app.prj007.data.ServerLog.log(MOBILE_LOG, startKind, startVia, "", true,
+                            "$startTitle: ${fmt(used)} in ${sec / 60}:${"%02d".format(sec % 60)} (≈ ${used * 8 / 1000 / sec} kbps) — $startVia", startKey)
+                    } catch (_: Exception) {}
+                }
+            }
+            startBytes = -1; startKey = ""; startKind = ""; startVia = ""; startTitle = ""
+        }
         if (!cellular.value || item == null) { close(); return -1 }
-        if (item.uri != startKey || startBytes < 0) { close(); startKey = item.uri; startKind = kindOf(item); startBytes = now }
+        if (item.uri != startKey || startBytes < 0) {
+            close(); startKey = item.uri; startKind = kindOf(item); startBytes = now
+            startTitle = item.title; startVia = viaOf(item); startAt = System.currentTimeMillis()
+        }
         return now - startBytes
     }
 

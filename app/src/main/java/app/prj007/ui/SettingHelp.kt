@@ -143,6 +143,35 @@ object SettingHelp {
         "ReplayGain" to "Every ReplayGain scan (loudness measurement): files done, and each file that had a problem, with the reason.",
         "Crashes" to "App crashes with their technical details, and why the app ended last time as Android reports it (killed for memory, battery, crash…). Useful to report a problem.",
         "Sound engine" to "The app's own sound output (AAudio): output switches, sample rates and problems, such as a device that refused a format.",
+        "Music engine" to "Which engine plays your songs.\n\n" +
+            "New engine (default): prj007's own player (Android's Media3). Your sound settings act on every song — Preamp, ReplayGain, " +
+            "Loudness, Treble band, balance, the per-device values — and the stereo meters follow what you hear. NAS songs come " +
+            "through the app's own Samba / SFTP connection.\n\n" +
+            "libVLC: the engine of VLC, as in vlc interface — kept to compare by ear and as the safety net.\n\n" +
+            "A song the new engine can't play (a format the phone can't decode, such as APE, WavPack or DSD) goes to libVLC by " +
+            "itself, at the same place; the Sound engine log says which and why. The change applies from the next song.",
+        "Radio engine" to "Which engine plays radio stations.\n\n" +
+            "New engine (default): plays Icecast / Shoutcast streams (MP3, AAC / AAC+, Ogg Vorbis / Opus, FLAC), .pls / .m3u / .xspf " +
+            "playlists and HLS stations. The song names come from the stream (as before); your sound settings and the stereo " +
+            "meters act on the station; short network blips are ridden out on the buffer; on mobile data an HLS station plays its " +
+            "lowest-bitrate version. The recording kept for saving songs reads the player's own connection — one download " +
+            "instead of two.\n\n" +
+            "libVLC: as in vlc interface (the recording then has its own connection).\n\n" +
+            "A station the new engine can't play goes to libVLC by itself; a lost connection follows the usual rules " +
+            "(reconnect every 5 s for the time set in Settings → Radio, then the next station). The change applies from the next station.",
+        "New engine output" to "How precisely the new engine hands the sound to Android after your sound settings.\n\n" +
+            "24-bit (default): the song keeps its full resolution through Preamp, Loudness, Treble and ReplayGain; a 16-bit song " +
+            "loses nothing either (it just travels in a bigger container).\n\n" +
+            "16-bit: processed the same way, then reduced to 16-bit with dither — use it only if a device plays the 24-bit output " +
+            "badly (silence, crackle).\n\n" +
+            "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
+            "the Sound engine log). Under the switches: what reaches the output now.",
+        "Mobile data" to "Every song, station or video played while on mobile data gets a line here when it ends (or when Wi-Fi " +
+            "comes back): its name, the data the app used meanwhile, where it came from (the NAS and how — Samba or SFTP, over " +
+            "the VPN — or the station), how long it played and the average rate. On the line under the name: this app run's " +
+            "totals for songs, radio and videos.\n\n" +
+            "The data is everything the app downloaded while that item played (its stream, its cover, the recording kept for " +
+            "saving radio songs — one download with the new radio engine). Lines under 64 KB aren't written.",
         "Radio pictures" to "For each song a station announced: the picture found and from where, or what was searched without result.",
         "Player" to "Songs skipped because they couldn't be found or reached, phone files libVLC couldn't open (with the way it tried: path or file handle), and every time the sound output picked in the app was released, with the reason.",
         "Clear all caches" to "Deletes the radio buffer, songs being saved, radio pictures and temporary files, freeing their space now.\n\n" +
