@@ -168,6 +168,9 @@ object AlarmEngine {
         if (!startStep(steps[0], a, snoozed)) { step = steps.lastIndex; tonePending = true; setVol(am, vol); startTone() }
         val t0 = System.currentTimeMillis()
         var quietSince = 0L
+        // Heard = playing AND the play clock moving (2026-12-07 01:23): a station stalled with its connection still open
+        // stays "playing" on the new engine — the clock stands still then, so the next step comes after 15 s as it should.
+        var lastT = -1L; var lastMoveAt = System.currentTimeMillis()
         while (scope.isActive && _ui.value.phase == "ringing") {
             val el = (System.currentTimeMillis() - t0) / 1000f
             if (!userVolume) {
@@ -178,7 +181,10 @@ object AlarmEngine {
             }
             // Watchdog: nothing heard for 15 s → the next step.
             if (steps[step] != "tone") {
-                if (!player.state.value.isPlaying) {
+                val ps = player.state.value
+                val nowMs = System.currentTimeMillis()
+                if (ps.time != lastT) { lastT = ps.time; lastMoveAt = nowMs }
+                if (!ps.isPlaying || nowMs - lastMoveAt > 3_000) {
                     if (quietSince == 0L) quietSince = System.currentTimeMillis()
                     else if (System.currentTimeMillis() - quietSince > 15_000) {
                         quietSince = 0L
