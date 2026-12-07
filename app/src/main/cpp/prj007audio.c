@@ -1062,3 +1062,68 @@ Java_app_prj007_player_NativeAudio_visAheadAvail(JNIEnv *env, jobject thiz) {
     int64_t d = g_ring[(w - 1) % RING].pts - now_us();
     return d > 0 ? (jint)(d / 1000) : 0;
 }
+
+/* prj007's new engine (Media3), 2026-12-07 01:26: the visualisations — the two bands, the spectrum analyser and
+   projectM — fed with the samples it plays (as they come in, before the sound settings, like the native output), each
+   block stamped with the time it will be heard (CLOCK_MONOTONIC µs). Its own filters: the native output's are untouched.
+   The same rings are read as for the native output, so every picture works the same on both. */
+static vbq_t g_fvb[4];
+static float g_fvbUsed[3] = { 0, 0, 0 };
+static sbp_t g_fsb[SPEC_N];
+static float g_fspecUsed = 0.f;
+
+JNIEXPORT void JNICALL
+Java_app_prj007_player_NativeAudio_feedVis(JNIEnv *env, jobject thiz, jfloatArray in, jint frames, jint rate, jlong whenUs) {
+    (void)thiz;
+    if (frames <= 0 || rate <= 0) return;
+    jfloat *p = (*env)->GetFloatArrayElements(env, in, NULL);
+    if (!p) return;
+    const float fs = (float)rate;
+    pthread_mutex_lock(&g_lock);
+    float lo = atomic_load(&g_bandLo), hi = atomic_load(&g_bandHi);
+    if (lo != g_fvbUsed[0] || hi != g_fvbUsed[1] || fs != g_fvbUsed[2]) {
+        g_fvbUsed[0] = lo; g_fvbUsed[1] = hi; g_fvbUsed[2] = fs;
+        float mid = (hi / lo >= 4.f) ? sqrtf(lo * hi) : hi, lo2 = (hi / lo >= 4.f) ? mid : lo;
+        vbq_design(&g_fvb[0], true, lo, fs); vbq_design(&g_fvb[1], false, mid, fs);
+        vbq_design(&g_fvb[2], true, lo2, fs); vbq_design(&g_fvb[3], false, hi, fs);
+    }
+    const bool specOn = atomic_load(&g_specOn);
+    const bool pcmOn = atomic_load(&g_pcmOn);
+    if (specOn && fs != g_fspecUsed) {
+        g_fspecUsed = fs;
+        for (int i = 0; i < SPEC_N; i++) {
+            float f = 40.f * powf(16000.f / 40.f, (i + 0.5f) / SPEC_N);
+            if (f > fs * 0.45f) f = fs * 0.45f;
+            float w0 = 2.f * (float)M_PI * f / fs, al = sinf(w0) / (2.f * 2.2f), a0 = 1.f + al;
+            g_fsb[i].b0 = al / a0; g_fsb[i].b2 = -al / a0;
+            g_fsb[i].a1 = -2.f * cosf(w0) / a0; g_fsb[i].a2 = (1.f - al) / a0; g_fsb[i].z0 = g_fsb[i].z1 = 0.f;
+        }
+    }
+    unsigned pcmStart = atomic_load(&g_pcmW);
+    double ea = 0.0, eb = 0.0;
+    double es[SPEC_N] = { 0 };
+    float pl = 0.f, pr = 0.f;
+    for (int i = 0; i < frames; i++) {
+        float x = p[i * 2], y = p[i * 2 + 1], m = (x + y) * 0.5f;
+        float va = vbq_run(&g_fvb[1], vbq_run(&g_fvb[0], m)), vb = vbq_run(&g_fvb[3], vbq_run(&g_fvb[2], m));
+        ea += va * va; eb += vb * vb;
+        if (specOn) for (int b = 0; b < SPEC_N; b++) { float s = sbp_run(&g_fsb[b], m); es[b] += s * s; }
+        if (pcmOn) { unsigned pi = (pcmStart + (unsigned)i) % PCM_N; g_pcm[pi * 2] = x; g_pcm[pi * 2 + 1] = y; }
+        float ax = fabsf(x), ay = fabsf(y);
+        if (ax > pl) pl = ax;
+        if (ay > pr) pr = ay;
+    }
+    unsigned wi = atomic_load(&g_w);
+    float ra = sqrtf((float)(ea / frames)), rb = sqrtf((float)(eb / frames));
+    g_ring[wi % RING] = (peak_t){ (int64_t)whenUs, pl > 1.f ? 1.f : pl, pr > 1.f ? 1.f : pr, ra, rb };
+    for (int b = 0; b < SPEC_N; b++) g_spec[(wi % RING) * SPEC_N + b] = specOn ? sqrtf((float)(es[b] / frames)) : 0.f;
+    if (pcmOn) {
+        unsigned bw = atomic_load(&g_pcmBlkW);
+        g_pcmBlk[bw % PCM_BLK] = (pcmblk_t){ (int64_t)whenUs, pcmStart, (unsigned)frames, (int)rate };
+        atomic_store(&g_pcmW, pcmStart + (unsigned)frames);
+        atomic_store(&g_pcmBlkW, bw + 1);
+    }
+    atomic_store(&g_w, wi + 1);
+    pthread_mutex_unlock(&g_lock);
+    (*env)->ReleaseFloatArrayElements(env, in, p, JNI_ABORT);
+}

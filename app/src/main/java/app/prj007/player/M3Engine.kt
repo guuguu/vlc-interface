@@ -95,6 +95,9 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
             // Starts after 1.5 s of sound in hand (Media3: 2.5 s), 3 s after running dry (5 s); up to 50 s kept ahead.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_500, 3_000).build())
             .build()
+        // Streaming with the screen off (NAS songs, stations): the engine keeps the CPU and Wi-Fi awake while it plays
+        // (2026-12-07 01:26), on top of the playback service's own locks.
+        try { p.setWakeMode(C.WAKE_MODE_NETWORK) } catch (_: Exception) {}
         // Audio focus, ducking, calls and notifications are handled by the app's own player (as with libVLC).
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
         p.addListener(object : Player.Listener {
@@ -239,6 +242,8 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         when {
             path.endsWith(".m3u8") -> openNow(url, 0, play, hls = true)
             path.endsWith(".pls") || path.endsWith(".m3u") || path.endsWith(".xspf") || path.endsWith(".asx") -> {
+                // The item before is stopped at once (nothing of it plays while the playlist is read).
+                try { exo?.stop() } catch (_: Exception) {}
                 radioResolved = true; resolveThenOpen(url, byContent = false, msg = "", play = play, gen = gen)
             }
             else -> openNow(url, 0, play, hls = false)
@@ -269,6 +274,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
                         if (text.contains("#EXT-X-")) { found = target; hls = true; return@use }
                         val st = app.prj007.sources.StreamLinks.parse(text)
                         if (st == null) why = "no stream address inside" else { found = st.url; target = st.url }
+                        Unit
                     }
                     if (hls || found == null) break
                     val fp = found!!.substringBefore('?').lowercase()
@@ -466,6 +472,8 @@ class AppDsp {
     private val ts = FloatArray(5); private val tz = Array(2) { FloatArray(2) }
     private var prevL = -1f; private var prevR = -1f
     private var rnd = 22222
+    // Visualisations (2026-12-07 01:26): the samples as they come in, in ~23 ms blocks, each stamped with when it's heard.
+    private val visBuf = FloatArray(2048); private var visN = 0; private var visStart = 0
 
     /** Level (linear, per side), limiter on/off, 10 band gains in dB + the 11th value: treble in dB. */
     fun set(l: Float, r: Float, lim: Boolean, eq: FloatArray) {
@@ -600,6 +608,14 @@ class AppDsp {
     }
     private fun bytesPer(): Int = when (enc) { C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_32BIT -> 4; C.ENCODING_PCM_24BIT -> 3; else -> 2 }
 
+    /** A block of samples to the visualisations, to be heard at [atPts] (the buffers' time): mapped to the phone's clock
+     *  through the output's last known position (before it's known: about 0.3 s from now). */
+    private fun visOut(atPts: Long) {
+        val pu = posUs; val pn = posAtNs
+        val whenUs = if (pu != Long.MIN_VALUE && pn > 0) pn / 1000 + (atPts - pu) else System.nanoTime() / 1000 + 300_000
+        NativeAudio.feed(visBuf, visN, sr, whenUs)
+    }
+
     /** Processes [inp] (little-endian, in the configured format) into [out], same format; [ptsUs] = playing time of its first frame. */
     fun process(inp: ByteBuffer, out: ByteBuffer, ptsUs: Long) {
         out.order(ByteOrder.LITTLE_ENDIAN)
@@ -613,16 +629,20 @@ class AppDsp {
         val lim = limit
         val chunk = (sr / 100).coerceAtLeast(1)
         var pl = 0f; var pr = 0f; var chunkStart = 0
+        visN = 0
         for (i in 0 until frames) {
             l += dl; r += dr
+            if (visN == 0) visStart = i
             for (c in 0 until ch) {
                 val s = read(inp)
+                if (c == 0) { visBuf[visN * 2] = s; if (ch == 1) visBuf[visN * 2 + 1] = s } else if (c == 1) visBuf[visN * 2 + 1] = s
                 var y = run(s, if (c == 0) 0 else 1) * (if (c == 0) l else r)
                 if (lim || abs(y) > 0.9f) y = soft(y)
                 if (c == 0) { if (abs(y) > pl) pl = abs(y) } else if (abs(y) > pr) pr = abs(y)
                 write(out, y)
             }
             if (ch == 1) pr = pl
+            if (++visN == 1024 || i == frames - 1) { visOut(ptsUs + visStart * 1_000_000L / sr); visN = 0 }
             if (i - chunkStart + 1 >= chunk || i == frames - 1) {
                 note(ptsUs + chunkStart * 1_000_000L / sr, pl.coerceAtMost(1f), pr.coerceAtMost(1f))
                 pl = 0f; pr = 0f; chunkStart = i + 1

@@ -297,7 +297,7 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
         // Coming back on screen: carry on from where it was (same picture, tempo, levels) — nothing is rebuilt; only the
         // sound measured while it was away is dropped, so the first frame doesn't jump to a level from seconds ago.
         val skip = FloatArray(NativeAudio.SPEC_N)
-        fun resync() { last = 0L; if (live && NativeAudio.active) { NativeAudio.bands(buf); NativeAudio.spectrum(skip) } }
+        fun resync() { last = 0L; if (live && NativeAudio.visLive) { NativeAudio.bands(buf); NativeAudio.spectrum(skip) } }
         life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
         resync()
         var wasShown = true
@@ -311,7 +311,7 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
                 val playing = try { app.prj007.App.instance.player.state.value.isPlaying } catch (_: Throwable) { false }
                 var a: Float
                 var b: Float
-                if (live && NativeAudio.active) {
+                if (live && NativeAudio.visLive) {
                     NativeAudio.bandRange(vs.fLo, vs.fHi)
                     NativeAudio.bands(buf)
                     // Automatic gain: follows the loudest recent level, letting go within a few seconds.
@@ -345,7 +345,7 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
                 // Spectrum analyser: levels on a 60 dB scale against each band's own slow reference; bars rise at once
                 // and fall smoothly, peak caps hold and drop slowly.
                 if (vs.effect in SPEC_FX) {
-                    if (live && NativeAudio.active) NativeAudio.spectrum(m.specRaw)
+                    if (live && NativeAudio.visLive) NativeAudio.spectrum(m.specRaw)
                     else for (i in m.specRaw.indices) m.specRaw[i] = if (!live || playing)
                         (0.05f + 0.6f * m.lo * exp(-i / 6f) + 0.3f * m.hi * exp(-(m.specRaw.size - 1 - i) / 9f) + 0.08f * (0.5f + 0.5f * sin(clock * 3f + i))) else 0f
                     for (i in m.spec.indices) {

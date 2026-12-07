@@ -48,6 +48,17 @@ object NativeAudio {
     private external fun clearBuffer()
     private external fun setPreferredRate(hz: Int)
     private external fun setVisAhead(ms: Int)
+    private external fun feedVis(buf: FloatArray, frames: Int, rate: Int, whenUs: Long)
+
+    /** Last time the new engine fed the visualisations (ms). */
+    @Volatile private var fedAt = 0L
+    /** The visualisations have sound to show: the native output, or the new engine feeding them (2026-12-07 01:26). */
+    val visLive: Boolean get() = active || System.currentTimeMillis() - fedAt < 2_000
+    /** The new engine's samples for the visualisations (stereo, interleaved), to be heard at [whenUs] (monotonic µs). */
+    fun feed(buf: FloatArray, frames: Int, rate: Int, whenUs: Long) {
+        if (!loaded || frames <= 0) return
+        try { feedVis(buf, frames, rate, whenUs); fedAt = System.currentTimeMillis() } catch (_: Throwable) {}
+    }
     private external fun visAheadAvail(): Int
     /** Visualisation pictures ahead of the sound by [ms] (only what they read; the sound isn't touched). */
     fun visAhead(ms: Int) { if (loaded) try { setVisAhead(ms) } catch (_: Throwable) {} }
@@ -139,7 +150,7 @@ object NativeAudio {
 
     /** Left/right peak (0..1) of what is being heard right now. */
     /** Visualisation: RMS of the lower / upper part of the frequency range followed (0 when not active). */
-    fun bands(out: FloatArray) { if (active) try { readBands(out) } catch (_: Throwable) { out[0] = 0f; out[1] = 0f } else { out[0] = 0f; out[1] = 0f } }
+    fun bands(out: FloatArray) { if (visLive) try { readBands(out) } catch (_: Throwable) { out[0] = 0f; out[1] = 0f } else { out[0] = 0f; out[1] = 0f } }
     /** Output stream at this rate (Bluetooth link rate), 0 = the song's rate. Reopens the stream when it changes. */
     @Volatile private var prefRate = 0
     fun preferRate(hz: Int) {
@@ -156,6 +167,6 @@ object NativeAudio {
         specUsers = (specUsers + if (on) 1 else -1).coerceAtLeast(0)
         if (loaded) try { setSpectrum(specUsers > 0) } catch (_: Throwable) {}
     }
-    fun spectrum(out: FloatArray) { if (active) try { readSpectrum(out) } catch (_: Throwable) { out.fill(0f) } else out.fill(0f) }
+    fun spectrum(out: FloatArray) { if (visLive) try { readSpectrum(out) } catch (_: Throwable) { out.fill(0f) } else out.fill(0f) }
     fun peaks(out: FloatArray) { if (active) readPeaks(out) else { out[0] = 0f; out[1] = 0f } }
 }
