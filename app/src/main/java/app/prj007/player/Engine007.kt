@@ -60,6 +60,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         fun m3Buffering(pct: Float)
         /** A line for the Sound engine log (ok = information, else shown as an error). */
         fun m3Note(msg: String, ok: Boolean)
+        /** Gapless (2026-12-08 22:29): the song queued with [setNext] took over, sample to sample, without an end. */
+        fun m3Advanced() {}
     }
 
     val dsp = AppDsp()
@@ -68,6 +70,9 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     @Volatile var duck = 1f
         set(v) { field = v; applyVol() }
     @Volatile var appVol = 1f
+        set(v) { field = v; applyVol() }
+    /** Crossfade (2026-12-08 22:29): this player's share in a fade between two songs (1 = full, 0 = silent). */
+    @Volatile var fade = 1f
         set(v) { field = v; applyVol() }
     private var lastLen = -1L
 
@@ -122,6 +127,15 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
                 cb.m3Error(msg, io)
             }
             override fun onMetadata(metadata: Metadata) { if (radio) radioMeta(metadata) }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Gapless: the queued song took over by itself (not a seek or a new open) — the one before leaves the list.
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || radio) return
+                val k = p.currentMediaItemIndex
+                if (k > 0) p.removeMediaItems(0, k)
+                lastLen = -1L; lastUrl = nextUrl ?: lastUrl; nextUrl = null
+                cb.m3Advanced()
+                noteLength(p)
+            }
         })
         exo = p
         applyVol()
@@ -143,7 +157,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         val d = p.duration
         if (d != C.TIME_UNSET && d > 0 && d != lastLen) { lastLen = d; cb.m3Length(d) }
     }
-    private fun applyVol() { exo?.volume = (duck * appVol).coerceIn(0f, 1f) }
+    private fun applyVol() { exo?.volume = (duck * appVol * fade).coerceIn(0f, 1f) }
 
     /** Output bits: 16 or 24 (float). A change rebuilds the player and carries on at the same place. */
     var bits = 24
@@ -198,7 +212,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
 
     private fun openNow(url: String, startMs: Long, play: Boolean, hls: Boolean) {
         val p = player()
-        lastLen = -1L; lastUrl = url; lastHls = hls
+        lastLen = -1L; lastUrl = url; lastHls = hls; nextUrl = null; dsp.nextDb = Float.NaN
         if (hls) RadioTap.leave()
         val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
         val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -311,6 +325,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         cb.m3Meta(n, st)
     }
 
+    /** Opened and ready to sound at once (crossfade: the next song waits paused like this). */
+    val ready: Boolean get() = exo?.playbackState == Player.STATE_READY
     val active: Boolean get() = exo?.let { it.playbackState != Player.STATE_IDLE } ?: false
     val isPlaying: Boolean get() = exo?.let { it.playWhenReady && (it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING) } ?: false
     val paused: Boolean get() = exo?.let { !it.playWhenReady && it.playbackState != Player.STATE_IDLE && it.playbackState != Player.STATE_ENDED } ?: false
@@ -320,7 +336,58 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     fun play() { exo?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.playWhenReady = true } }
     fun pause() { exo?.playWhenReady = false }
     fun stop() { stopTicks(); exo?.let { it.playWhenReady = false; it.stop() } }
-    fun seek(ms: Long) { exo?.seekTo(ms.coerceAtLeast(0)) }
+    fun seek(ms: Long) {
+        // A seek's first buffers come with a "discontinuity" too: the next song's level must not be put on by them.
+        dsp.nextDb = Float.NaN; nextLevelBlockUntil = System.currentTimeMillis() + 1_500
+        exo?.let { it.seekTo(it.currentMediaItemIndex, ms.coerceAtLeast(0)) }
+    }
+
+    // ---------- gapless (2026-12-08 22:29) ----------
+
+    private var nextUrl: String? = null
+    private var nextLevelBlockUntil = 0L
+    /** The song queued to follow without a gap (null = none). */
+    val queuedNext: String? get() = nextUrl
+    /**
+     * Queues [url] to follow the song playing without a gap (Android's player hands over sample to sample, the files'
+     * own encoder gaps removed); null takes the queued one away. [levelDb]: the next song's level against this one's
+     * (its ReplayGain) — put on exactly where it starts, not a moment later.
+     */
+    fun setNext(url: String?, levelDb: Float) {
+        val p = exo ?: return
+        if (radio) return
+        if (url != nextUrl) {
+            val k = p.currentMediaItemIndex
+            if (p.mediaItemCount > k + 1) p.removeMediaItems(k + 1, p.mediaItemCount)
+            nextUrl = url
+            if (url != null) p.addMediaItem(MediaItem.fromUri(if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)))
+        }
+        dsp.nextDb = if (url == null || System.currentTimeMillis() < nextLevelBlockUntil) Float.NaN else levelDb
+    }
+
+    // ---------- crossfade on a beat (2026-12-08 22:29) ----------
+
+    /** The phone clock (ms, elapsedRealtime-like nanoTime base) at which the song is heard at [posMs]; null before known. */
+    fun wallAt(posMs: Long): Long? {
+        val p = exo ?: return null
+        if (!p.isPlaying) return null
+        return System.nanoTime() / 1_000_000L + (posMs - p.currentPosition)
+    }
+
+    /**
+     * The next beat heard at or after [fromWallMs] (phone clock, ms) and the beat length in ms, from the last 6 s of the
+     * song's bass; null when no steady beat was found.
+     */
+    fun nextBeat(fromWallMs: Long): Pair<Long, Long>? {
+        val b = dsp.lastBeat() ?: return null
+        val pu = dsp.posUs; val pn = dsp.posAtNs
+        if (pu == Long.MIN_VALUE || pn == 0L) return null
+        val beatWall = pn / 1_000_000L + (b.first - pu) / 1000L
+        val per = b.second / 1000L
+        if (per <= 0) return null
+        val k = if (fromWallMs <= beatWall) 0L else (fromWallMs - beatWall + per - 1) / per
+        return (beatWall + k * per) to per
+    }
     fun setRate(r: Float) { exo?.setPlaybackSpeed(r.coerceIn(0.25f, 4f)) }
     val rate: Float get() = exo?.playbackParameters?.speed ?: 1f
     fun release() { stopTicks(); RadioTap.leave(); exo?.release(); exo = null }
@@ -436,6 +503,8 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
     }
 
     override fun flush() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.flush() }
+    /** Gapless (2026-12-08 22:29): called after the last buffer of a song, before the next one's first — its level goes on here. */
+    override fun handleDiscontinuity() { prevPts = -1L; dsp.nextStarts(); super.handleDiscontinuity() }
     override fun reset() { lastIn = null; prevPts = -1L; off = 0; dsp.flush(); super.reset() }
 }
 
@@ -467,6 +536,15 @@ class AppDsp {
     /** Output position (buffers' time, µs) last read by the player, and when (System.nanoTime). */
     @Volatile var posUs = Long.MIN_VALUE
     @Volatile var posAtNs = 0L
+    /** Gapless: the queued next song's level against this one's, dB (NaN = none / unknown) — put on where it starts. */
+    @Volatile var nextDb = Float.NaN
+    fun nextStarts() {
+        val d = nextDb
+        if (d.isNaN()) return
+        nextDb = Float.NaN
+        val k = 10f.pow(d / 20f)
+        tGainL *= k; tGainR *= k
+    }
 
     private var sr = 48000; private var ch = 2; private var enc = C.ENCODING_PCM_16BIT
     private val eqCur = FloatArray(nb); private val eqUsed = FloatArray(nb) { 99f }
@@ -524,6 +602,15 @@ class AppDsp {
         trebleTarget = if (eq.size > nb) eq[nb] else 0f
         tGainL = l; tGainR = r; limit = lim
     }
+    /** Crossfade: the next song's player starts with this one's settings, its level moved by [db] (its ReplayGain). */
+    fun copyTo(o: AppDsp, db: Float) {
+        val k = if (db.isNaN()) 1f else 10f.pow(db / 20f)
+        val eq = FloatArray(nb + 1); for (b in 0 until nb) eq[b] = eqTarget[b]; eq[nb] = trebleTarget
+        o.set(tGainL * k, tGainR * k, limit, eq)
+        o.treble(trebleType == 1, trebleHz, trebleW)
+    }
+    /** Feeds the visualisations (off for the song fading out, so two songs don't mix in them). */
+    @Volatile var visOn = true
     fun treble(peak: Boolean, hz: Float, w: Float) {
         val t = if (peak) 1 else 0
         if (t != trebleType || hz != trebleHz || w != trebleW) { trebleType = t; trebleHz = hz; trebleW = w; trebleGen++ }
@@ -531,6 +618,7 @@ class AppDsp {
 
     fun configure(rate: Int, channels: Int, encoding: Int) {
         sr = rate; ch = channels.coerceAtLeast(1); enc = encoding
+        lpK = (1f - kotlin.math.exp(-2f * PI.toFloat() * 150f / rate.coerceAtLeast(1))).coerceIn(0.001f, 1f)
         info = (when (encoding) { C.ENCODING_PCM_FLOAT -> "24-bit (float)"; C.ENCODING_PCM_24BIT -> "24-bit"; C.ENCODING_PCM_32BIT -> "32-bit"; else -> "16-bit" }) +
             " · " + rate + " Hz · " + channels + " ch"
         flush()
@@ -541,7 +629,50 @@ class AppDsp {
         for (b in 0 until nb) { eqUsed[b] = 99f; z[b][0].fill(0f); z[b][1].fill(0f) }
         trUsed = 99f; tz[0].fill(0f); tz[1].fill(0f); prevL = -1f
         synchronized(ring) { count = 0; lastReadUs = Long.MIN_VALUE }
+        synchronized(bRing) { bCount = 0 }; lp = 0f; bAcc = 0f
         posUs = Long.MIN_VALUE; posAtNs = 0L
+    }
+
+    // ---- beat (crossfade on a beat, 2026-12-08 22:29): the bass energy every 10 ms with its playing time ----
+    // Light maths only: one low-pass (~150 Hz) on the mono sum, its energy per 10 ms, rises of that energy as the "hits";
+    // the beat length is the lag (0.3…1 s) at which the hits repeat best, the phase where they line up best.
+    private val bRing = FloatArray(1024); private val bPts = LongArray(1024)
+    private var bHead = 0; private var bCount = 0
+    private var lp = 0f; private var lpK = 0.02f; private var bAcc = 0f
+    private fun noteBass(us: Long, e: Float) = synchronized(bRing) {
+        bRing[bHead] = e; bPts[bHead] = us; bHead = (bHead + 1) and 1023; if (bCount < 1024) bCount++
+    }
+    /** The last strong beat already decoded (playing time, µs) and the beat length (µs); null if no steady beat. */
+    fun lastBeat(): Pair<Long, Long>? {
+        val n = 600
+        val e = FloatArray(n); val t = LongArray(n)
+        synchronized(bRing) {
+            if (bCount < n) return null
+            for (i in 0 until n) { val k = (bHead - n + i) and 1023; e[i] = bRing[k]; t[i] = bPts[k] }
+        }
+        // Block length from the times themselves (≈ 10 ms); a jump (seek, new song) means not enough steady sound yet.
+        val blk = (t[n - 1] - t[0]) / (n - 1)
+        if (blk <= 0 || blk > 20_000) return null
+        val o = FloatArray(n)
+        for (i in 1 until n) { val d = kotlin.math.sqrt(e[i]) - kotlin.math.sqrt(e[i - 1]); o[i] = if (d > 0f) d else 0f }
+        var r0 = 0f; for (i in 0 until n) r0 += o[i] * o[i]
+        if (r0 <= 1e-9f) return null
+        val lo = (300_000L / blk).toInt().coerceAtLeast(2); val hi = (1_000_000L / blk).toInt().coerceAtMost(n / 3)
+        var best = -1; var bestR = 0f
+        for (lag in lo..hi) {
+            var r = 0f; for (i in lag until n) r += o[i] * o[i - lag]
+            r /= (n - lag).toFloat() / n
+            if (r > bestR) { bestR = r; best = lag }
+        }
+        if (best < 0 || bestR < 0.25f * r0) return null          // no steady beat
+        // Phase: the offset whose hits (one per beat, back from the end) add up the most.
+        var ph = 0; var phS = -1f
+        for (j in 0 until best) {
+            var sum = 0f; var i = n - 1 - j
+            while (i >= 0) { sum += o[i]; i -= best }
+            if (sum > phS) { phS = sum; ph = j }
+        }
+        return t[n - 1 - ph] to best * blk
     }
 
     // ---- meters: peaks every 10 ms with their playing time ----
@@ -654,6 +785,7 @@ class AppDsp {
     /** A block of samples to the visualisations, to be heard at [atPts] (the buffers' time): mapped to the phone's clock
      *  through the output's last known position (before it's known: about 0.3 s from now). */
     private fun visOut(atPts: Long) {
+        if (!visOn) return
         val pu = posUs; val pn = posAtNs
         val whenUs = if (pu != Long.MIN_VALUE && pn > 0) pn / 1000 + (atPts - pu) else System.nanoTime() / 1000 + 300_000
         NativeAudio.feed(visBuf, visN, sr, whenUs)
@@ -692,11 +824,13 @@ class AppDsp {
                 write(out, y)
             }
             if (ch == 1) pr = pl
+            run { val m = if (ch == 1) visBuf[visN * 2] else (visBuf[visN * 2] + visBuf[visN * 2 + 1]) * 0.5f; lp += lpK * (m - lp); bAcc += lp * lp }
             if (overThis) { overFrames++; overThis = false }
             if (capArmed && ++capN >= capMax) capArmed = false
             if (++visN == 1024 || i == frames - 1) { visOut(ptsUs + visStart * 1_000_000L / sr); visN = 0 }
             if (i - chunkStart + 1 >= chunk || i == frames - 1) {
                 note(ptsUs + chunkStart * 1_000_000L / sr, pl.coerceAtMost(1f), pr.coerceAtMost(1f))
+                noteBass(ptsUs + chunkStart * 1_000_000L / sr, bAcc / (i - chunkStart + 1)); bAcc = 0f
                 pl = 0f; pr = 0f; chunkStart = i + 1
             }
         }

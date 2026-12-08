@@ -449,7 +449,35 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     // ---------- prj007 engine, step 1: music on Media3 (2026-12-06 22:52) ----------
     /** engine007 (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
-    private val m3: Engine007 by lazy { m3Made = true; Engine007(context, m3cb).also { if (m3DevId > 0) it.preferDevice(m3DevId) } }
+    // Two players since 2026-12-08 22:29 (crossfade): the one heard now ([m3]) and a spare that starts the next song while
+    // the first fades out; they swap at each crossfade. Only the player heard now reports to the app.
+    private var m3Cur: Engine007? = null
+    private var m3Spare: Engine007? = null
+    private val m3: Engine007 get() = m3Cur ?: makeM3().also { m3Cur = it }
+    private fun makeM3(): Engine007 {
+        m3Made = true
+        val gate = M3Gate()
+        return Engine007(context, gate).also { gate.e = it; if (m3DevId > 0) it.preferDevice(m3DevId) }
+    }
+    /** Both players (the spare only once made). */
+    private fun m3Each(f: (Engine007) -> Unit) { m3Cur?.let(f); m3Spare?.let(f) }
+    /** Passes a player's news on only while it is the one heard (the one fading out, or getting ready, stays quiet). */
+    private inner class M3Gate : Engine007.Callbacks {
+        var e: Engine007? = null
+        private fun on() = e != null && e === m3Cur
+        override fun m3Playing() { if (on()) m3cb.m3Playing() }
+        override fun m3Paused() { if (on()) m3cb.m3Paused() }
+        override fun m3Ended() { if (on()) m3cb.m3Ended() }
+        override fun m3Error(msg: String, io: Boolean) { if (on()) m3cb.m3Error(msg, io) }
+        override fun m3Meta(nowPlaying: String, station: String) { if (on()) m3cb.m3Meta(nowPlaying, station) }
+        // Between a hand-over and the next song taking its place in the app: the new song's time and length aren't
+        // put on the song that just finished (its time stays at its full length — counted as heard whole).
+        override fun m3Time(ms: Long) { if (on() && !joinHold) { m3cb.m3Time(ms); try { joinTick(ms) } catch (_: Exception) {} } }
+        override fun m3Length(ms: Long) { if (on() && !joinHold) m3cb.m3Length(ms) }
+        override fun m3Buffering(pct: Float) { if (on()) m3cb.m3Buffering(pct) }
+        override fun m3Note(msg: String, ok: Boolean) { m3cb.m3Note(msg, ok) }
+        override fun m3Advanced() { if (on()) m3cb.m3Advanced() }
+    }
     /** The output picked in the app (device id), kept for engine007 even before it exists (2026-12-08 17:37). */
     @Volatile private var m3DevId = 0
     private var m3Made = false
@@ -490,21 +518,21 @@ class PlayerController(private val context: Context, private val store: Store) {
     private val eRate: Float get() = if (m3Active) m3.rate else mp.rate
     private val eState: Int get() = if (m3Active) (when { m3.isPlaying -> IMedia.State.Playing; m3.paused -> IMedia.State.Paused; else -> IMedia.State.Stopped }) else mp.playerState
     private fun ePlay() { if (m3Active) m3.play() else mp.play() }
-    private fun ePause() { if (m3Active) m3.pause() else mp.pause() }
-    private fun eStop() { mp.stop(); if (m3Made) m3.stop() }
-    private fun eSetTime(t: Long) { if (m3Active) m3.seek(t) else mp.setTime(t) }
-    private fun eSetVolume(v: Int) { if (m3Made) m3.duck = (v / 100f).coerceIn(0f, 1f); mp.setVolume(v) }
+    private fun ePause() { finishFade(); if (m3Active) m3.pause() else mp.pause() }
+    private fun eStop() { cancelJoin(); mp.stop(); if (m3Made) m3.stop() }
+    private fun eSetTime(t: Long) { finishFade(); cancelPlan(); if (m3Active) m3.seek(t) else mp.setTime(t) }
+    private fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) }; mp.setVolume(v) }
     private fun eSetRate(r: Float) { if (m3Active) m3.setRate(r) else mp.setRate(r) }
     private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
-    private fun appVolOut(v: Float) { NativeAudio.appVolume(v); if (m3Made) m3.appVol = v }
+    private fun appVolOut(v: Float) { NativeAudio.appVolume(v); m3Each { it.appVol = v } }
     /** The output picked in the app (OutputRouter): engine007 plays there too. */
-    fun m3Device(id: Int) { m3DevId = id; if (m3Made) m3.preferDevice(id) }
+    fun m3Device(id: Int) { m3DevId = id; m3Each { it.preferDevice(id) } }
     /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or engine007). */
     val metersOn: Boolean get() = NativeAudio.active || m3Active
     /** Stereo peaks for the meters: from engine007 (matched to what is heard) or the native output. */
     fun meterPeaks(out: FloatArray) { if (m3Active) m3.peaks(out) else NativeAudio.peaks(out) }
     /** engine007 output bits (16 / 24): applied at once, the song carries on at the same place. */
-    fun m3Bits(b: Int) { if (m3Made) m3.setBits(b) }
+    fun m3Bits(b: Int) { m3Each { it.setBits(b) } }
     /** What engine007 sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
     fun m3OutInfo(): String = if (m3Active) m3.outInfo() else ""
     /** engine007's processing while it plays (the Sound check captures through it), else null. */
@@ -541,6 +569,17 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         override fun m3Paused() { if (!m3Active) return; _state.value = _state.value.copy(isPlaying = false); saveProgress() }
         override fun m3Ended() { if (!m3Active) return; handleEnd(_state.value) }
+        override fun m3Advanced() {
+            if (!m3Active) return
+            // Gapless: the queued song is already sounding. The one before counts as heard to its end (its time is put
+            // at its length, not the new song's first moments), then the queue moves on as at a song's end.
+            val n = gapItem; gapItem = null; gapUrl = null
+            val s = _state.value
+            handoff = n; joinHold = n != null
+            if (s.length > 0) _state.value = s.copy(time = s.length)
+            endHandled = false
+            handleEnd(_state.value)
+        }
         override fun m3Time(ms: Long) {
             if (!m3Active) return
             val s = _state.value
@@ -679,7 +718,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val bands = if (l == 0f) FloatArray(10) else toneGains(l, 0f)
         val set = store.current.settings
         NativeAudio.trebleBand(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope)
-        if (m3Made) m3.dsp.treble(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope)
+        m3Each { e -> e.dsp.treble(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope) }
         // The output device's own Treble (Settings → Audio → Per output device, 11:38): added to the song's / station's
         // Treble in the sound only — the players' Treble slider keeps showing the item's own value. Applied to every
         // item played on that device (songs, radio, videos); the sum stays within the slider's ±5.
@@ -2943,6 +2982,10 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     private fun startItem(i0: Int, startAt: Long) {
         playAskedAt = System.currentTimeMillis(); parkedAt = -1L
+        // Gapless / crossfade: the next song may already be sounding (checked below against the item really started).
+        val ho = handoff; handoff = null; joinHold = false
+        if (ho == null) { finishFade(); cancelPlan() }
+        gapItem = null; gapUrl = null
         if (BatteryGuard.blocked()) return              // battery 10 % or less: nothing is played
         // An unreadable file still in a queue (from before 1.89): taken out, and the next one plays instead (01:08).
         run {
@@ -3063,6 +3106,9 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (failsInRow < 5) handleEnd(_state.value)
             else askAfterFails(item)
         }
+        // Already sounding on engine007 (gapless hand-over, crossfade under way): not opened again.
+        val joined = ho != null && m3Url != null && !item.isRadio && ho.uri == item.uri && startAt < 0 && m3Active
+        if (ho != null && !joined) { finishFade(); cancelPlan() }
         stopping = true                      // the "stopped" of the old media isn't the end of a song
         // (2026-11-28 09:39: closing the old network item on another thread first — 1.96–1.98 — is taken back: the error
         // log showed the app's own sound output losing the sound after song changes since then ("libVLC delivered no
@@ -3115,7 +3161,13 @@ class PlayerController(private val context: Context, private val store: Store) {
         volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
         endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
-        if (m3Url != null) {
+        if (joined) {
+            // The new song's own length and place at once (22:31), and "playing" (the volume rules) as at a start.
+            if (m3.length > 0) m3cb.m3Length(m3.length)
+            m3cb.m3Time(m3.time)
+            if (m3.isPlaying) m3cb.m3Playing()
+            pendingSeek = -1
+        } else if (m3Url != null) {
             m3.setBits(store.current.settings.m3Bits)
             // Loaded paused: engine007 opens it without playing — not a moment of sound (libVLC has to start and
             // pause, behind the app's volume at 0).
@@ -3301,7 +3353,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         val layout = attachedLayout
         if (layout != null) mp.detachViews()
         mp.setEventListener(null)
-        if (m3Made) try { m3.release() } catch (_: Throwable) {}
+        cancelJoin()
+        m3Each { try { it.release() } catch (_: Throwable) {} }
         NativeAudio.release()
         mp.release()
         libVlc.release()
@@ -3819,6 +3872,221 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
     }
     private var lastTick = 0L
+
+    // ---------- between songs: gapless or crossfade (2026-12-08 22:29; one or the other, 22:32) ----------
+    // Settings → Audio → Between songs. Songs on engine7 only (phone and NAS); never for radio, videos, a track inside a
+    // whole-album file, Repeat one, a sleep timer that stops at the song's end, or a song that can't be reached now.
+    // Durations (22:31): the song that finishes counts as heard whole (its time is set to its length at the hand-over),
+    // the next song's own length is shown as soon as it takes over, and a crossfade never takes more than a third of either song.
+
+    /** Gapless: the song queued in engine007 to follow without a gap, and its address. */
+    private var gapItem: PlayItem? = null
+    private var gapUrl: String? = null
+    /** The next song is already sounding (gapless hand-over, or crossfade started): startItem doesn't open it again. */
+    private var handoff: PlayItem? = null
+    /** Between a hand-over and startItem: the new song's time / length are held back (see [M3Gate]). */
+    @Volatile private var joinHold = false
+
+    private class JoinPlan(val from: PlayItem, val item: PlayItem, val url: String, val fadeMs: Long) {
+        var lead = 0L; var startPos = 0L; var opened = false; var scheduled = false; var beatWall = 0L; var beat = false
+    }
+    /** Crossfade being prepared: the next song opened paused on the spare player, waiting for its moment. */
+    private var plan: JoinPlan? = null
+    /** Crossfade under way: the player fading out, when it started, how long it lasts. */
+    private var fadeOut: Engine007? = null
+    private var fadeT0 = 0L
+    private var fadeMs = 0L
+    private fun nowMs() = System.nanoTime() / 1_000_000L
+
+    /** The song that will follow the one playing, if a gapless / crossfade hand-over can be prepared for it; else null. */
+    private fun peekNext(s: PlayerState): PlayItem? {
+        val cur = s.item ?: return null
+        val set = store.current.settings
+        if (!cur.isMusic || !m3Active || set.repeat == "one" || s.sleepEndOfTrack || s.sleepSongs == 1 || startPaused || BatteryGuard.blocked(silent = true)) return null
+        val q = s.queue
+        val k0 = when {
+            s.index + 1 < q.size -> s.index + 1
+            // Round to the first item (sequential only: a random order is drawn anew at the round, then it plays as usual).
+            set.repeat != "stop" && !set.shuffle && q.size > 1 -> 0
+            else -> return null
+        }
+        val n0 = q.getOrNull(otherThanCurrent(s, k0, 1)) ?: return null
+        val n = app.prj007.ui.SongsCache.localTwin(n0) ?: n0
+        if (!n.isMusic || !useM3(n) || nasOff(n) || n.uri == cur.uri) return null
+        if (skippedPlaces.isNotEmpty() && placeOf(n) in skippedPlaces) return null
+        if (NetGuard.blocked() && NetGuard.needsInternet(n.uri)) return null
+        return n
+    }
+
+    /** The next song's level against the one playing (dB), as the sound chain will set it: its ReplayGain (or the
+     *  "no ReplayGain" level), its own Preamp, the clip protection on its peak. */
+    private fun levelDelta(n: PlayItem): Float {
+        if (!appDsp()) return 0f
+        val st = store.current; val set = st.settings
+        var rg = 0f; var peak = 0f
+        if (set.rgMode != "off") {
+            val k = app.prj007.sources.ReplayGain.known(n.uri)
+            val album = rgModeFor(_state.value.copy(item = n)) == "album"
+            val g = if (album) k?.albumGain ?: k?.trackGain else k?.trackGain ?: k?.albumGain
+            val pk = if (album) k?.albumPeak ?: k?.trackPeak else k?.trackPeak ?: k?.albumPeak
+            rg = if (g == null) noRgDb(n) else {
+                var d = g + set.rgPreampDb
+                if (set.rgClipProtect && pk != null && pk > 0f) { d = minOf(d, -20f * log10(pk)); peak = pk }
+                d
+            }
+        }
+        val pre = if (set.toneSliders) ToneStore.getPre(n.uri) ?: set.songPreLast else 0f
+        var total = (set.preampDb + (st.devicePreamp[currentOutputName] ?: 0f) + rg + pre + deviceLoudComp()).coerceIn(-36f, 12f)
+        if (set.rgClipProtect && peak > 0f) total = minOf(total, -20f * log10(peak))
+        return total - lastTotalDb
+    }
+
+    /** Every tick of the song heard (engine007): queues the next song (gapless) or prepares / starts the crossfade. */
+    private fun joinTick(ms: Long) {
+        val s = _state.value
+        val mode = store.current.settings.songJoin
+        if (mode != "gapless" && gapItem != null) clearGap()
+        if (mode != "crossfade" && plan != null) cancelPlan()
+        if (!s.isPlaying || s.item?.isMusic != true || !m3Active || s.length <= 0) return
+        val left = s.length - ms
+        when (mode) {
+            "gapless" -> if (left < 30_000) {
+                val n = peekNext(s)
+                if (n?.uri != gapItem?.uri) {
+                    gapItem = n
+                    gapUrl = n?.let { try { m3UrlFor(it) } catch (_: Exception) { null } }
+                    if (gapUrl == null) gapItem = null
+                    gapItem?.let { ServerLog.log("player", "gapless", "", "", true, "\"${it.title}\" queued to follow \"${s.item?.title}\" without a gap", it.uri) }
+                }
+                m3.setNext(gapUrl, gapItem?.let { levelDelta(it) } ?: Float.NaN)
+            }
+            "crossfade" -> crossTick(s, ms)
+        }
+    }
+
+    private fun clearGap() { gapItem = null; gapUrl = null; m3Cur?.setNext(null, Float.NaN) }
+
+    /** Crossfade length for the song playing ([len]) into [next]: the setting, at most a third of either song. */
+    private fun fadeLen(len: Long, next: PlayItem?): Long {
+        var f = store.current.settings.crossfadeSec.coerceIn(1, 12) * 1000L
+        f = minOf(f, len / 3)
+        next?.durationMs?.takeIf { it > 0 }?.let { f = minOf(f, it / 3) }
+        return f
+    }
+
+    private fun crossTick(s: PlayerState, ms: Long) {
+        if (fadeOut != null) return
+        val cur = s.item ?: return
+        val len = s.length; val left = len - ms
+        val p = plan
+        if (p != null && (p.from !== cur || left > p.fadeMs + 10_000 || peekNext(s)?.uri != p.item.uri)) { cancelPlan(); return }
+        if (p == null) {
+            val n = peekNext(s) ?: return
+            val f = fadeLen(len, n)
+            // Prepared 8 s ahead (the next song's start is looked at, then it's opened paused); too late → ends as usual.
+            if (f < 1000 || left > f + 8_000 || left < f + 2_000) return
+            val url = try { m3UrlFor(n) } catch (_: Exception) { return }
+            val np = JoinPlan(cur, n, url, f); plan = np
+            val beat = store.current.settings.beatSync
+            bg.launch(kotlinx.coroutines.Dispatchers.IO) {
+                // Beat sync: where the next song's first sound is (its silence before it is skipped, so that sound can land on a beat).
+                // More than 3 s of silence (a hidden intro, a spoken start): left as it is.
+                val lead = (if (beat) try { BeatSync.leadInMs(context, url) } catch (_: Exception) { 0L } else 0L).let { if (it > 3_000) 0L else it }
+                main.post { if (plan === np) { np.lead = lead; openSpare(np) } }
+            }
+            return
+        }
+        if (!p.opened || p.scheduled || left > p.fadeMs + 1_500) return
+        val a = m3
+        val target = a.wallAt(len - p.fadeMs) ?: return
+        val endWall = a.wallAt(len) ?: return
+        var start = target
+        if (store.current.settings.beatSync && kotlin.math.abs(s.rate - 1f) < 0.01f) {
+            // The beat nearest the planned start (before or after it), from the bass of the last 6 s of the song.
+            a.nextBeat(target)?.let { (_, per) ->
+                a.nextBeat(target - per / 2)?.let { (b, _) -> if (b < endWall - 1_000) { start = b; p.beat = true } }
+            }
+        }
+        val pre = (p.lead - p.startPos).coerceAtLeast(0L)
+        val now = nowMs()
+        val fire = start - pre
+        p.scheduled = true; p.beatWall = start
+        main.postDelayed({ startFade(p) }, (fire - now).coerceAtLeast(0L))
+    }
+
+    /** The next song opened paused on the spare player, silent, its level set as the sound chain will set it. */
+    private fun openSpare(p: JoinPlan) {
+        val cur = m3Cur ?: return
+        val b = m3Spare ?: makeM3().also { m3Spare = it }
+        b.duck = cur.duck; b.appVol = cur.appVol; b.fade = 0f
+        b.setBits(store.current.settings.m3Bits)
+        b.dsp.visOn = false
+        cur.dsp.copyTo(b.dsp, levelDelta(p.item))
+        p.startPos = (p.lead - 60L).coerceAtLeast(0L)
+        b.open(p.url, p.startPos, play = false)
+        p.opened = true
+    }
+
+    private fun startFade(p: JoinPlan) {
+        if (plan !== p) return
+        plan = null
+        val a = m3Cur ?: return; val b = m3Spare ?: return
+        val s = _state.value
+        if (s.item !== p.from || !a.isPlaying || !b.ready) { if (b !== fadeOut) b.stop(); return }   // ends as usual
+        val left = (s.length - a.time).coerceAtLeast(300L)
+        b.fade = 0f; b.play()
+        a.dsp.visOn = false; b.dsp.visOn = true
+        m3Cur = b; m3Spare = a
+        fadeOut = a; fadeMs = minOf(p.fadeMs, left); fadeT0 = nowMs()
+        main.post(fadeStep)
+        ServerLog.log("player", "crossfade", "", "", true, "\"${p.from.title}\" → \"${p.item.title}\": ${fadeMs / 100 / 10.0} s crossfade" +
+            (if (p.beat) " on a beat" else "") + (if (p.lead > 100) ", ${p.lead} ms of silence at its start skipped" else ""), p.item.uri)
+        // The song that finishes counts as heard whole; the next one is already sounding.
+        handoff = p.item; joinHold = true
+        if (s.length > 0) _state.value = s.copy(time = s.length)
+        endHandled = false
+        handleEnd(_state.value)
+        if (p.beat) main.postDelayed({ beatNudge(b, p.lead, p.beatWall) }, 700)
+    }
+
+    /** Equal-power fade: the song leaving at cos, the one coming in at sin of the same step (the sum keeps its loudness). */
+    private val fadeStep = object : Runnable {
+        override fun run() {
+            val a = fadeOut ?: return
+            val x = ((nowMs() - fadeT0).toFloat() / fadeMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            a.fade = kotlin.math.cos(x * Math.PI.toFloat() / 2f)
+            m3Cur?.fade = kotlin.math.sin(x * Math.PI.toFloat() / 2f)
+            if (x >= 1f) finishFade() else main.postDelayed(this, 40)
+        }
+    }
+
+    /** Ends a crossfade at once (done, or a pause / seek / another song): the song leaving stops, the new one at full. */
+    private fun finishFade() {
+        val a = fadeOut ?: return
+        fadeOut = null; main.removeCallbacks(fadeStep)
+        try { a.stop() } catch (_: Exception) {}
+        a.fade = 1f; a.dsp.visOn = true
+        m3Cur?.fade = 1f
+    }
+
+    private fun cancelPlan() {
+        val p = plan ?: return
+        plan = null
+        m3Spare?.let { if (it !== fadeOut && p.opened) try { it.stop() } catch (_: Exception) {} }
+    }
+
+    private fun cancelJoin() { finishFade(); cancelPlan(); gapItem = null; gapUrl = null; handoff = null; joinHold = false }
+
+    /** Beat sync, after the start: a song landed a little early or late (the output's start-up time) catches up with a
+     *  short 4 % speed change while it is still quiet — no time-stretching maths, Android's own speed setting. */
+    private fun beatNudge(b: Engine007, lead: Long, beatWall: Long) {
+        if (m3Cur !== b || !b.isPlaying || kotlin.math.abs(b.rate - 1f) > 0.001f) return
+        val want = lead + (nowMs() - beatWall)
+        val err = b.time - want
+        if (kotlin.math.abs(err) < 25 || kotlin.math.abs(err) > 400) return
+        b.setRate(if (err > 0) 0.96f else 1.04f)
+        main.postDelayed({ if (kotlin.math.abs(b.rate - 1f) < 0.05f) b.setRate(1f) }, kotlin.math.abs(err) * 25)
+    }
 
     /**
      * The song ended: play the next item of the folder / playlist / queue, or stop when nothing follows.

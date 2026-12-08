@@ -1432,6 +1432,52 @@ fun BackupScreen(nav: Navigator) {
 }
 
 
+/**
+ * Between songs (2026-12-08 22:29 / 22:34): gapless or crossfade — one or the other (22:32) — on engine007 songs.
+ * Crossfade: its length (slider) and Beat sync.
+ */
+@Composable
+fun SongJoinBox(s: Settings, set: (Settings) -> Unit) {
+    var help by remember { mutableStateOf("") }
+    if (help.isNotEmpty()) HelperDialog(help, SettingHelp.text(help, "")) { help = "" }
+    SectionTitle("Between songs")
+    CardBox {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+            Text("Between songs", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Between songs"))
+            Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                listOf("off" to "As they are", "gapless" to "Gapless", "crossfade" to "Crossfade").forEach { (k, l) ->
+                    Pill(l, selected = s.songJoin == k) {
+                        set(s.copy(songJoin = k))
+                        if (AutoHelp.ok("audio", "Between songs")) help = "Between songs"
+                    }
+                }
+            }
+            Text(when (s.songJoin) {
+                "gapless" -> "The next song follows sample to sample, no silence between — for albums played in order, live records, mixes"
+                "crossfade" -> "The next song comes in while the one ending fades out"
+                else -> "Each song plays to its end, then the next starts"
+            } + if (!s.m3Music) " · songs on engine007 only (Music engine above)" else "", color = C.muted, fontSize = 12.sp)
+            if (s.songJoin == "crossfade") {
+                Divider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Crossfade length", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Crossfade length"))
+                        Text("At most a third of the shorter song", color = C.muted, fontSize = 12.sp)
+                    }
+                    Text("${s.crossfadeSec} s", color = accent(), fontWeight = FontWeight.SemiBold)
+                }
+                ThinSlider(s.crossfadeSec.toFloat(), { set(s.copy(crossfadeSec = Math.round(it).coerceIn(1, 12))) }, valueRange = 1f..12f, steps = 10,
+                    onHoldStill = { if (AutoHelp.ok("audio", "Crossfade length")) help = "Crossfade length" })
+            }
+        }
+        if (s.songJoin == "crossfade") {
+            Divider()
+            ToggleRow("Beat sync", "The next song's first sound lands on a beat of the song ending", s.beatSync) { v ->
+                set(s.copy(beatSync = v)); if (AutoHelp.ok("audio", "Beat sync")) help = "Beat sync" }
+        }
+    }
+}
+
 /** Per-output preamp and balance, for every device seen so far. */
 @Composable
 fun DeviceSoundList() {
@@ -1638,6 +1684,7 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
     TrebleBandBox(s, set)
     // Own categories (they were headings inside the Sound box): sound engine, per output device, ReplayGain.
     DeviceSoundList()
+    SongJoinBox(s, set)
     SectionTitle("ReplayGain")
     CardBox {
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {

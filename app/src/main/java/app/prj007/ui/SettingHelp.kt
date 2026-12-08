@@ -166,6 +166,26 @@ object SettingHelp {
             "badly (silence, crackle).\n\n" +
             "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
             "the Sound engine log). Under the switches: what reaches the output now.",
+        "Between songs" to "What happens where one song ends and the next begins (songs on engine007; radio and videos as always). " +
+            "One choice at a time.\n\n" +
+            "As they are (default): each song plays to its end, then the next starts.\n\n" +
+            "Gapless: the next song is queued in engine007 half a minute before the end and follows sample to sample — no " +
+            "silence and no click between them, the files' own encoder gaps removed. Made for albums played in order, live " +
+            "records and DJ mixes whose tracks run into each other. Its ReplayGain level goes on exactly where it starts.\n\n" +
+            "Crossfade: the next song starts while the one ending fades out (length below); with Beat sync on, on a beat.\n\n" +
+            "Never for Repeat one, a sleep timer that stops at the end of the song, a track inside a whole-album file, the " +
+            "round to a new random order, or a song that can't be reached now — those end and start as usual. The song that " +
+            "ends counts as heard whole (today's list, play counts), and the player shows the next song's own length as soon " +
+            "as it takes over. The Player log notes each hand-over.",
+        "Crossfade length" to "How long both songs sound together: the ending one fades out while the next fades in, keeping the " +
+            "same loudness all through (equal-power fade). 1 to 12 s, default 6. Never more than a third of the shorter song, so a " +
+            "short song isn't half lost in fades.",
+        "Beat sync" to "The crossfade starts on a beat of the song ending, and the next song's first sound lands on it.\n\n" +
+            "Light work only: the bass of the last 6 seconds gives the beat (how often its hits repeat, and where); the next " +
+            "song's first seconds are read once to find where its sound starts (the silence before it is skipped, up to 3 s). " +
+            "If the output started it a little early or late, the new song catches up with a short 4 % speed change while it " +
+            "is still quiet. The two songs' tempos aren't matched (no time-stretching). Music without a steady beat simply " +
+            "crossfades at its usual moment.",
         "Mobile data" to "Every song, station or video played while on mobile data gets a line here when it ends (or when Wi-Fi " +
             "comes back): its name, the data the app used meanwhile, where it came from (the NAS and how — Samba or SFTP, over " +
             "the VPN — or the station), how long it played and the average rate. On the line under the name: this app run's " +
