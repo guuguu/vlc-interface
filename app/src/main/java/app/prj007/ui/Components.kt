@@ -1233,8 +1233,8 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     // app's process lives on (everything else closed) until the screen saver ends; Android's own one doesn't take over.
     val saverStays = keepSaver && app.prj007.alarm.ClockDream.on
     val a = app.prj007.App.instance
-    // Exit: the volume now is kept for a start within the "Reset volume after" time. Restart the app (2026-11-22 18:41):
-    // a fresh start — the Start volume is set (it was kept, so the volume never changed on a restart).
+    // Exit / Restart the app: the next start is a fresh one — the Start volume is set right before the first sound
+    // (2026-12-08 21:08: after Exit too, whatever was set meanwhile).
     a.exiting = true
     try { a.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putLong("alive", if (restart) 0L else System.currentTimeMillis())
         .putInt("pct", a.output.volumePercent()).putBoolean("cleanExit", !restart).commit() } catch (_: Exception) {}

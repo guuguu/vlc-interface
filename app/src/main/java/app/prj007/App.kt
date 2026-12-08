@@ -107,8 +107,8 @@ class App : Application() {
         app.prj007.sources.RgScanner.restore(this)   // ReplayGain scans left from last time (2026-11-30 20:07)
         // Home-network indexing starts when the app's screen is opened (uiOpened), not when Android starts the process in
         // the background for an alarm, a broadcast or a job (13:20: 149 % CPU in a process nobody had opened).
-        // The volume is kept only: after Exit and opened again (within "Reset volume after"), or when the app was restarted by a
-        // short hiccup of Bluetooth / the sound system (back within 2 min). Otherwise: the start volume.
+        // The volume is kept only when the app was restarted by a short hiccup of Bluetooth / the sound system (back within
+        // 2 min, not after Exit). Otherwise — after Exit too — the start volume.
         val vk = getSharedPreferences("volkeep", MODE_PRIVATE)
         val asleep = System.currentTimeMillis() - vk.getLong("alive", 0)
         // After Exit: kept within Settings → Audio → "Reset volume after" (0 = never kept); a restart from the app: never kept.
@@ -119,7 +119,10 @@ class App : Application() {
         val verNow = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (_: Exception) { -1L }
         val updated = vk.getLong("ver", -1L) != verNow           // none kept yet: the first start after installing this
         vk.edit().putLong("ver", verNow).apply()
-        val keep = !updated && vk.getLong("alive", 0) > 0L && (if (vk.getBoolean("cleanExit", false)) asleep <= keepMs else asleep <= BLIP_MS)
+        // 2026-12-08 21:08 (your choice): Exit ends the session — every start after Exit plays at the start volume, whatever
+        // was set meanwhile (it used to keep the volume of the moment of Exit within "Reset volume after"). Only a restart by
+        // a short hiccup (not Exit, back within 2 min) keeps the volume.
+        val keep = !updated && !vk.getBoolean("cleanExit", false) && vk.getLong("alive", 0) > 0L && asleep <= BLIP_MS
         // Decided now, set right before the first sound (PlayerController.volumeAfterIdle): a process Android starts in the
         // background (an update, an alarm to set again …) changes nothing, and a volume set by hand before pressing play
         // doesn't win over the start volume.
@@ -128,7 +131,7 @@ class App : Application() {
             pendingWhy = if (updated) "app updated" else if (vk.getBoolean("cleanExit", false)) "after Exit" else "fresh start"
         } else vk.getInt("pct", -1).takeIf { it >= 0 }?.let { p ->
             pendingVolPct = p; pendingIsStart = false
-            pendingWhy = if (vk.getBoolean("cleanExit", false)) "opened again soon after Exit" else "restarted after a short hiccup"
+            pendingWhy = "restarted after a short hiccup"
         }
         vk.edit().putBoolean("cleanExit", false).apply()
         // libVLC's subtitle text engine (fontconfig) scanned every font of the phone each time a video's picture output was
