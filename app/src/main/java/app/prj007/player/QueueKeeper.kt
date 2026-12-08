@@ -92,17 +92,29 @@ object QueueKeeper {
     }
 
     /** Written now (also from exit, before the player stops). */
+    // 2026-12-08 22:51 (UI and VU meters freezing ~0.5 s now and then while a song plays): the queue was turned into
+    // text and written on the screen's thread every 20 s while playing — with the NAS songs back in it (0.5.1, ~7000
+    // songs) that took about half a second each time. Now written in the background, and a list's text is made once
+    // and reused while that list stays the same (only the position changes every 20 s).
+    private var qRef: List<PlayItem>? = null; private var qText = ""
+    private var oRef: List<PlayItem>? = null; private var oText = ""
+    private fun listText(l: List<PlayItem>): String = JSONArray().apply { l.forEach { put(itemJson(it)) } }.toString()
+
+    @Synchronized
     fun save(s: PlayerState, ordered: List<PlayItem>?) {
         if (!::dir.isInitialized || s.queue.isEmpty()) return
         val kind = kindOf(s.queue.getOrNull(s.index)).ifEmpty { return }
         val file = file(kind)
         try {
-            val o = JSONObject()
-                .put("queue", JSONArray().apply { s.queue.forEach { put(itemJson(it)) } })
-                .put("index", s.index).put("time", s.time)
-                .put("origin", JSONObject().put("kind", s.origin.kind).put("sourceId", s.origin.sourceId).put("uri", s.origin.uri)
-                    .put("title", s.origin.title).put("playlistId", s.origin.playlistId).put("localFolderId", s.origin.localFolderId))
-            if (ordered != null) o.put("ordered", JSONArray().apply { ordered.forEach { put(itemJson(it)) } })
+            if (s.queue !== qRef) { qText = listText(s.queue); qRef = s.queue }
+            if (ordered != null && ordered !== oRef) { oText = listText(ordered); oRef = ordered }
+            val origin = JSONObject().put("kind", s.origin.kind).put("sourceId", s.origin.sourceId).put("uri", s.origin.uri)
+                .put("title", s.origin.title).put("playlistId", s.origin.playlistId).put("localFolderId", s.origin.localFolderId)
+            val text = StringBuilder(qText.length + (if (ordered != null) oText.length else 0) + 512)
+                .append("{\"queue\":").append(qText).append(",\"index\":").append(s.index).append(",\"time\":").append(s.time)
+                .append(",\"origin\":").append(origin.toString())
+                .apply { if (ordered != null) append(",\"ordered\":").append(oText) }
+                .append('}').toString()
             // The whole list as loaded, NAS songs included (2026-12-08 17:57): while the NAS can't be used its songs leave
             // the queue, and only the queue was kept — after a restart they never came back when the NAS was usable again.
             // Its own file, written only when the list changes (not every 5 s with the position).
@@ -117,7 +129,7 @@ object QueueKeeper {
                 }
             }
             val tmp = File(file.path + ".tmp")
-            tmp.writeText(o.toString()); tmp.renameTo(file)
+            tmp.writeText(text); tmp.renameTo(file)
             lastKindFile.writeText(kind)
         } catch (_: Exception) {}
     }

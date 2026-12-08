@@ -45,12 +45,13 @@ object TagCache {
     @Synchronized fun get(uri: String): Tags? = map[uri]
     @Synchronized fun put(uri: String, t: Tags) { map[uri] = t; dirty = true }
 
-    @Synchronized
+    /** Written from a copy (2026-12-08 22:51): the lock is held only for the copy, so the screen reading a song's tags
+     *  never waits for the whole cache being turned into text and written. */
     fun save() {
         if (!dirty || !::file.isInitialized) return
+        val copy = synchronized(this) { dirty = false; HashMap(map) }
         val o = JSONObject()
-        map.forEach { (k, v) -> o.put(k, v.toJson()) }
-        file.writeText(o.toString())
-        dirty = false
+        copy.forEach { (k, v) -> o.put(k, v.toJson()) }
+        synchronized(file) { file.writeText(o.toString()) }
     }
 }

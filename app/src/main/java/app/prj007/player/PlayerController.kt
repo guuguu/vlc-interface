@@ -1290,7 +1290,9 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (sig != lastSig || (st.isPlaying && now - lastAt > 20_000)) {
                 lastSig = sig; lastAt = now
                 kotlinx.coroutines.delay(2_000)
-                try { QueueKeeper.save(_state.value, orderedQueue) } catch (_: Exception) {}
+                // Off the screen's thread (22:51): a long queue took ~0.5 s to write, freezing the player every 20 s.
+                val snap = _state.value; val ord = orderedQueue
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { QueueKeeper.save(snap, ord) } catch (_: Exception) {} }
             }
         }
     }
