@@ -507,6 +507,10 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun m3Bits(b: Int) { if (m3Made) m3.setBits(b) }
     /** What the new engine sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
     fun m3OutInfo(): String = if (m3Active) m3.outInfo() else ""
+    /** The new engine's processing while it plays (the Sound check captures through it), else null. */
+    fun m3Dsp(): AppDsp? = if (m3Active) m3.dsp else null
+    /** The new engine's stream format now (codec, rate, channels, bitrate). */
+    fun m3StreamInfo(): String = if (m3Active) m3.streamInfo() else ""
 
     private val m3cb = object : M3Engine.Callbacks {
         override fun m3Playing() {

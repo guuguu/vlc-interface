@@ -480,6 +480,44 @@ class AppDsp {
     private val visBuf = FloatArray(2048); private var visN = 0; private var visStart = 0
     private var overThis = false
 
+    // ---------- Sound check capture (2026-12-08 17:40): what the decoder gave and what the processing made ----------
+    @Volatile var capArmed = false
+        private set
+    var capIn: FloatArray? = null
+        private set
+    var capOut: FloatArray? = null
+        private set
+    @Volatile var capN = 0
+        private set
+    private var capMax = 0
+    /** Frames the limiter shaped (over 0.9 after the corrections), during the capture. */
+    @Volatile var capLim = 0L
+        private set
+    /** At the capture's start: rate, sample format, levels, loudness bands / treble on. */
+    var capRate = 0
+        private set
+    var capEnc = 0
+        private set
+    var capGainL = 1f
+        private set
+    var capGainR = 1f
+        private set
+    var capEq = false
+        private set
+    var capTreble = false
+        private set
+
+    /** Captures the next [seconds] of sound (stereo, before and after the processing); false: not enough memory. */
+    fun captureStart(seconds: Int): Boolean = try {
+        val n = sr * seconds
+        capIn = FloatArray(n * 2); capOut = FloatArray(n * 2); capMax = n; capN = 0; capLim = 0
+        capRate = sr; capEnc = enc; capGainL = tGainL; capGainR = tGainR
+        capEq = eqTarget.any { kotlin.math.abs(it) > 0.001f }; capTreble = kotlin.math.abs(trebleTarget) > 0.001f
+        capArmed = true; true
+    } catch (_: OutOfMemoryError) { capIn = null; capOut = null; false }
+    fun captureStop() { capArmed = false }
+    fun captureFree() { capArmed = false; capIn = null; capOut = null }
+
     /** Level (linear, per side), limiter on/off, 10 band gains in dB + the 11th value: treble in dB. */
     fun set(l: Float, r: Float, lim: Boolean, eq: FloatArray) {
         for (b in 0 until nb) eqTarget[b] = if (b < eq.size) eq[b] else 0f
@@ -644,12 +682,18 @@ class AppDsp {
                 var y = run(s, if (c == 0) 0 else 1) * (if (c == 0) l else r)
                 val ay = abs(y)
                 if (ay > 0.999f) { overThis = true; if (ay > overPeak) overPeak = ay }
-                if (lim || ay > 0.9f) y = soft(y)
+                if (lim || ay > 0.9f) { y = soft(y); if (capArmed && ay > 0.9f && c == 0) capLim++ }
+                if (capArmed && c < 2) {
+                    val ci = capIn!!; val co = capOut!!; val k = capN * 2 + c
+                    ci[k] = s; co[k] = y
+                    if (ch == 1) { ci[k + 1] = s; co[k + 1] = y }
+                }
                 if (c == 0) { if (abs(y) > pl) pl = abs(y) } else if (abs(y) > pr) pr = abs(y)
                 write(out, y)
             }
             if (ch == 1) pr = pl
             if (overThis) { overFrames++; overThis = false }
+            if (capArmed && ++capN >= capMax) capArmed = false
             if (++visN == 1024 || i == frames - 1) { visOut(ptsUs + visStart * 1_000_000L / sr); visN = 0 }
             if (i - chunkStart + 1 >= chunk || i == frames - 1) {
                 note(ptsUs + chunkStart * 1_000_000L / sr, pl.coerceAtMost(1f), pr.coerceAtMost(1f))
