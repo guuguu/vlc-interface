@@ -113,7 +113,14 @@ class App : Application() {
         val asleep = System.currentTimeMillis() - vk.getLong("alive", 0)
         // After Exit: kept within Settings → Audio → "Reset volume after" (0 = never kept); a restart from the app: never kept.
         val keepMs = store.current.settings.idleResetMin.let { if (it <= 0) 0L else it * 60_000L }
-        val keep = vk.getLong("alive", 0) > 0L && (if (vk.getBoolean("cleanExit", false)) asleep <= keepMs else asleep <= BLIP_MS)
+        // 2026-12-08 17:18: an update of the app restarts it within seconds, which counted as a hiccup and kept the volume
+        // of the minute before — loud, after the silent 0.4.0 had made you turn it up. An update is a fresh start: the
+        // start volume, always.
+        val verNow = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (_: Exception) { -1L }
+        val updated = vk.getLong("ver", -1L) != verNow           // none kept yet: the first start after installing this
+        vk.edit().putLong("ver", verNow).apply()
+        val keep = !updated && vk.getLong("alive", 0) > 0L && (if (vk.getBoolean("cleanExit", false)) asleep <= keepMs else asleep <= BLIP_MS)
+        if (updated) try { app.prj007.data.ServerLog.log("player", "volume", "", "", true, "App updated: start volume set (" + store.current.settings.startVolume + " %)") } catch (_: Exception) {}
         if (!keep) applyStartVolume()
         else vk.getInt("pct", -1).takeIf { it >= 0 }?.let { p -> try {
             val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
