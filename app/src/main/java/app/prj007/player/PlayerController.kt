@@ -1970,7 +1970,12 @@ class PlayerController(private val context: Context, private val store: Store) {
         _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); ePause() } }
         orderedQueue = ordered
         // The whole list kept with the queue (its NAS songs too, 17:57), else the queue as it was.
-        fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: ordered ?: q).filter { !it.isRadio }
+        // No whole list kept (a queue kept before 2026-12-08 18:07) but it came from a saved playlist: the playlist itself.
+        val fromPlaylist = if (full0 == null && origin.kind == "playlist" && origin.playlistId.isNotEmpty()) try {
+            store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.MusicLibrary.fromPlEntry(it) }
+                ?.filter { !it.isRadio && readable(it) }?.takeIf { it.size > q.size }
+        } catch (_: Exception) { null } else null
+        fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: fromPlaylist ?: ordered ?: q).filter { !it.isRadio }
         _state.value = PlayerState(queue = q, index = index, origin = origin)
         if (nasOff(q[index])) { pruneNas(); return@post }           // NAS not usable now: the next local song
         startPaused = true
