@@ -19,6 +19,9 @@ object QueueKeeper {
     /** Kept per kind — "audio", "video", "radio" — so each player has its own last queue to come back to. */
     private fun file(kind: String) = File(dir, "queue-$kind.json")
     private val lastKindFile get() = File(dir, "queue-last.txt")
+    /** The songs list as loaded, NAS songs included (kept apart from the queue, see [save]). */
+    private val fullFile get() = File(dir, "queue-audio-full.json")
+    @Volatile private var lastFull: List<PlayItem>? = null
 
     fun kindOf(it: PlayItem?): String = when { it == null -> ""; it.isRadio -> "radio"; it.isMusic -> "audio"; else -> "video" }
     fun has(kind: String) = ::dir.isInitialized && file(kind).isFile
@@ -60,6 +63,18 @@ object QueueKeeper {
             }
             if (changed) f.writeText(o.toString())
         } catch (_: Exception) {}
+        // The kept whole songs list too.
+        try {
+            if (fullFile.isFile) {
+                val a = JSONArray(fullFile.readText()); var changed = false
+                for (i in 0 until a.length()) {
+                    val e = a.getJSONObject(i)
+                    fn(e.optString("uri"), e.optString("sourceId"), e.optString("folderKey"))?.let { (u, id, fk) ->
+                        e.put("uri", u).put("sourceId", id).put("folderKey", fk).put("user", ""); changed = true }
+                }
+                if (changed) fullFile.writeText(a.toString())
+            }
+        } catch (_: Exception) {}
     }
 
     private fun itemJson(it: PlayItem) = JSONObject().put("uri", it.uri).put("title", it.title).put("radio", it.isRadio)
@@ -88,6 +103,19 @@ object QueueKeeper {
                 .put("origin", JSONObject().put("kind", s.origin.kind).put("sourceId", s.origin.sourceId).put("uri", s.origin.uri)
                     .put("title", s.origin.title).put("playlistId", s.origin.playlistId).put("localFolderId", s.origin.localFolderId))
             if (ordered != null) o.put("ordered", JSONArray().apply { ordered.forEach { put(itemJson(it)) } })
+            // The whole list as loaded, NAS songs included (2026-12-08 17:57): while the NAS can't be used its songs leave
+            // the queue, and only the queue was kept — after a restart they never came back when the NAS was usable again.
+            // Its own file, written only when the list changes (not every 5 s with the position).
+            if (kind == "audio") {
+                val full = try { App.instance.player.fullListNow() } catch (_: Exception) { emptyList() }
+                if (full !== lastFull) {
+                    lastFull = full
+                    val ff = fullFile
+                    if (full.size > s.queue.size) {
+                        val t = File(ff.path + ".tmp"); t.writeText(JSONArray().apply { full.forEach { put(itemJson(it)) } }.toString()); t.renameTo(ff)
+                    } else ff.delete()
+                }
+            }
             val tmp = File(file.path + ".tmp")
             tmp.writeText(o.toString()); tmp.renameTo(file)
             lastKindFile.writeText(kind)
@@ -145,10 +173,11 @@ object QueueKeeper {
             val q = (0 until qa.length()).map { itemOf(qa.getJSONObject(it)) }
             if (q.isEmpty()) return false
             val ordered = o.optJSONArray("ordered")?.let { a -> (0 until a.length()).map { itemOf(a.getJSONObject(it)) } }
+            val full = if (k == "audio") try { if (fullFile.isFile) JSONArray(fullFile.readText()).let { a -> (0 until a.length()).map { itemOf(a.getJSONObject(it)) } } else null } catch (_: Exception) { null } else null
             val og = o.optJSONObject("origin")
             val origin = if (og == null) Origin() else Origin(og.optString("kind", "single"), og.optString("sourceId"), og.optString("uri"),
                 og.optString("title"), og.optString("playlistId"), og.optString("localFolderId"))
-            p.restoreQueue(q, o.optInt("index").coerceIn(0, q.size - 1), o.optLong("time"), origin, ordered, force)
+            p.restoreQueue(q, o.optInt("index").coerceIn(0, q.size - 1), o.optLong("time"), origin, ordered, force, full)
             return true
         } catch (_: Exception) { return false }
     }

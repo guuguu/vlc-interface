@@ -1954,7 +1954,11 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun originalOrder(): List<PlayItem>? = orderedQueue
 
     /** App start: the queue kept over the restart, its song ready and paused at [time]. */
-    fun restoreQueue(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean = false) = main.post {
+    /** The whole list as loaded (NAS songs included even while they're out of the queue), for keeping over a restart. */
+    fun fullListNow(): List<PlayItem> = fullList
+
+    fun restoreQueue(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean = false,
+                     full0: List<PlayItem>? = null) = main.post {
         if (_state.value.item != null && !force) return@post        // something was started meanwhile: kept
         // Unreadable files kept from last time are dropped (01:08); the playing one gone → the next one, from its start.
         val q = q0.filter { readable(it) }
@@ -1965,14 +1969,16 @@ class PlayerController(private val context: Context, private val store: Store) {
         val ordered = ordered0?.filter { readable(it) }
         _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); ePause() } }
         orderedQueue = ordered
-        fullList = (ordered ?: q).filter { !it.isRadio }
+        // The whole list kept with the queue (its NAS songs too, 17:57), else the queue as it was.
+        fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: ordered ?: q).filter { !it.isRadio }
         _state.value = PlayerState(queue = q, index = index, origin = origin)
         if (nasOff(q[index])) { pruneNas(); return@post }           // NAS not usable now: the next local song
         startPaused = true
         appVolOut(0f)
         startItem(index, if (q[index].isRadio) -1 else time.coerceAtLeast(0))
-        // The other NAS items of the queue kept from last time don't come back while the NAS can't be used (19:35).
-        if (q.any { nasOff(it) }) pruneNas()
+        // The other NAS items of the queue kept from last time don't come back while the NAS can't be used (19:35);
+        // NAS usable now: the list's NAS songs left out before the restart come back to their places (17:57).
+        if (q.any { nasOff(it) }) pruneNas() else if (fullList.size > q.size) restoreNas()
     }
 
     /** NAS not usable (VPN-NAS off, VPN down …): the queue is refreshed to local songs only. */
