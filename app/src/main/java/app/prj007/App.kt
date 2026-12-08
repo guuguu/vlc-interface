@@ -120,11 +120,16 @@ class App : Application() {
         val updated = vk.getLong("ver", -1L) != verNow           // none kept yet: the first start after installing this
         vk.edit().putLong("ver", verNow).apply()
         val keep = !updated && vk.getLong("alive", 0) > 0L && (if (vk.getBoolean("cleanExit", false)) asleep <= keepMs else asleep <= BLIP_MS)
-        if (updated) try { app.prj007.data.ServerLog.log("player", "volume", "", "", true, "App updated: start volume set (" + store.current.settings.startVolume + " %)") } catch (_: Exception) {}
-        if (!keep) applyStartVolume()
-        else vk.getInt("pct", -1).takeIf { it >= 0 }?.let { p -> try {
-            val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(p * max / 100f), 0) } catch (_: Exception) {} }
+        // Decided now, set right before the first sound (PlayerController.volumeAfterIdle): a process Android starts in the
+        // background (an update, an alarm to set again …) changes nothing, and a volume set by hand before pressing play
+        // doesn't win over the start volume.
+        if (!keep) {
+            pendingVolPct = store.current.settings.startVolume.coerceIn(0, 100); pendingIsStart = true
+            pendingWhy = if (updated) "app updated" else if (vk.getBoolean("cleanExit", false)) "after Exit" else "fresh start"
+        } else vk.getInt("pct", -1).takeIf { it >= 0 }?.let { p ->
+            pendingVolPct = p; pendingIsStart = false
+            pendingWhy = if (vk.getBoolean("cleanExit", false)) "opened again soon after Exit" else "restarted after a short hiccup"
+        }
         vk.edit().putBoolean("cleanExit", false).apply()
         // libVLC's subtitle text engine (fontconfig) scanned every font of the phone each time a video's picture output was
         // made — no place to keep its font list — seconds of work with libVLC's player lock held (15:41 "not responding").
@@ -188,7 +193,9 @@ class App : Application() {
         android.os.Handler(android.os.Looper.getMainLooper()).let { h ->
             h.post(object : Runnable { override fun run() {
                 // Not after Exit / Restart: their own note must stay (a late write made a restart keep the old volume).
-                if (!exiting) try { vk.edit().putLong("alive", System.currentTimeMillis()).putInt("pct", output.volumePercent()).apply() } catch (_: Exception) {}
+                // Only a process in use (its screen opened or something played): a background start Android makes (and the
+                // app ends) isn't "alive" — it made the next opening within 2 min count as a hiccup, keeping the volume.
+                if (!exiting && (uiStarted || everPlayed)) try { vk.edit().putLong("alive", System.currentTimeMillis()).putInt("pct", output.volumePercent()).apply() } catch (_: Exception) {}
                 h.postDelayed(this, 60_000)
             } })
         }
@@ -294,6 +301,10 @@ class App : Application() {
     /** Fresh app start: set the phone's media volume to the chosen start volume before any sound plays. */
     /** When the start volume was last set (an output coming back right after doesn't get its older level back). */
     @Volatile var startVolumeAt = 0L
+    /** The volume to set right before the app's first sound (%, -1 = none): the start volume or the one kept. */
+    @Volatile var pendingVolPct = -1
+    @Volatile var pendingIsStart = false
+    @Volatile var pendingWhy = ""
     /**
      * [newOutput] false (app start, quiet time over, back from a video): a deliberate reset, so the levels kept for outputs
      * that went away are forgotten (they'd otherwise be put back over it); true: just this new output.

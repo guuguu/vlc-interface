@@ -1426,6 +1426,37 @@ class PlayerController(private val context: Context, private val store: Store) {
      * Done at the next sound, not while idle, so other apps' sound on the phone isn't changed meanwhile.
      */
     private fun volumeAfterIdle() {
+        if (startPaused) return                                    // loaded paused: nothing heard yet — at the first play
+        // The app's first sound since the process started (2026-12-08 17:27): the volume decided at the start — the start
+        // volume (fresh start, after an update, after Exit beyond "Reset volume after") or the one kept over a short
+        // hiccup — is set now, right before the sound, not when the process started (Android also starts it in the
+        // background, e.g. after an update to set the alarms again, and a volume set by hand after that was what played).
+        val a = app.prj007.App.instance
+        val pend = a.pendingVolPct
+        if (pend >= 0 && app.prj007.alarm.AlarmEngine.ui.value.phase == "idle") {
+            a.pendingVolPct = -1
+            idleSince = System.currentTimeMillis()
+            if (a.pendingIsStart) {
+                val out = a.output
+                val name = try { out.active?.name ?: "" } catch (_: Exception) { "" }
+                if (out.overriding) {
+                    val streamPct = try { out.volumePercent() } catch (_: Exception) { 100 }
+                    setAppVolume(if (streamPct <= 0) 1f else pend / streamPct.toFloat())
+                } else {
+                    try { a.applyStartVolume() } catch (_: Exception) {}
+                    setAppVolume(1f)
+                }
+                ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): ${name.ifEmpty { "the output" }} set to the start volume ($pend %)")
+            } else {
+                try {
+                    val am2 = context.getSystemService(android.media.AudioManager::class.java)
+                    val max = am2.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    am2.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(pend * max / 100f), 0)
+                } catch (_: Exception) {}
+                ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): volume kept as before ($pend %)")
+            }
+            return
+        }
         val min = store.current.settings.idleResetMin
         val since = idleSince
         if (min <= 0 || since == 0L || System.currentTimeMillis() - since < min * 60_000L) return
@@ -3055,15 +3086,21 @@ class PlayerController(private val context: Context, private val store: Store) {
         NativeAudio.deepBuffer(item.isMusic || item.isRadio)
         // The sound is taken first (another app playing is paused by Android), then the volume reset — so the other app's
         // last moment isn't played at the start volume (2026-11-23 01:04).
-        am.requestAudioFocus(focusRequest)
+        // A queue brought back paused ("Load", the app opened): no sound now — so no audio focus taken from other apps and
+        // no volume reset yet (both at the first play, 2026-12-08 17:27).
+        if (!startPaused) am.requestAudioFocus(focusRequest)
         volumeAfterIdle()
         volumeAfterVideo(item)
         radioSoundAt = System.currentTimeMillis() + 15_000           // a station gets 15 s to connect before the 20 s rule
         endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
         if (m3Url != null) {
             m3.setBits(store.current.settings.m3Bits)
-            if (item.isRadio) m3.openRadio(m3Url, true) else m3.open(m3Url, pendingSeek.coerceAtLeast(0), true)
+            // Loaded paused: the new engine opens it without playing — not a moment of sound (libVLC has to start and
+            // pause, behind the app's volume at 0).
+            val play = !startPaused
+            if (item.isRadio) m3.openRadio(m3Url, play) else m3.open(m3Url, pendingSeek.coerceAtLeast(0), play)
             pendingSeek = -1
+            if (!play) { startPaused = false; appVolOut(if (sleepClosing) 0f else appVolume * fadeK) }
         } else ePlay()
         main.postDelayed({ stopping = false }, 500)
         applySoundChain()
