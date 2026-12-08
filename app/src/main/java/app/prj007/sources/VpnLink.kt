@@ -63,12 +63,42 @@ object VpnLink {
     private var askedStartFor = ""
     private val declined = HashSet<String>()                     // "<source id>|<ip>" answered No
 
-    private fun ipInt(s: String): Int? = try {
-        val a = InetAddress.getByName(s) as? Inet4Address ?: return null
-        val b = a.address; ((b[0].toInt() and 0xFF) shl 24) or ((b[1].toInt() and 0xFF) shl 16) or ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
+    // 2026-12-08 23:12 (error log of 0.6.0, the freeze watch: the screen stopped ~0.5 s every 3 s): these two ran for
+    // every NAS song of the queue (~7000) at each NAS check on the screen's thread — a new pattern compiled each time,
+    // and Android's address lookup (a DNS query for a name). Now: dotted addresses read by hand, names looked up once
+    // in the background and remembered (unknown until then, as when a lookup failed).
+    private fun literal(s: String): Int? {
+        val p = s.split('.')
+        if (p.size != 4) return null
+        var v = 0
+        for (x in p) {
+            val n = if (x.length in 1..3) x.toIntOrNull() else null
+            if (n == null || n !in 0..255) return null
+            v = (v shl 8) or n
+        }
+        return v
+    }
+    private val resolved = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val resolving = java.util.Collections.synchronizedSet(HashSet<String>())
+    private fun ipInt(s: String): Int? {
+        literal(s)?.let { return it }
+        if (s.isBlank()) return null
+        resolved[s.lowercase()]?.let { return it.takeIf { v -> v != 0 } }
+        if (resolving.add(s.lowercase())) scope.launch {
+            val v = lookUpIp(s)
+            resolved[s.lowercase()] = v ?: 0
+            // A name that didn't resolve is tried again after a minute.
+            if (v == null) { kotlinx.coroutines.delay(60_000); resolved.remove(s.lowercase()) }
+            resolving.remove(s.lowercase())
+        }
+        return null
+    }
+    private fun lookUpIp(s: String): Int? = try {
+        val b = (InetAddress.getByName(s) as Inet4Address).address
+        ((b[0].toInt() and 0xFF) shl 24) or ((b[1].toInt() and 0xFF) shl 16) or ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
     } catch (_: Exception) { null }
     private fun ipStr(i: Int) = "${i ushr 24 and 0xFF}.${i ushr 16 and 0xFF}.${i ushr 8 and 0xFF}.${i and 0xFF}"
-    private fun isIpLiteral(h: String) = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(h)
+    private fun isIpLiteral(h: String) = literal(h) != null
 
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext

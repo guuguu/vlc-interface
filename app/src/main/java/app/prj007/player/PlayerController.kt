@@ -1925,8 +1925,24 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     /** A NAS song that can't be used now (away without "Use NAS", VPN off, or skipped this session). */
-    private fun nasOff(it: PlayItem) = app.prj007.sources.VpnLink.waitsForUse(it.uri) || app.prj007.sources.VpnLink.ignored(it.uri) ||
-        try { app.prj007.sources.NetIndex.blockedNow(it) } catch (_: Exception) { false }
+    // 2026-12-08 23:12 (freeze watch, 0.6.0): asked for every song of a ~7000-song queue at each NAS check, on the screen's
+    // thread — ~0.5 s each time, every 3 s. Phone songs answer at once; NAS songs once per share, remembered for 1 s.
+    private val nasOffMemo = HashMap<String, Boolean>()
+    private var nasOffMemoAt = 0L
+    private fun nasOff(it: PlayItem): Boolean {
+        val u = it.uri
+        if (it.isRadio || !u.contains("://") || u.startsWith("content://") || u.startsWith("file://")) return false
+        val key = u.substringBefore("://") + "://" + u.substringAfter("://").split('/').take(2).joinToString("/") + "|" + it.user
+        synchronized(nasOffMemo) {
+            val now = System.currentTimeMillis()
+            if (now - nasOffMemoAt > 1_000) { nasOffMemo.clear(); nasOffMemoAt = now }
+            nasOffMemo[key]?.let { v -> return v }
+        }
+        val v = app.prj007.sources.VpnLink.waitsForUse(u) || app.prj007.sources.VpnLink.ignored(u) ||
+            try { app.prj007.sources.NetIndex.blockedNow(it) } catch (_: Exception) { false }
+        synchronized(nasOffMemo) { nasOffMemo[key] = v }
+        return v
+    }
 
     /** "NAS offline", 3 s, nothing logged (a song picked by hand). */
     /**
@@ -1977,7 +1993,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         // Songs added to the queue later (not in the list) are kept at the end.
         val fullKeys = full.map { qKey(it) }.toHashSet()
         val extra = s.queue.filter { qKey(it) !in fullKeys }
-        val ordered = (full.map { f -> s.queue.firstOrNull { qKey(it) == qKey(f) } ?: f }) + extra
+        // One look-up table, not a search of the whole queue for each of its songs (≈ 7000² before: 3.7 s, 23:12).
+        val inQueue = HashMap<Any, PlayItem>(); s.queue.forEach { q -> inQueue.putIfAbsent(qKey(q), q) }
+        val ordered = (full.map { f -> inQueue[qKey(f)] ?: f }) + extra
         if (store.current.settings.shuffle && orderedQueue != null && cur != null && !isVideo(cur)) {
             orderedQueue = ordered
             val played = s.queue.take(s.index + 1)
