@@ -35,7 +35,7 @@ object SoundCheck {
         val item = player.state.value.item
         fun fail(why: String) = Report("Sound check", listOf("Sound check" to listOf("Result" to why)), "")
         if (item == null) return@withContext fail("Play something first: a song, a video or a radio station (the check listens to what plays).")
-        // The new engine plays it (prj007): the same check, through the new engine's own processing (2026-12-08 17:40).
+        // engine007 plays it (prj007): the same check, through engine007's own processing (2026-12-08 17:40).
         if (player.m3Active) return@withContext runM3(ctx, item, progress)
         if (!NativeAudio.active) return@withContext fail("The app's own sound output isn't in use (Settings → Audio → sound engine is libVLC's), so there is nothing of the app's to check.")
         if (!player.state.value.isPlaying) return@withContext fail("It's paused: press play, then start the check.")
@@ -160,7 +160,7 @@ object SoundCheck {
     private fun fmt(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
     /**
-     * The check on prj007's new engine: 10 s of what the decoder hands the engine and of what its processing makes
+     * The check on prj007's engine007: 10 s of what the decoder hands the engine and of what its processing makes
      * (captured sample by sample in the engine, before the output's own dither), the same passage decoded again with
      * Android's decoder, then the same measures as for the app's native output.
      */
@@ -168,7 +168,7 @@ object SoundCheck {
         val player = App.instance.player
         fun fail(why: String) = Report("Sound check", listOf("Sound check" to listOf("Result" to why)), "")
         if (!player.state.value.isPlaying) return fail("It's paused: press play, then start the check.")
-        val dsp = player.m3Dsp() ?: return fail("The new engine isn't playing now.")
+        val dsp = player.m3Dsp() ?: return fail("engine007 isn't playing now.")
         val seconds = 10
         val posMs = player.state.value.time
         if (!dsp.captureStart(seconds)) return fail("Not enough memory for the capture.")
@@ -186,7 +186,7 @@ object SoundCheck {
             val rate = dsp.capRate
             val encName = when (dsp.capEnc) { androidx.media3.common.C.ENCODING_PCM_FLOAT -> "32-bit float"; androidx.media3.common.C.ENCODING_PCM_24BIT -> "24-bit"; androidx.media3.common.C.ENCODING_PCM_32BIT -> "32-bit"; else -> "16-bit" }
 
-            // Decoding: the new engine's decoder (Media3 → Android's codecs) against Android's decoder read directly.
+            // Decoding: engine007's decoder (Media3 → Android's codecs) against Android's decoder read directly.
             progress("Decoding the file with Android's decoder…")
             val dec = if (item.isRadio) null else try { decode(ctx, item, ((posMs - 4000).coerceAtLeast(0)) * 1000L, seconds + 10) } catch (e: Exception) { null }
             progress("Comparing…")
@@ -195,7 +195,7 @@ object SoundCheck {
             else if (dec == null) decRows += "Android's decoder" to "couldn't open this file (${item.uri.substringBefore(':')})"
             else {
                 decRows += "File (Android reads)" to "${dec.rate} Hz · ${dec.channels} ch · ${dec.encoding}"
-                decRows += "The new engine got" to "$rate Hz · 2 ch · $encName"
+                decRows += "engine007 got" to "$rate Hz · 2 ch · $encName"
                 when {
                     dec.rate != rate -> decRows += "Rate" to "different rates ($rate / ${dec.rate} Hz) — samples can't be compared one to one"
                     dec.channels > 2 -> decRows += "Channels" to "the file has ${dec.channels} channels — not compared"
@@ -210,14 +210,14 @@ object SoundCheck {
                                 else -> "different: up to ${m.maxDiff} of 32768 on ${"%.2f".format(java.util.Locale.US, m.diffPct)} % of samples"
                             }
                             decRows += "Difference level" to (if (m.maxDiff == 0) "none" else db(m.errRms) + " under the music")
-                            if (dec.encodingBits > 16 && dsp.capEnc != androidx.media3.common.C.ENCODING_PCM_16BIT) decRows += "Bit depth" to "more than 16 bits, kept whole by the new engine ($encName)"
+                            if (dec.encodingBits > 16 && dsp.capEnc != androidx.media3.common.C.ENCODING_PCM_16BIT) decRows += "Bit depth" to "more than 16 bits, kept whole by engine007 ($encName)"
                             else if (dec.encodingBits > 16) decRows += "Bit depth" to "the file has more than 16 bits; this phone's decoder gives the engine 16-bit"
                         }
                     }
                 }
             }
 
-            // The new engine's processing: what it made against what it got (same rate, no delay).
+            // engine007's processing: what it made against what it got (same rate, no delay).
             val engRows = ArrayList<Pair<String, String>>()
             engRows += "Digital level" to "left ${db(dsp.capGainL.toDouble())} · right ${db(dsp.capGainR.toDouble())} (ReplayGain, preamps, balance — the app's volume and the phone's act after it)"
             engRows += "Tone (loudness bands)" to if (dsp.capEq) "on" else "off"
@@ -262,7 +262,7 @@ object SoundCheck {
                 else if (treble > 1.5) bwRows += "Treble" to "%.1f dB more from 4 kHz up — sounds brighter".format(java.util.Locale.US, treble)
             }
             val fileRows = ArrayList(fileInfo(ctx, item, newEngine = true))
-            player.m3StreamInfo().takeIf { it.isNotEmpty() }?.let { fileRows += "The new engine reads" to it }
+            player.m3StreamInfo().takeIf { it.isNotEmpty() }?.let { fileRows += "engine007 reads" to it }
 
             val outRows = ArrayList<Pair<String, String>>()
             outRows += "Output" to player.currentOutputName.ifEmpty { "phone default" }
@@ -276,11 +276,11 @@ object SoundCheck {
             outRows += "Phone volume" to "${player.volumeNowPct().toInt()} %"
             outRows += "Phone sound effects" to "an app can't read them; they may apply after the app's sound (e.g. Dolby, Adapt Sound)"
 
-            return Report("Sound check · ${item.title}" + when { item.isRadio -> " (radio)"; !item.isMusic -> " (video)"; else -> "" } + " · new engine",
-                listOf("Source (format, bitrate)" to fileRows, "Decoding (new engine vs Android)" to decRows, "The new engine's processing" to engRows,
+            return Report("Sound check · ${item.title}" + when { item.isRadio -> " (radio)"; !item.isMusic -> " (video)"; else -> "" } + " · engine007",
+                listOf("Source (format, bitrate)" to fileRows, "Decoding (engine007 vs Android)" to decRows, "engine007's processing" to engRows,
                     "The app's corrections now" to (try { player.chainReport() } catch (_: Throwable) { emptyList() }),
                     "Dynamics (measured)" to dynRows, "Bandwidth and tone (measured)" to bwRows, "Output" to outRows),
-                "Captured $seconds s from ${fmt(posMs)} on the new engine. Share or copy this to compare.")
+                "Captured $seconds s from ${fmt(posMs)} on engine007. Share or copy this to compare.")
         } finally { dsp.captureFree() }
     }
 

@@ -220,7 +220,7 @@ object RadioCapture {
                 while (holding.value && isActive) delay(200)
                 var tapped = false; var tapGen = -1
                 try {
-                    // The new engine plays this station: its connection feeds the recording (no second connection).
+                    // engine007 plays this station: its connection feeds the recording (no second connection).
                     tapped = viaTap(url); tapGen = app.prj007.player.RadioTap.gen
                     val next = if (tapped) captureTap(again) { isActive } else capture(target, again) { isActive }
                     again = true
@@ -384,7 +384,7 @@ object RadioCapture {
     /** The song's copy deleted (saved, failed, cancelled). */
     private fun dropJob(p: Pending) { jobs.remove(p.id)?.let { it.close(); it.file.delete() } }
 
-    /** The new engine plays [url] as a plain stream and its connection can still be read from its first byte. */
+    /** engine007 plays [url] as a plain stream and its connection can still be read from its first byte. */
     private fun viaTap(url: String): Boolean {
         val t = app.prj007.player.RadioTap
         if (t.station != url || !App.instance.player.m3Active) return false
@@ -395,7 +395,7 @@ object RadioCapture {
     }
     @Volatile private var tapNoted = ""
 
-    /** Records from the new engine's own connection to the station (RadioTap) — the same bytes, no second download. */
+    /** Records from engine007's own connection to the station (RadioTap) — the same bytes, no second download. */
     private fun captureTap(reconnect: Boolean, alive: () -> Boolean): String? {
         val t = app.prj007.player.RadioTap
         t.wanted = true
@@ -435,7 +435,7 @@ object RadioCapture {
 
     /**
      * Records the stream [input] (its [ct] content type and headers from [hdr]): keeps its audio and the title marks.
-     * Fed by this recording's own connection, or by the new engine's connection to the same station (RadioTap).
+     * Fed by this recording's own connection, or by engine007's connection to the same station (RadioTap).
      */
     private fun record(url: String, ct: String, hdr: (String) -> String?, input: java.io.InputStream, reconnect: Boolean, alive: () -> Boolean): String? {
         run {

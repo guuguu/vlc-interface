@@ -255,8 +255,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         if (!s.rgInfo.startsWith("No RG")) return
         // libVLC's own output: it applies the new value from the next item; the Preamp slider shows it at once.
-        // 2026-12-08 17:37: "the app does the sound" = its own output OR the new engine (was: its own output only, so on the
-        // new engine ReplayGain was taken as libVLC's job — and nobody applied it).
+        // 2026-12-08 17:37: "the app does the sound" = its own output OR engine007 (was: its own output only, so on the
+        // engine007 ReplayGain was taken as libVLC's job — and nobody applied it).
         if (!appDsp()) { _state.value = s.copy(noRgShownDb = store.current.settings.noRgDb); return }
         rgUri = ""
         loadReplayGain(item, s)
@@ -350,7 +350,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     /**
-     * What libVLC itself must know about ReplayGain (a change means a new engine). With the app's own output the app
+     * What libVLC itself must know about ReplayGain (a change means a new libVLC instance). With the app's own output the app
      * applies ReplayGain live, so a change never rebuilds the engine — rebuilding is what made the output fail and
      * drop to libVLC's output when the RGain button was pressed.
      */
@@ -448,25 +448,25 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     // ---------- prj007 engine, step 1: music on Media3 (2026-12-06 22:52) ----------
-    /** The new engine (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
-    private val m3: M3Engine by lazy { m3Made = true; M3Engine(context, m3cb).also { if (m3DevId > 0) it.preferDevice(m3DevId) } }
-    /** The output picked in the app (device id), kept for the new engine even before it exists (2026-12-08 17:37). */
+    /** engine007 (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
+    private val m3: Engine007 by lazy { m3Made = true; Engine007(context, m3cb).also { if (m3DevId > 0) it.preferDevice(m3DevId) } }
+    /** The output picked in the app (device id), kept for engine007 even before it exists (2026-12-08 17:37). */
     @Volatile private var m3DevId = 0
     private var m3Made = false
-    /** The item playing now is on the new engine. */
+    /** The item playing now is on engine007. */
     @Volatile var m3Active = false
         private set
-    /** Songs the new engine couldn't play this run: libVLC plays them. */
+    /** Songs engine007 couldn't play this run: libVLC plays them. */
     private val m3Failed = java.util.Collections.synchronizedSet(HashSet<String>())
-    /** The app's own processing acts on the sound (the native output on libVLC, or the new engine). */
+    /** The app's own processing acts on the sound (the native output on libVLC, or engine007). */
     private fun appDsp(): Boolean = NativeAudio.active || m3Active
 
     private fun useM3(item: PlayItem): Boolean = item.uri !in m3Failed && (
         item.isMusic && store.current.settings.m3Music && item.startMs <= 0 && item.endMs <= 0 ||
-        // Engine step 2 (2026-12-07 00:50): radio on the new engine; libVLC keeps a station the new engine can't play.
+        // Engine step 2 (2026-12-07 00:50): radio on engine007; libVLC keeps a station engine007 can't play.
         item.isRadio && store.current.settings.m3Radio)
 
-    /** Where the new engine reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
+    /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
     private fun m3UrlFor(item: PlayItem): String {
         if (item.isRadio) return item.uri                       // the engine reads playlists / HLS itself
         val cached = app.prj007.sources.Prefetch.localFor(item.uri)
@@ -497,30 +497,30 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun eSetRate(r: Float) { if (m3Active) m3.setRate(r) else mp.setRate(r) }
     private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
     private fun appVolOut(v: Float) { NativeAudio.appVolume(v); if (m3Made) m3.appVol = v }
-    /** The output picked in the app (OutputRouter): the new engine plays there too. */
+    /** The output picked in the app (OutputRouter): engine007 plays there too. */
     fun m3Device(id: Int) { m3DevId = id; if (m3Made) m3.preferDevice(id) }
-    /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or the new engine). */
+    /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or engine007). */
     val metersOn: Boolean get() = NativeAudio.active || m3Active
-    /** Stereo peaks for the meters: from the new engine (matched to what is heard) or the native output. */
+    /** Stereo peaks for the meters: from engine007 (matched to what is heard) or the native output. */
     fun meterPeaks(out: FloatArray) { if (m3Active) m3.peaks(out) else NativeAudio.peaks(out) }
-    /** New engine output bits (16 / 24): applied at once, the song carries on at the same place. */
+    /** engine007 output bits (16 / 24): applied at once, the song carries on at the same place. */
     fun m3Bits(b: Int) { if (m3Made) m3.setBits(b) }
-    /** What the new engine sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
+    /** What engine007 sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
     fun m3OutInfo(): String = if (m3Active) m3.outInfo() else ""
-    /** The new engine's processing while it plays (the Sound check captures through it), else null. */
+    /** engine007's processing while it plays (the Sound check captures through it), else null. */
     fun m3Dsp(): AppDsp? = if (m3Active) m3.dsp else null
-    /** The new engine's stream format now (codec, rate, channels, bitrate). */
+    /** engine007's stream format now (codec, rate, channels, bitrate). */
     fun m3StreamInfo(): String = if (m3Active) m3.streamInfo() else ""
 
-    private val m3cb = object : M3Engine.Callbacks {
+    private val m3cb = object : Engine007.Callbacks {
         override fun m3Playing() {
             if (!m3Active) return
             val s = _state.value
             app.prj007.App.everPlayed = true
             _state.value = s.copy(isPlaying = true, error = "", ended = false, buffering = 100f, userPaused = false)
             failsInRow = 0
-            // 2026-12-08 17:03 (no sound on the new engine): the volume put back here as on libVLC's "playing" — a queue
-            // brought back on opening (loaded paused at volume 0) or a sleep that faded out left the new engine at 0.
+            // 2026-12-08 17:03 (no sound on engine007): the volume put back here as on libVLC's "playing" — a queue
+            // brought back on opening (loaded paused at volume 0) or a sleep that faded out left engine007 at 0.
             if (startPaused) { startPaused = false; appVolOut(appVolume * fadeK); pause() }
             if (!ducked) eSetVolume((100 * fadeK).toInt())
             appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
@@ -528,13 +528,13 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (!offsetsApplied) {
                 offsetsApplied = true
                 s.item?.takeIf { !it.isRadio && it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") }?.let { item ->
-                    ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true, "Playing ${item.title} (new engine)")
+                    ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true, "Playing ${item.title} (engine007)")
                 }
                 // The station's stream as the engine got it (codec, rate, channels, bitrate — the station's icy-br when the
                 // stream doesn't say) and what goes to the output; and whether the recording shares the connection.
                 s.item?.takeIf { it.isRadio }?.let {
                     val info = m3.streamInfo().let { i -> if ("kbps" in i) i else listOf(i, RadioTap.headers["icy-br"]?.substringBefore(',')?.trim()?.takeIf { b -> b.isNotEmpty() }?.let { b -> "$b kbps" } ?: "").filter { x -> x.isNotEmpty() }.joinToString(" · ") }
-                    ServerLog.log("sound-engine", "m3", "Media3", "", true, "Station \"${it.title}\" on the new engine: ${info.ifEmpty { "stream" }} → ${m3.outInfo()}" +
+                    ServerLog.log("sound-engine", "engine007", "Media3", "", true, "Station \"${it.title}\" on engine007: ${info.ifEmpty { "stream" }} → ${m3.outInfo()}" +
                         if (RadioTap.station == it.uri) " · recording shares the connection" else "", it.uri)
                 }
             }
@@ -558,7 +558,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         override fun m3Buffering(pct: Float) { if (m3Active) _state.value = _state.value.copy(buffering = pct) }
         override fun m3Note(msg: String, ok: Boolean) {
-            ServerLog.log("sound-engine", "m3", "Media3", "", ok, msg, _state.value.item?.uri ?: "")
+            ServerLog.log("sound-engine", "engine007", "Media3", "", ok, msg, _state.value.item?.uri ?: "")
         }
         override fun m3Meta(nowPlaying: String, station: String) {
             if (!m3Active) return
@@ -578,13 +578,13 @@ class PlayerController(private val context: Context, private val store: Store) {
             // A station's connection lost / refused: shown as the station's error; the radio watch reconnects every 5 s
             // for the time set in Settings → Radio, then goes to the next station — the same rules as with libVLC.
             if (item.isRadio && io) {
-                ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": stream lost on the new engine ($msg)")
+                ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": stream lost on engine007 ($msg)")
                 _state.value = s.copy(isPlaying = false, error = "Stream lost: $msg")
                 return
             }
-            // Not played by the new engine (a format the phone can't decode, a read error): libVLC plays it, at the same place.
+            // Not played by engine007 (a format the phone can't decode, a read error): libVLC plays it, at the same place.
             m3Failed += item.uri
-            ServerLog.log("sound-engine", "m3", "Media3", "", false, "New engine couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
+            ServerLog.log("sound-engine", "engine007", "Media3", "", false, "engine007 couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
             val at = s.time.coerceAtLeast(0)
             main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at) }
         }
@@ -611,7 +611,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val right = total + if (bal < 0) att(1f + bal / 100f) else 0f
         if (m3Active) {
             fun lin(db: Float) = if (db <= -60f) 0f else 10f.pow(db / 20f)
-            // The new engine's own processing: level, balance, loudness bands and treble in one update.
+            // engine007's own processing: level, balance, loudness bands and treble in one update.
             m3.dsp.set(lin(left), lin(right), total > 0f, currentToneGains())
             return
         }
@@ -714,7 +714,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (now - clipCheckAt < 1_000L) return
         clipCheckAt = now
         val item = _state.value.item ?: return
-        // The over count of whichever does the sound: the new engine's own processing, or the app's native output.
+        // The over count of whichever does the sound: engine007's own processing, or the app's native output.
         val (overF, overP) = if (m3Active) m3.dsp.overFrames to m3.dsp.overPeak else (NativeAudio.stats() ?: return).let { it.overFrames to it.overPeak }
         if (clipItem !== item) { clipItem = item; clipBase = overF; clipFrames = 0L; clipPeak = 0f; clipLogged = false; return }
         if (clipBase < 0L || overF < clipBase) { clipBase = overF; return }        // the engine's counts restarted
@@ -883,7 +883,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             ", ±${"%.0f".format(set.trebleMaxDb)} dB at ±5" + (if (set.trebleHz < 3000 && set.trebleType == "shelf") " — a shelf this low also moves the upper mids (sound can turn dull / bright)" else "")
         // Volumes and format chosen by the app.
         r += "Phone volume / app volume" to "${volumeNowPct().toInt()} % / ${"%.0f".format(appVolume * 100)} %"
-        r += "Sound engine" to if (m3Active) "new engine (Media3, prj007) — " + m3.outInfo() else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
+        r += "Sound engine" to if (m3Active) "engine007 (Media3) — " + m3.outInfo() else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
         r += "libVLC → app" to "16-bit PCM (libVLC's output for apps; files with more bits are cut to 16 before the engine)"
         r += "Network buffer" to (if (radio) "5 s" else if (music) "8 s" else "4 s") + " (libVLC network caching)"
         return r
@@ -1225,7 +1225,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val s = _state.value
         if (s.item == null) return
         if (s.item.isRadio) { noRgChanged(); return }
-        // App output: on / off applied at once on the playing song, no reload, no new engine.
+        // App output: on / off applied at once on the playing song, no reload, no new libVLC instance.
         if (NativeAudio.active) {
             loadReplayGain(s.item, s)
             if (store.current.settings.rgMode == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
@@ -1736,7 +1736,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun freshOutputBeforePlay() {
         val since = pausedSince
         pausedSince = 0L
-        // The new engine: its corrections put on again before the sound (this used to return before them).
+        // engine007: its corrections put on again before the sound (this used to return before them).
         if (m3Active) { applySoundChain(); return }
         if (!NativeAudio.active) { if (store.current.settings.soundEngine != "libvlc") main.postDelayed({ if (!NativeAudio.active) applySoundEngine() }, 300); return }
         if (since > 0L && System.currentTimeMillis() - since > 2_000) NativeAudio.outputChanged()
@@ -3015,7 +3015,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 200)
             return
         }
-        // prj007 step 1: music on the new engine (its address only — no libVLC media made); else libVLC as before.
+        // prj007 step 1: music on engine007 (its address only — no libVLC media made); else libVLC as before.
         val m3Url: String? = if (useM3(item)) try { m3UrlFor(item) } catch (_: Exception) { null } else null
         val media = if (m3Url != null) null else try { makeMedia(item, s0, useBridge = item.smbVersion == "SMB1") } catch (e: Exception) {
             // The file can't be opened at all (gone, moved, phone permission lost…): say so and go on with the next one,
@@ -3057,7 +3057,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // log showed the app's own sound output losing the sound after song changes since then ("libVLC delivered no
         // sound to the app" → switched to libVLC's output). The old item is closed by setMedia here again, as before.)
         if (m3Url != null) {
-            mp.stop()                                   // libVLC silent while the new engine plays
+            mp.stop()                                   // libVLC silent while engine007 plays
             m3Active = true
         } else {
             if (m3Made) m3.stop()
@@ -3106,7 +3106,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         endHandled = false; lastTick = 0L; netOpenAt = System.currentTimeMillis(); netNoSoundSince = 0L
         if (m3Url != null) {
             m3.setBits(store.current.settings.m3Bits)
-            // Loaded paused: the new engine opens it without playing — not a moment of sound (libVLC has to start and
+            // Loaded paused: engine007 opens it without playing — not a moment of sound (libVLC has to start and
             // pause, behind the app's volume at 0).
             val play = !startPaused
             if (item.isRadio) m3.openRadio(m3Url, play) else m3.open(m3Url, pendingSeek.coerceAtLeast(0), play)
@@ -4166,7 +4166,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 val s = _state.value
                 if (s.sleepUntil > 0 && System.currentTimeMillis() >= s.sleepUntil) sleepStop()
                 val item = s.item
-                if (item != null && item.isRadio && !m3Active) {     // new engine: its own callback (m3Meta)
+                if (item != null && item.isRadio && !m3Active) {     // engine007: its own callback (m3Meta)
                     val m = mp.media
                     // The song the station announces (stream tags), and the station's own announced name.
                     // Some streams put the song into the title field instead: "Artist - Song" there counts as the song.

@@ -1232,7 +1232,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     CardBox {
                         Column(Modifier.explain("Sound check")) {
                             ValueRow("Sound check", if (scStep.isNotEmpty()) scStep else
-                                "While a song, video or radio station plays: 10 s of what the decoder gives the app's sound processing (the new engine, or libVLC and the app's " +
+                                "While a song, video or radio station plays: 10 s of what the decoder gives the app's sound processing (engine007, or libVLC and the app's " +
                                 "output) and what goes to Android are compared with the same passage decoded by Android's own decoder — decoding, processing, rate conversion, output, Bluetooth",
                                 if (scStep.isNotEmpty()) "…" else "Start") {
                                 if (scStep.isEmpty()) scopeL.launch {
@@ -1442,40 +1442,40 @@ fun DeviceSoundList() {
     val na = app.prj007.player.NativeAudio
     SectionTitle("Sound engine")
     CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-        // prj007 step 1 (2026-12-06 22:52): music on the new engine; libVLC kept for radio and videos (and as a fall-back).
+        // prj007 step 1 (2026-12-06 22:52): music on engine007; libVLC kept for radio and videos (and as a fall-back).
         // Helpers (2026-12-07 01:04): long press on a name; once per session by themselves on a change (Helpers on for Audio).
         var engHelp by remember { mutableStateOf("") }
         if (engHelp.isNotEmpty()) HelperDialog(engHelp, SettingHelp.text(engHelp, "")) { engHelp = "" }
         Text("Music engine", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Music engine"))
         Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-            listOf(true to "New engine", false to "libVLC").forEach { (k, l) ->
+            listOf(true to "engine007", false to "libVLC").forEach { (k, l) ->
                 Pill(l, selected = st.settings.m3Music == k) {
                     store.update { it.copy(settings = it.settings.copy(m3Music = k)) }
                     if (AutoHelp.ok("audio", "Music engine")) engHelp = "Music engine"
                 }
             }
         }
-        Text(if (App.instance.player.m3Active) "Playing now on the new engine (Media3) — the app's own sound processing; a song or station it can't play goes to libVLC by itself"
-            else "Songs on the new engine from the next song on; videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
-        // Engine step 2 (2026-12-07 00:50): radio on the new engine.
+        Text(if (App.instance.player.m3Active) "Playing now on engine007 (Media3) — the app's own sound processing; a song or station it can't play goes to libVLC by itself"
+            else "Songs on engine007 from the next song on; videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
+        // Engine step 2 (2026-12-07 00:50): radio on engine007.
         Text("Radio engine", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Radio engine"))
         Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-            listOf(true to "New engine", false to "libVLC").forEach { (k, l) ->
+            listOf(true to "engine007", false to "libVLC").forEach { (k, l) ->
                 Pill(l, selected = st.settings.m3Radio == k) {
                     store.update { it.copy(settings = it.settings.copy(m3Radio = k)) }
                     if (AutoHelp.ok("audio", "Radio engine")) engHelp = "Radio engine"
                 }
             }
         }
-        Text("Stations on the new engine from the next station on (Icecast / Shoutcast, .pls / .m3u / .xspf, HLS); one it can't play goes to libVLC by itself",
+        Text("Stations on engine007 from the next station on (Icecast / Shoutcast, .pls / .m3u / .xspf, HLS); one it can't play goes to libVLC by itself",
             color = C.muted, fontSize = 12.sp)
         if (st.settings.m3Music || st.settings.m3Radio) {
-            Text("New engine output", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("New engine output"))
+            Text("engine007 output", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("engine007 output"))
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                 listOf(24 to "24-bit", 16 to "16-bit").forEach { (k, l) ->
                     Pill(l, selected = st.settings.m3Bits == k) {
                         store.update { it.copy(settings = it.settings.copy(m3Bits = k)) }
-                        if (AutoHelp.ok("audio", "New engine output")) engHelp = "New engine output"
+                        if (AutoHelp.ok("audio", "engine007 output")) engHelp = "engine007 output"
                         App.instance.player.m3Bits(k)
                     }
                 }
@@ -1500,7 +1500,7 @@ fun DeviceSoundList() {
             }
         }
         val m3on = App.instance.player.m3Active
-        Text(if (m3on) "In use: new engine — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active"
+        Text(if (m3on) "In use: engine007 — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active"
             else if (na.active) "In use: app output — balance, preamp and stereo meters active"
             else "In use: libVLC output (" + na.reason.ifEmpty { "not attached" } + ") — balance may not apply on every phone, no meters",
             color = if (m3on || na.active) C.muted else C.bad, fontSize = 12.sp)

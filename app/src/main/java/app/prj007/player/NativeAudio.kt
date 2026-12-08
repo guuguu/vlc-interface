@@ -50,11 +50,11 @@ object NativeAudio {
     private external fun setVisAhead(ms: Int)
     private external fun feedVis(buf: FloatArray, frames: Int, rate: Int, whenUs: Long)
 
-    /** Last time the new engine fed the visualisations (ms). */
+    /** Last time engine007 fed the visualisations (ms). */
     @Volatile private var fedAt = 0L
-    /** The visualisations have sound to show: the native output, or the new engine feeding them (2026-12-07 01:26). */
+    /** The visualisations have sound to show: the native output, or engine007 feeding them (2026-12-07 01:26). */
     val visLive: Boolean get() = active || System.currentTimeMillis() - fedAt < 2_000
-    /** The new engine's samples for the visualisations (stereo, interleaved), to be heard at [whenUs] (monotonic µs). */
+    /** engine007's samples for the visualisations (stereo, interleaved), to be heard at [whenUs] (monotonic µs). */
     fun feed(buf: FloatArray, frames: Int, rate: Int, whenUs: Long) {
         if (!loaded || frames <= 0) return
         try { feedVis(buf, frames, rate, whenUs); fedAt = System.currentTimeMillis() } catch (_: Throwable) {}
@@ -75,11 +75,11 @@ object NativeAudio {
     fun appVolume(v: Float) { if (active) try { setAppVolume(v) } catch (_: Throwable) {} }
 
     /** Plays on this device (AudioDeviceInfo id; 0 = Android's default). */
-    /** The app does the sound itself: its own output, or prj007's new engine playing now (2026-12-08 17:37). */
+    /** The app does the sound itself: its own output, or prj007's engine007 playing now (2026-12-08 17:37). */
     val appSound: Boolean get() = active || try { app.prj007.App.instance.player.m3Active } catch (_: Throwable) { false }
 
     fun device(id: Int) {
-        try { app.prj007.App.instance.player.m3Device(id) } catch (_: Throwable) {}     // prj007: the new engine too
+        try { app.prj007.App.instance.player.m3Device(id) } catch (_: Throwable) {}     // prj007: engine007 too
         if (active) try { setDevice(id) } catch (_: Throwable) {}
     }
 

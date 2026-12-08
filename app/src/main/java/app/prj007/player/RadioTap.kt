@@ -9,14 +9,14 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * One connection per station (2026-12-07 01:04): the new engine's own stream connection also feeds the recording kept
+ * One connection per station (2026-12-07 01:04): engine007's own stream connection also feeds the recording kept
  * for saving songs (RadioCapture), instead of a second connection to the same station — half the data, and the
  * recording holds exactly what is heard. The bytes are handed over raw (ICY title blocks included, as the recording
  * reads them); the engine never waits for the recording. If the recording falls far behind, the tap lets go and the
  * recording goes back to its own connection.
  */
 object RadioTap {
-    /** The station (its address as in the queue) the new engine plays now as a plain stream; "" = none (HLS, songs…). */
+    /** The station (its address as in the queue) engine007 plays now as a plain stream; "" = none (HLS, songs…). */
     @Volatile var station = ""
     /** The recording reads from the tap (else the bytes aren't kept at all). */
     @Volatile var wanted = false

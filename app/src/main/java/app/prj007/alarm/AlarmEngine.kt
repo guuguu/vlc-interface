@@ -169,7 +169,7 @@ object AlarmEngine {
         val t0 = System.currentTimeMillis()
         var quietSince = 0L
         // Heard = playing AND the play clock moving (2026-12-07 01:23): a station stalled with its connection still open
-        // stays "playing" on the new engine — the clock stands still then, so the next step comes after 15 s as it should.
+        // stays "playing" on engine007 — the clock stands still then, so the next step comes after 15 s as it should.
         var lastT = -1L; var lastMoveAt = System.currentTimeMillis()
         while (scope.isActive && _ui.value.phase == "ringing") {
             val el = (System.currentTimeMillis() - t0) / 1000f

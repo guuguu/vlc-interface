@@ -188,11 +188,11 @@ data class Settings(
     val shuffle: Boolean = false,
     /** "app" = the app's own output (balance, preamp, meters), falls back by itself; "libvlc" = libVLC's output. */
     val soundEngine: String = "app",
-    /** prj007: music on the new engine (Media3); off = libVLC. */
+    /** prj007: music on engine007 (Media3); off = libVLC. */
     val m3Music: Boolean = true,
-    /** prj007: new engine output bits — 24 (float, the decoder's full resolution) or 16 (dithered). */
+    /** prj007: engine007 output bits — 24 (float, the decoder's full resolution) or 16 (dithered). */
     val m3Bits: Int = 24,
-    /** prj007 step 2: radio stations on the new engine (Media3); off = libVLC. */
+    /** prj007 step 2: radio stations on engine007 (Media3); off = libVLC. */
     val m3Radio: Boolean = true,
     /** Picture colour: hue −180…180°, saturation 0…3 (1 = unchanged). */
     val pictureHue: Float = 0f,

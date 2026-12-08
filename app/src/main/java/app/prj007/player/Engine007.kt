@@ -39,14 +39,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * prj007's own engine, step 1: music (2026-12-06 22:52). Android's Media3 player decodes (the phone's decoders: FLAC,
+ * engine007 — prj007's own engine (named 2026-12-08 17:43). Step 1: music (2026-12-06 22:52); step 2: radio (2026-12-07). Android's Media3 player decodes (the phone's decoders: FLAC,
  * MP3, AAC / M4A, Opus, Vorbis, WAV …); the app's sound processing — the same as in the app's native engine (prj007audio.c):
  * level and balance (Preamp, ReplayGain, per-output Preamp), the 10 Loudness bands, the Treble band (shelf / peak) and
  * a limiter on overs — runs on every buffer in [AppDsp]. NAS songs come through the app's own SMB / SFTP bridges
  * (local HTTP), phone songs by their content address. Radio and videos stay on libVLC until steps 2 and 3.
  */
 @UnstableApi
-class M3Engine(private val ctx: Context, private val cb: Callbacks) {
+class Engine007(private val ctx: Context, private val cb: Callbacks) {
     interface Callbacks {
         fun m3Playing()
         fun m3Paused()
@@ -171,7 +171,7 @@ class M3Engine(private val ctx: Context, private val cb: Callbacks) {
         val p = exo ?: return
         val was = active; val pos = p.currentPosition; val play = p.playWhenReady
         stopTicks(); p.release(); exo = null
-        cb.m3Note("24-bit output didn't play right on this phone — the new engine plays 16-bit until the app restarts", false)
+        cb.m3Note("24-bit output didn't play right on this phone — engine007 plays 16-bit until the app restarts", false)
         if (was) reopen(pos, play)
     }
 
@@ -440,7 +440,7 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
 }
 
 /**
- * The app's sound processing for the new engine, in float whatever comes in (16-bit, 24-bit, 32-bit or float samples);
+ * The app's sound processing for engine007, in float whatever comes in (16-bit, 24-bit, 32-bit or float samples);
  * written back in the same format — TPDF dither when that's 16-bit. Same filters as the native engine (prj007audio.c):
  * 10 peaking bands at 60 … 16 000 Hz for Loudness, one high shelf or peak for Treble, gains gliding buffer by buffer
  * and the level ramping inside each buffer (no clicks), a soft limiter on overs. Peaks are kept every 10 ms with their
