@@ -255,7 +255,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         if (!s.rgInfo.startsWith("No RG")) return
         // libVLC's own output: it applies the new value from the next item; the Preamp slider shows it at once.
-        if (!NativeAudio.active) { _state.value = s.copy(noRgShownDb = store.current.settings.noRgDb); return }
+        // 2026-12-08 17:37: "the app does the sound" = its own output OR the new engine (was: its own output only, so on the
+        // new engine ReplayGain was taken as libVLC's job — and nobody applied it).
+        if (!appDsp()) { _state.value = s.copy(noRgShownDb = store.current.settings.noRgDb); return }
         rgUri = ""
         loadReplayGain(item, s)
     }
@@ -274,7 +276,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             // Radio (2026-11-28 11:01): a stream never has ReplayGain, so it always takes the "Songs without ReplayGain"
             // correction while ReplayGain is on — nothing is read, scanned or written for it.
             _state.value = _state.value.copy(noRgShownDb = if (item.isRadio && set.rgMode != "off") set.noRgDb else 0f)
-            rgDb = if (!item.isMusic || set.rgMode == "off" || !NativeAudio.active) 0f else {
+            rgDb = if (!item.isMusic || set.rgMode == "off" || !appDsp()) 0f else {
                 val k = app.prj007.sources.ReplayGain.known(item.uri)
                 val album = rgModeFor(s) == "album"
                 val g = if (album) k?.albumGain ?: k?.trackGain else k?.trackGain ?: k?.albumGain
@@ -291,7 +293,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (!item.isMusic || set.rgMode == "off") return
         askRgWriteAccess(item)
         rgLookAhead()
-        if (!NativeAudio.active) {
+        if (!appDsp()) {
             // libVLC's own output applies ReplayGain itself; the line still shows the song's value from its tags.
             val m = rgModeFor(s)
             _state.value = _state.value.copy(rgInfo = "RG $m (libVLC)")
@@ -431,7 +433,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     // ---------- sound chain: general preamp + per-device preamp + per-device balance ----------
 
     private fun setupSoundChain() {
-        if (NativeAudio.active) { dp?.release(); dp = null; applySoundChain(); return }
+        if (NativeAudio.active || m3Active) { dp?.release(); dp = null; applySoundChain(); return }
         try {
             dp?.release()
             val cfg = DynamicsProcessing.Config.Builder(
@@ -447,7 +449,9 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     // ---------- prj007 engine, step 1: music on Media3 (2026-12-06 22:52) ----------
     /** The new engine (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
-    private val m3: M3Engine by lazy { m3Made = true; M3Engine(context, m3cb) }
+    private val m3: M3Engine by lazy { m3Made = true; M3Engine(context, m3cb).also { if (m3DevId > 0) it.preferDevice(m3DevId) } }
+    /** The output picked in the app (device id), kept for the new engine even before it exists (2026-12-08 17:37). */
+    @Volatile private var m3DevId = 0
     private var m3Made = false
     /** The item playing now is on the new engine. */
     @Volatile var m3Active = false
@@ -494,7 +498,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
     private fun appVolOut(v: Float) { NativeAudio.appVolume(v); if (m3Made) m3.appVol = v }
     /** The output picked in the app (OutputRouter): the new engine plays there too. */
-    fun m3Device(id: Int) { if (m3Made) m3.preferDevice(id) }
+    fun m3Device(id: Int) { m3DevId = id; if (m3Made) m3.preferDevice(id) }
     /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or the new engine). */
     val metersOn: Boolean get() = NativeAudio.active || m3Active
     /** Stereo peaks for the meters: from the new engine (matched to what is heard) or the native output. */
@@ -537,7 +541,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (!m3Active) return
             val s = _state.value
             lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ms)
-            if (s.isPlaying) toneTick(lastTick)
+            if (s.isPlaying) { toneTick(lastTick); clipTick(lastTick) }
             val it0 = s.item
             if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {
                 nasSeenAt = lastTick; try { app.prj007.sources.NetIndex.sawWorking(it0) } catch (_: Exception) {}
@@ -706,11 +710,12 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (now - clipCheckAt < 1_000L) return
         clipCheckAt = now
         val item = _state.value.item ?: return
-        val st = NativeAudio.stats() ?: return
-        if (clipItem !== item) { clipItem = item; clipBase = st.overFrames; clipFrames = 0L; clipPeak = 0f; clipLogged = false; return }
-        if (clipBase < 0L || st.overFrames < clipBase) { clipBase = st.overFrames; return }        // new engine: counts restarted
-        val n = st.overFrames - clipBase
-        if (st.overPeak > clipPeak) clipPeak = st.overPeak
+        // The over count of whichever does the sound: the new engine's own processing, or the app's native output.
+        val (overF, overP) = if (m3Active) m3.dsp.overFrames to m3.dsp.overPeak else (NativeAudio.stats() ?: return).let { it.overFrames to it.overPeak }
+        if (clipItem !== item) { clipItem = item; clipBase = overF; clipFrames = 0L; clipPeak = 0f; clipLogged = false; return }
+        if (clipBase < 0L || overF < clipBase) { clipBase = overF; return }        // the engine's counts restarted
+        val n = overF - clipBase
+        if (overP > clipPeak) clipPeak = overP
         if (n > clipFrames) {
             clipFrames = n
             // Logged a moment after the first over (2 s more of counting, so the line says how much), once per song / station.
@@ -727,7 +732,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val set = st.settings
         val dev = currentOutputName
         fun db(v: Float) = (if (v > 0f) "+" else if (v < 0f) "−" else "") + "%.1f".format(java.util.Locale.US, kotlin.math.abs(v)) + " dB"
-        val rate = (NativeAudio.stats()?.rate ?: 0L).coerceAtLeast(1L)
+        val rate = (if (m3Active) m3.dsp.rate.toLong() else NativeAudio.stats()?.rate ?: 0L).coerceAtLeast(1L)
         val peakDb = if (clipPeak > 0f) 20f * log10(clipPeak) else 0f
         val kind = when { item.isRadio -> "station"; item.isMusic -> "song"; else -> "video" }
         val msg = "$what — $kind \"${item.title}\"" + (if (item.artist.isNotEmpty()) " · ${item.artist}" else "") +
@@ -1727,6 +1732,8 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun freshOutputBeforePlay() {
         val since = pausedSince
         pausedSince = 0L
+        // The new engine: its corrections put on again before the sound (this used to return before them).
+        if (m3Active) { applySoundChain(); return }
         if (!NativeAudio.active) { if (store.current.settings.soundEngine != "libvlc") main.postDelayed({ if (!NativeAudio.active) applySoundEngine() }, 300); return }
         if (since > 0L && System.currentTimeMillis() - since > 2_000) NativeAudio.outputChanged()
         applySoundChain()
@@ -3931,7 +3938,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             MediaPlayer.Event.EndReached -> { handleEnd(s) }
             MediaPlayer.Event.TimeChanged -> {
                 lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ev.timeChanged)
-                if (s.isPlaying) { toneTick(lastTick); if (NativeAudio.active) clipTick(lastTick) }
+                if (s.isPlaying) { toneTick(lastTick); if (NativeAudio.active || m3Active) clipTick(lastTick) }
                 // A NAS song playing on is proof its NAS answers (08:54): noted every 10 s, no network check needed.
                 val it0 = s.item
                 if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {

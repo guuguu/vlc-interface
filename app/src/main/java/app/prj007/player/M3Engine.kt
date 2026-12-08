@@ -460,6 +460,10 @@ class AppDsp {
     @Volatile private var trebleW = 0.6f
     @Volatile private var trebleGen = 1
     @Volatile var info = ""
+    /** Clipping (2026-12-08 17:37): frames that went over full scale before the limiter, and the highest level then. */
+    @Volatile var overFrames = 0L
+    @Volatile var overPeak = 0f
+    val rate: Int get() = sr
     /** Output position (buffers' time, µs) last read by the player, and when (System.nanoTime). */
     @Volatile var posUs = Long.MIN_VALUE
     @Volatile var posAtNs = 0L
@@ -474,6 +478,7 @@ class AppDsp {
     private var rnd = 22222
     // Visualisations (2026-12-07 01:26): the samples as they come in, in ~23 ms blocks, each stamped with when it's heard.
     private val visBuf = FloatArray(2048); private var visN = 0; private var visStart = 0
+    private var overThis = false
 
     /** Level (linear, per side), limiter on/off, 10 band gains in dB + the 11th value: treble in dB. */
     fun set(l: Float, r: Float, lim: Boolean, eq: FloatArray) {
@@ -637,11 +642,14 @@ class AppDsp {
                 val s = read(inp)
                 if (c == 0) { visBuf[visN * 2] = s; if (ch == 1) visBuf[visN * 2 + 1] = s } else if (c == 1) visBuf[visN * 2 + 1] = s
                 var y = run(s, if (c == 0) 0 else 1) * (if (c == 0) l else r)
-                if (lim || abs(y) > 0.9f) y = soft(y)
+                val ay = abs(y)
+                if (ay > 0.999f) { overThis = true; if (ay > overPeak) overPeak = ay }
+                if (lim || ay > 0.9f) y = soft(y)
                 if (c == 0) { if (abs(y) > pl) pl = abs(y) } else if (abs(y) > pr) pr = abs(y)
                 write(out, y)
             }
             if (ch == 1) pr = pl
+            if (overThis) { overFrames++; overThis = false }
             if (++visN == 1024 || i == frames - 1) { visOut(ptsUs + visStart * 1_000_000L / sr); visN = 0 }
             if (i - chunkStart + 1 >= chunk || i == frames - 1) {
                 note(ptsUs + chunkStart * 1_000_000L / sr, pl.coerceAtMost(1f), pr.coerceAtMost(1f))

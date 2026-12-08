@@ -156,7 +156,7 @@ class OutputRouter(private val context: Context) {
             else if (System.currentTimeMillis() - goneSince > 6_000) drop("disconnected")
         } else goneSince = 0L
         // Same device, new number (reconnected): the sound engine follows it.
-        if (chosenDev != null && chosenDev.id > 0 && chosenDev.id != appliedId && NativeAudio.active) { appliedId = chosenDev.id; NativeAudio.device(chosenDev.id) }
+        if (chosenDev != null && chosenDev.id > 0 && chosenDev.id != appliedId && NativeAudio.appSound) { appliedId = chosenDev.id; NativeAudio.device(chosenDev.id) }
         if (chosenDev != null) for (i in list.indices) list[i] = list[i].copy(active = list[i].key == chosenDev.key)
         if (list.none { it.active }) {
             // Fallback: Bluetooth > wired > speaker, which is Android's usual media priority.
@@ -191,7 +191,7 @@ class OutputRouter(private val context: Context) {
         // Picked by hand with the start volume to be set there: silent until it is (2026-11-30 15:33).
         try { if (app.prj007.App.instance.store.current.settings.startVolOnOutput && active?.name != d.name) app.prj007.App.instance.player.muteFor(700) } catch (_: Throwable) {}
         if (!d.connected) { openBluetoothSettings(); return }
-        if (NativeAudio.active && d.id > 0) {
+        if (NativeAudio.appSound && d.id > 0) {
             chosen = d.key; appliedId = d.id; goneSince = 0L
             prefs.edit().putString("chosen", d.key).apply()
             NativeAudio.device(d.id)
@@ -205,7 +205,7 @@ class OutputRouter(private val context: Context) {
      * (e.g. phone speaker chosen while Bluetooth is connected). Android's volume (buttons, swipe) then
      * changes the other device, so the app's own volume is used instead.
      */
-    val overriding: Boolean get() = chosen != null && NativeAudio.active && chosen != lastRouted
+    val overriding: Boolean get() = chosen != null && NativeAudio.appSound && chosen != lastRouted
 
     /** Opens Android's media output switcher for this app, or Bluetooth settings on older systems. */
     fun openSwitcher(): Boolean {
@@ -231,7 +231,7 @@ class OutputRouter(private val context: Context) {
     fun reapply() {
         val k = chosen ?: return
         val d = _devices.value.firstOrNull { it.key == k && it.connected } ?: return
-        if (NativeAudio.active && d.id > 0) { appliedId = d.id; try { NativeAudio.device(d.id) } catch (_: Throwable) {} }
+        if (NativeAudio.appSound && d.id > 0) { appliedId = d.id; try { NativeAudio.device(d.id) } catch (_: Throwable) {} }
     }
 
     fun volumePercent(): Int {

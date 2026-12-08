@@ -75,6 +75,9 @@ object NativeAudio {
     fun appVolume(v: Float) { if (active) try { setAppVolume(v) } catch (_: Throwable) {} }
 
     /** Plays on this device (AudioDeviceInfo id; 0 = Android's default). */
+    /** The app does the sound itself: its own output, or prj007's new engine playing now (2026-12-08 17:37). */
+    val appSound: Boolean get() = active || try { app.prj007.App.instance.player.m3Active } catch (_: Throwable) { false }
+
     fun device(id: Int) {
         try { app.prj007.App.instance.player.m3Device(id) } catch (_: Throwable) {}     // prj007: the new engine too
         if (active) try { setDevice(id) } catch (_: Throwable) {}

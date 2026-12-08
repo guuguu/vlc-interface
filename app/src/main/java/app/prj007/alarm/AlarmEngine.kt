@@ -225,7 +225,7 @@ object AlarmEngine {
             val r = App.instance.output
             r.refresh()
             val d = r.devices.value.firstOrNull { if (a.output == "speaker") it.kind == OutputKind.SPEAKER else it.key == a.output } ?: return
-            if (d.connected && !d.active && NativeAudio.active && d.id > 0) r.select(d)
+            if (d.connected && !d.active && NativeAudio.appSound && d.id > 0) r.select(d)
         } catch (_: Exception) {}
     }
 

@@ -1499,9 +1499,11 @@ fun DeviceSoundList() {
                 }
             }
         }
-        Text(if (na.active) "In use: app output — balance, preamp and stereo meters active"
+        val m3on = App.instance.player.m3Active
+        Text(if (m3on) "In use: new engine — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active"
+            else if (na.active) "In use: app output — balance, preamp and stereo meters active"
             else "In use: libVLC output (" + na.reason.ifEmpty { "not attached" } + ") — balance may not apply on every phone, no meters",
-            color = if (na.active) C.muted else C.bad, fontSize = 12.sp)
+            color = if (m3on || na.active) C.muted else C.bad, fontSize = 12.sp)
         if (na.active) {
             var diag by remember { mutableStateOf("") }
             LaunchedEffect(Unit) { while (true) { diag = na.stats()?.toString() ?: ""; kotlinx.coroutines.delay(1000) } }
