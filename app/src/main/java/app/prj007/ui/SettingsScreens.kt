@@ -1211,6 +1211,20 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 "logs" -> {
             // Logs, by kind. Each page has Errors only / Empty log / Share / Save to NAS.
             SectionTitle("Logs")
+            // Two main switches (2026-12-08 22:58): everyday logs and debugging logs; both off — nothing is logged at all.
+            run {
+                var logHelp by remember { mutableStateOf("") }
+                if (logHelp.isNotEmpty()) HelperDialog(logHelp, SettingHelp.text(logHelp, "")) { logHelp = "" }
+                CardBox {
+                    ToggleRow("Common logs", "Player, crashes, deleted files, ReplayGain, mobile data", s.logsCommon) { on ->
+                        set(s.copy(logsCommon = on)); if (AutoHelp.ok("logs", "Common logs")) logHelp = "Common logs" }
+                    Divider()
+                    ToggleRow("Debugging logs", "Network servers and indexing, sound engine, radio pictures, screen freezes", s.logsDebug) { on ->
+                        set(s.copy(logsDebug = on)); if (AutoHelp.ok("logs", "Debugging logs")) logHelp = "Debugging logs" }
+                }
+                if (!s.logsCommon && !s.logsDebug) Text("Nothing is logged now — not even errors or crashes.", color = C.bad, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            }
             // One zip with every log, the app's system log, why it ended the last times and the phone / app details
             // (no passwords), saved where you choose — to send for a problem report.
             run {

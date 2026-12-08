@@ -76,9 +76,20 @@ object ServerLog {
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "prj007-log").apply { isDaemon = true } }
     private val lineCount = HashMap<String, Int>()
 
+    /** Everyday logs: what happened that you may want to look back on. Everything else is a debugging log. */
+    private val COMMON = setOf("player", "crashes", DELETED, REPLAYGAIN, "mobile-data")
+
+    /** Debugging log or everyday log, by the switches on top of Settings → Logs (2026-12-08 22:58). */
+    fun kept(key: String, action: String): Boolean {
+        val set = try { app.prj007.App.instance.store.current.settings } catch (_: Throwable) { return true }
+        val debug = key !in COMMON || action == "stall"
+        return if (debug) set.logsDebug else set.logsCommon
+    }
+
     fun add(host: String, e: LogEntry) {
         if (!::dir.isInitialized) return
         val key = keyOf(host)
+        if (!kept(key, e.action)) return
         val line = JSONObject().put("at", e.at).put("action", e.action).put("protocol", e.protocol).put("user", e.user)
             .put("ok", e.ok).put("message", e.message).put("detail", e.detail).put("ms", e.ms).put("host", host).toString() + "\n"
         try { writer.execute { write(key, line) } } catch (_: Exception) { write(key, line) }
