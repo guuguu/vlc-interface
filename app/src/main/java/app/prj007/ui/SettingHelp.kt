@@ -28,9 +28,9 @@ object SettingHelp {
         // ---------------------------------------------------------------- Audio
         "Sound check" to "Measures what really happens to the song playing, on this phone, instead of guessing. Start it while a song plays; " +
             "it takes about 15 s. Songs, videos and radio stations (for live radio, decoding isn't compared: a live stream can't be read twice).\n\n" +
-            "Decoding: 10 s of what libVLC hands the app's sound engine are compared, sample by sample, with the same passage " +
+            "Decoding: 10 s of what the decoder hands the app's sound processing (engine007, or libVLC and the app's output) are compared, sample by sample, with the same passage " +
             "decoded by Android's own decoder. 'Identical' means the file arrives exactly as it is.\n\n" +
-            "Sound engine: what the engine sends to Android is compared with what it received — bit-identical, only a level change " +
+            "Processing: what engine007 (or the app's output) sends to Android is compared with what it received — bit-identical, only a level change " +
             "(ReplayGain, preamp, volume), or more (tone, treble, limiter); and whether the sample rate is converted, and by whom.\n\n" +
             "Output: the output, the stream's rate and format, the Bluetooth codec and link rate, Bluetooth quality mode, the phone " +
             "volume. Share or copy the result to compare with other players.\n\nAlso in the report (2026-11-28): the source (codec, lossless or lossy, rate, bit depth, bitrate — the station's for radio); every correction of the app's own now (each preamp, ReplayGain and its value, the no-ReplayGain correction, Prevent clipping, Loudness with Auto loudness, Treble and the Treble band, the output's own values, volumes, network buffer); and measured on what came in and what went out: peak, average level, crest factor and loudness range (dynamics, and whether the limiter took any punch), the highest and lowest frequency with sound, and the tone change per band from 40 Hz to 16 kHz — e.g. less treble from 4 kHz up, heard as dull.",
@@ -171,7 +171,7 @@ object SettingHelp {
             "the VPN — or the station), how long it played and the average rate. On the line under the name: this app run's " +
             "totals for songs, radio and videos.\n\n" +
             "The data is everything the app downloaded while that item played (its stream, its cover, the recording kept for " +
-            "saving radio songs — one download with the engine007 radio). Lines under 64 KB aren't written.",
+            "saving radio songs — one download with engine007). Lines under 64 KB aren't written.",
         "Radio pictures" to "For each song a station announced: the picture found and from where, or what was searched without result.",
         "Player" to "Songs skipped because they couldn't be found or reached, phone files libVLC couldn't open (with the way it tried: path or file handle), and every time the sound output picked in the app was released, with the reason.",
         "Clear all caches" to "Deletes the radio buffer, songs being saved, radio pictures and temporary files, freeing their space now.\n\n" +

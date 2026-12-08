@@ -1063,7 +1063,7 @@ Java_app_prj007_player_NativeAudio_visAheadAvail(JNIEnv *env, jobject thiz) {
     return d > 0 ? (jint)(d / 1000) : 0;
 }
 
-/* prj007's new engine (Media3), 2026-12-07 01:26: the visualisations — the two bands, the spectrum analyser and
+/* engine007 (prj007's own engine, on Media3), 2026-12-07 01:26: the visualisations — the two bands, the spectrum analyser and
    projectM — fed with the samples it plays (as they come in, before the sound settings, like the native output), each
    block stamped with the time it will be heard (CLOCK_MONOTONIC µs). Its own filters: the native output's are untouched.
    The same rings are read as for the native output, so every picture works the same on both. */

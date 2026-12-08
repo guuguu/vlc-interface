@@ -2313,12 +2313,12 @@
   - the sound engine itself reopens a stream that takes no sound for a whole second;
   - the check looks every second and decides in 2 s (was 2.5 s / 4 s), and after a fall-back the app's own output is back within 0.3 s.
 
-## prj007 0.2.0 — meters and 24-bit on the new engine (asked 2026-12-06 23:07)
-- The stereo meters now move for songs on the new engine, in step with what you hear.
-- New engine output: 24-bit (default — the song's full resolution through Preamp, Loudness, Treble and ReplayGain, as float) or 16-bit (dithered). Settings → Audio → Sound engine → New engine output; switching applies at once. The card shows what goes to the output now.
+## prj007 0.2.0 — meters and 24-bit on engine007 (asked 2026-12-06 23:07)
+- The stereo meters now move for songs on engine007, in step with what you hear.
+- engine007 output: 24-bit (default — the song's full resolution through Preamp, Loudness, Treble and ReplayGain, as float) or 16-bit (dithered). Settings → Audio → Sound engine → engine007 output; switching applies at once. The card shows what goes to the output now.
 
 ## prj007 0.2.1 — 24-bit fix (error log 2026-12-06 23:36)
-- On the A56 the new engine's sound reached the output with the wrong timing on every song (the phone's decoder said 24-bit but most likely gave 16-bit). The samples are now checked before playing and read the right way; if the timing still disagrees, the engine drops to 16-bit for the rest of the run, at the same place in the song. Both are noted in the error log.
+- On the A56 engine007's sound reached the output with the wrong timing on every song (the phone's decoder said 24-bit but most likely gave 16-bit). The samples are now checked before playing and read the right way; if the timing still disagrees, the engine drops to 16-bit for the rest of the run, at the same place in the song. Both are noted in the error log.
 - Error logs from prj007 now say prj007 in their headers.
 
 ## prj007 — the name everywhere (asked 2026-12-06 23:47; not built yet)

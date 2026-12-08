@@ -211,7 +211,7 @@ object SoundCheck {
                             }
                             decRows += "Difference level" to (if (m.maxDiff == 0) "none" else db(m.errRms) + " under the music")
                             if (dec.encodingBits > 16 && dsp.capEnc != androidx.media3.common.C.ENCODING_PCM_16BIT) decRows += "Bit depth" to "more than 16 bits, kept whole by engine007 ($encName)"
-                            else if (dec.encodingBits > 16) decRows += "Bit depth" to "the file has more than 16 bits; this phone's decoder gives the engine 16-bit"
+                            else if (dec.encodingBits > 16) decRows += "Bit depth" to "the file has more than 16 bits; this phone's decoder gives engine007 16-bit"
                         }
                     }
                 }
@@ -261,7 +261,7 @@ object SoundCheck {
                 if (treble < -1.5) bwRows += "Treble" to "%.1f dB less from 4 kHz up — sounds dull / dampened (Treble, Treble band, Loudness)".format(java.util.Locale.US, -treble)
                 else if (treble > 1.5) bwRows += "Treble" to "%.1f dB more from 4 kHz up — sounds brighter".format(java.util.Locale.US, treble)
             }
-            val fileRows = ArrayList(fileInfo(ctx, item, newEngine = true))
+            val fileRows = ArrayList(fileInfo(ctx, item, onEngine007 = true))
             player.m3StreamInfo().takeIf { it.isNotEmpty() }?.let { fileRows += "engine007 reads" to it }
 
             val outRows = ArrayList<Pair<String, String>>()
@@ -365,7 +365,7 @@ object SoundCheck {
     }
 
     /** The source: codec, rate, channels, bits, bitrate (the file's own, or the station's). */
-    private fun fileInfo(ctx: Context, item: PlayItem, newEngine: Boolean = false): List<Pair<String, String>> {
+    private fun fileInfo(ctx: Context, item: PlayItem, onEngine007: Boolean = false): List<Pair<String, String>> {
         val r = ArrayList<Pair<String, String>>()
         if (item.isRadio) {
             val meta = try { App.instance.store.current.stations.firstOrNull { it.url == item.uri }?.meta ?: "" } catch (_: Exception) { "" }
@@ -398,7 +398,7 @@ object SoundCheck {
             val lossless = mime.contains("flac") || mime.contains("raw") || mime.contains("wav") || mime.contains("alac") || mime.contains("ape")
             r += "Codec" to mime.substringAfter("audio/") + if (lossless) " (lossless)" else " (lossy)"
             r += "Sample rate / channels" to "${f.getInteger(MediaFormat.KEY_SAMPLE_RATE)} Hz · ${f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)} ch"
-            if (f.containsKey("bits-per-sample")) r += "Bit depth" to "${f.getInteger("bits-per-sample")} bit" + if (f.getInteger("bits-per-sample") > 16 && !newEngine) " — libVLC hands the app 16 bit" else ""
+            if (f.containsKey("bits-per-sample")) r += "Bit depth" to "${f.getInteger("bits-per-sample")} bit" + if (f.getInteger("bits-per-sample") > 16 && !onEngine007) " — libVLC hands the app 16 bit" else ""
             val durUs = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) else 0L
             val size = ds?.size ?: try { if (u.startsWith("content://")) ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")?.use { it.length } ?: 0L else java.io.File(Uri.parse(u).path ?: u).length() } catch (_: Exception) { 0L }
             val br = if (f.containsKey(MediaFormat.KEY_BIT_RATE)) f.getInteger(MediaFormat.KEY_BIT_RATE) / 1000

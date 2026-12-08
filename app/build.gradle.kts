@@ -103,7 +103,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     implementation("org.videolan.android:libvlc-all:3.7.6")
-    // prj007 step 1: the new engine (music) on Android Media3.
+    // engine007 (prj007's own engine) on Android Media3: music (step 1), radio (step 2).
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")   // radio: HLS stations (step 2)
     implementation("androidx.media3:media3-extractor:1.5.1")       // ICY / ID3 metadata classes
