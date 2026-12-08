@@ -37,6 +37,7 @@ class App : Application() {
         store = Store(this)
         ServerLog.init(this)
         app.prj007.data.CrashLog.init(this)        // crashes now, and why the app ended last time
+        app.prj007.player.MainStall.start()        // freezes of the screen's thread logged with what it was doing (227)
         // "prj007 is running" (2026-12-06 19:55 / 19:58): shown for as long as the process runs; in the background it
         // says what started it. Gone with the process (see BgStartNote).
         BgStartNote.off(this)

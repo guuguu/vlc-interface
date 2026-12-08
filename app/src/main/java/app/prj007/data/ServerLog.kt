@@ -58,6 +58,7 @@ object ServerLog {
                 }
             } catch (_: Exception) {}
         }
+        lineCount.clear()
         if (changed) _version.value++
     }
 
@@ -68,17 +69,41 @@ object ServerLog {
 
     private fun file(key: String) = File(dir, "$key.jsonl")
 
-    @Synchronized
+    // 2026-12-08 22:54 (screen freezes while playing): every log line was written by the thread that logged it — the
+    // screen's thread too — and each one read its whole log back (up to 1100 lines) to trim it, under one lock shared
+    // with every other thread logging (network, ReplayGain, indexing) and with the daily clean-up of all logs. Now lines
+    // go to one background writer in order; line counts are kept in memory, a log is read back only to trim it.
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "prj007-log").apply { isDaemon = true } }
+    private val lineCount = HashMap<String, Int>()
+
     fun add(host: String, e: LogEntry) {
         if (!::dir.isInitialized) return
-        val f = file(keyOf(host))
-        val o = JSONObject().put("at", e.at).put("action", e.action).put("protocol", e.protocol).put("user", e.user)
-            .put("ok", e.ok).put("message", e.message).put("detail", e.detail).put("ms", e.ms).put("host", host)
-        f.appendText(o.toString() + "\n")
-        val lines = f.readLines()
-        if (lines.size > MAX + 100) f.writeText(lines.takeLast(MAX).joinToString("\n", postfix = "\n"))
+        val key = keyOf(host)
+        val line = JSONObject().put("at", e.at).put("action", e.action).put("protocol", e.protocol).put("user", e.user)
+            .put("ok", e.ok).put("message", e.message).put("detail", e.detail).put("ms", e.ms).put("host", host).toString() + "\n"
+        try { writer.execute { write(key, line) } } catch (_: Exception) { write(key, line) }
+    }
+
+    @Synchronized
+    private fun write(key: String, line: String) {
+        try {
+            val f = file(key)
+            f.appendText(line)
+            val n = (lineCount[key] ?: try { f.readLines().size } catch (_: Exception) { 0 }) + (if (lineCount.containsKey(key)) 1 else 0)
+            if (n > MAX + 100) {
+                val lines = f.readLines()
+                f.writeText(lines.takeLast(MAX).joinToString("\n", postfix = "\n"))
+                lineCount[key] = MAX
+            } else lineCount[key] = n
+        } catch (_: Exception) {}
         _version.value++
-        if (System.currentTimeMillis() - lastPurge > 86_400_000L) Thread { purgeOld() }.apply { isDaemon = true }.start()
+        if (System.currentTimeMillis() - lastPurge > 86_400_000L) { lastPurge = System.currentTimeMillis(); Thread { purgeOld() }.apply { isDaemon = true }.start() }
+    }
+
+    /** Waits (at most 2 s) for the lines logged so far to be written — before a log is read or exported. */
+    private fun settle() {
+        if (Thread.currentThread().name == "prj007-log") return
+        try { writer.submit {}.get(2, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {}
     }
 
     fun log(host: String, action: String, protocol: String, user: String, ok: Boolean, message: String, detail: String = "", startedAt: Long = 0) =
@@ -86,6 +111,7 @@ object ServerLog {
             if (startedAt > 0) System.currentTimeMillis() - startedAt else 0))
 
     fun entries(key: String): List<LogEntry> {
+        settle()
         val f = file(key)
         if (!f.exists()) return emptyList()
         return f.readLines().mapNotNull { l ->
@@ -119,7 +145,8 @@ object ServerLog {
     const val REPLAYGAIN = "replaygain"
 
     fun clear(key: String) {
-        file(key).writeText("")
+        settle()
+        synchronized(this) { file(key).writeText(""); lineCount[key] = 0 }
         _version.value++
     }
 
