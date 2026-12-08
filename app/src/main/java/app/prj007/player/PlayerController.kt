@@ -511,7 +511,11 @@ class PlayerController(private val context: Context, private val store: Store) {
             app.prj007.App.everPlayed = true
             _state.value = s.copy(isPlaying = true, error = "", ended = false, buffering = 100f, userPaused = false)
             failsInRow = 0
-            if (startPaused) { startPaused = false; pause() }
+            // 2026-12-08 17:03 (no sound on the new engine): the volume put back here as on libVLC's "playing" — a queue
+            // brought back on opening (loaded paused at volume 0) or a sleep that faded out left the new engine at 0.
+            if (startPaused) { startPaused = false; appVolOut(appVolume * fadeK); pause() }
+            if (!ducked) eSetVolume((100 * fadeK).toInt())
+            appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
             applySoundChain()
             if (!offsetsApplied) {
                 offsetsApplied = true
