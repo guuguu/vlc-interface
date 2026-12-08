@@ -167,9 +167,9 @@ object SettingHelp {
             "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
             "the Sound engine log). Under the switches: what reaches the output now.",
         "Common logs" to "The logs you may want to look back on: the Player log (skips, output changes, volume resets, " +
-            "hand-overs between songs), Crashes (and why the app ended last time), Deleted files, ReplayGain scans and Mobile data.\n\n" +
+            "hand-overs between songs), Deleted files, ReplayGain scans and Mobile data.\n\n" +
             "Off: nothing more is written to them (what is there stays). With Debugging logs off too, the app logs nothing at all.",
-        "Debugging logs" to "The detailed logs used to find a problem: one per network server (every connection, listing, read and " +
+        "Debugging logs" to "The detailed logs used to find a problem: Crashes (and why the app ended last time), one per network server (every connection, listing, read and " +
             "indexing run), the Sound engine log, Radio pictures, and the screen-freeze watch (what the app was busy with when " +
             "the screen stopped).\n\n" +
             "Off: nothing more is written to them (what is there stays) — a little less work for the phone. Turn them on again " +

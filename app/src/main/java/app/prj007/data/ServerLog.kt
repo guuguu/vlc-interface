@@ -77,7 +77,7 @@ object ServerLog {
     private val lineCount = HashMap<String, Int>()
 
     /** Everyday logs: what happened that you may want to look back on. Everything else is a debugging log. */
-    private val COMMON = setOf("player", "crashes", DELETED, REPLAYGAIN, "mobile-data")
+    private val COMMON = setOf("player", DELETED, REPLAYGAIN, "mobile-data")      // crashes: debugging (2026-12-08 23:09)
 
     /** Debugging log or everyday log, by the switches on top of Settings → Logs (2026-12-08 22:58). */
     fun kept(key: String, action: String): Boolean {

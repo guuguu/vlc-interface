@@ -1216,10 +1216,10 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 var logHelp by remember { mutableStateOf("") }
                 if (logHelp.isNotEmpty()) HelperDialog(logHelp, SettingHelp.text(logHelp, "")) { logHelp = "" }
                 CardBox {
-                    ToggleRow("Common logs", "Player, crashes, deleted files, ReplayGain, mobile data", s.logsCommon) { on ->
+                    ToggleRow("Common logs", "Player, deleted files, ReplayGain, mobile data", s.logsCommon) { on ->
                         set(s.copy(logsCommon = on)); if (AutoHelp.ok("logs", "Common logs")) logHelp = "Common logs" }
                     Divider()
-                    ToggleRow("Debugging logs", "Network servers and indexing, sound engine, radio pictures, screen freezes", s.logsDebug) { on ->
+                    ToggleRow("Debugging logs", "Crashes, network servers and indexing, sound engine, radio pictures, screen freezes", s.logsDebug) { on ->
                         set(s.copy(logsDebug = on)); if (AutoHelp.ok("logs", "Debugging logs")) logHelp = "Debugging logs" }
                 }
                 if (!s.logsCommon && !s.logsDebug) Text("Nothing is logged now — not even errors or crashes.", color = C.bad, fontSize = 12.sp,

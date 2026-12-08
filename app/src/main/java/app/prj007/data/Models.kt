@@ -200,8 +200,8 @@ data class Settings(
     val crossfadeSec: Int = 6,
     /** Crossfade: the next song comes in on a beat of the song ending. */
     val beatSync: Boolean = true,
-    /** Logs (2026-12-08 22:58): everyday logs (player, crashes, deleted files, ReplayGain, mobile data) and debugging logs
-     *  (network servers and indexing, sound engine, radio pictures, screen freezes); both off = nothing is logged. */
+    /** Logs (2026-12-08 22:58): everyday logs (player, deleted files, ReplayGain, mobile data) and debugging logs
+     *  (crashes, network servers and indexing, sound engine, radio pictures, screen freezes); both off = nothing is logged. */
     val logsCommon: Boolean = true,
     val logsDebug: Boolean = true,
     /** Picture colour: hue −180…180°, saturation 0…3 (1 = unchanged). */
