@@ -102,13 +102,22 @@ object PhoneCaps {
             display(ctx, o)
             // ---- battery ----
             battery(ctx, o)
-            // ---- the model's published details (Wikipedia), on Wi-Fi only (2026-12-09 00:18) ----
-            if (!app.prj007.player.NetGuard.cellular.value) {
-                running.value = "Looking up the phone model on line…"
-                try { online(o) } catch (_: Exception) {}
+            // ---- the model's published details (Wikipedia), Wi-Fi only (2026-12-09 00:18 / 00:20) ----
+            // Transparent: used only to complete what the phone itself couldn't tell (screen type, battery size, chip),
+            // never shown on its own and never over a value read on the phone — and looked up only when one is missing.
+            val gaps = o.optString("oledGuess") == "unknown" || !o.has("mAh") || o.optString("soc").isBlank()
+            if (gaps) {
+                if (!app.prj007.player.NetGuard.cellular.value) {
+                    running.value = "Completing the phone's details…"
+                    try { online(o) } catch (_: Exception) {}
+                }
+                if (!o.has("online")) old?.optJSONObject("online")?.let { o.put("online", it) }
+                o.optJSONObject("online")?.let { w ->
+                    if (o.optString("oledGuess") == "unknown") w.optString("oled").takeIf { it == "oled" || it == "lcd" }?.let { o.put("oledGuess", it) }
+                    if (!o.has("mAh")) Regex("(\\d{4,5})\\s*mAh", RegexOption.IGNORE_CASE).find(w.optString("battery"))?.let { o.put("mAh", it.groupValues[1].toInt()) }
+                    if (o.optString("soc").isBlank()) w.optString("soc").substringBefore(';').substringBefore('(').trim().takeIf { it.isNotEmpty() }?.let { o.put("soc", it.take(60)) }
+                }
             }
-            if (!o.has("online")) old?.optJSONObject("online")?.let { o.put("online", it) }
-            o.optJSONObject("online")?.optString("oled")?.takeIf { it == "oled" || it == "lcd" }?.let { o.put("oledGuess", it) }
             // ---- work timed on this phone ----
             running.value = "Timing the sound chain…"
             o.put("dspPct", dspBench())

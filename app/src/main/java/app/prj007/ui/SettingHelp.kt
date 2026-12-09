@@ -166,12 +166,9 @@ object SettingHelp {
             "badly (silence, crackle).\n\n" +
             "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
             "the Sound engine log). Under the switches: what reaches the output now.",
-        "On line" to "At each evaluation, on Wi-Fi only, the app looks the phone's model number up on Wikipedia (one search, a page or " +
-            "two read) and takes the display, battery, chip and memory from the page's summary box — only if the page names that " +
-            "model. The display type found there replaces the app's own guess (your choice below still wins). Nothing is sent but " +
-            "the model number. On mobile data the last details found are kept.",
-        "The screen" to "Android doesn't tell apps whether the screen is OLED or LCD, so the app guesses from the model and from what " +
-            "the screen can do (HDR, high refresh rates). Correct it here if it's wrong: the advice depends on it.\n\n" +
+        "The screen" to "Android doesn't tell apps whether the screen is OLED or LCD, so the app works it out from the model and from what " +
+            "the screen can do (HDR, high refresh rates); when that isn't enough, the model's published details (looked up on " +
+            "Wi-Fi only, just the model number sent) complete it. Correct it here if it's wrong: the advice depends on it.\n\n" +
             "OLED: each pixel makes its own light — black pixels are off, so dark pages and the analyser styles on black cost little.\n\n" +
             "LCD: a backlight lights the whole screen whatever it shows — brightness and screen-on time are what cost battery.",
         "prj007 on this phone" to "Measured while you use the app, never guessed: every 30 s the app notes what it is doing (a song with the " +
