@@ -1604,7 +1604,8 @@ class DecoderGate(start: Int, val max: Int) {
     suspend fun enter() {
         while (true) {
             val r = runningN.get()
-            if (r < allowedN.get() && runningN.compareAndSet(r, r + 1)) return
+            // Also within the phone's limit of the moment (Phone capabilities: class, heat, battery, charging, a NAS song playing).
+            if (r < minOf(allowedN.get(), app.prj007.phone.Governor.rgDecoders()) && runningN.compareAndSet(r, r + 1)) return
             kotlinx.coroutines.delay(200)
         }
     }

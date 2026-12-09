@@ -193,7 +193,10 @@ object SettingHelp {
             "On: the usual rules apply (read-only shares are still left alone, nothing over the VPN but playing).",
         "What prj007 does by itself" to "From the phone's class (measured at install and at each update): how many background jobs may run " +
             "at once, how many songs a ReplayGain scan decodes together, how many folders indexing reads together, how many covers are " +
-            "looked up together and how big covers are kept in memory.\n\n" +
+            "looked up together and how big covers are kept in memory — worked out again each time a job or a file starts, from " +
+            "the class and the phone's state then: one step up while charging and cool, one step down when warm (35–40 °C) or with " +
+            "the battery under 30 % and not charging; with a NAS song playing, background network work goes one at a time. The " +
+            "screen being off changes nothing (only what draws stops). Work already running is never cut.\n\n" +
             "Background work (ReplayGain scans, indexing, length look-ups) waits while the phone is hot (40 °C), the battery is under " +
             "20 % and not charging, or Battery Saver is on. Battery Saver also limits visualisations to 30 frames a second and stops " +
             "caching songs ahead. With the screen off nothing is fed to the visualisations. NAS song lengths are looked up only on " +

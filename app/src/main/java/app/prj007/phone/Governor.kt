@@ -86,7 +86,28 @@ object Governor {
      *  limits prj007 had before (as for a strong phone), no waiting for heat / battery / Battery Saver, no evaluation by
      *  itself after an update (only "Evaluate again"). The measurements and the advice stay. */
     fun auto(): Boolean = try { app.prj007.App.instance.store.current.settings.autoProfile } catch (_: Throwable) { true }
-    private fun eff(): Cls = if (auto()) cls else Cls.HIGH
+    /**
+     * The level the limits below use now (2026-12-09 00:31 / 00:34): the phone's class, moved by its state at the moment a
+     * job or a file starts — one step up while charging and cool (under 35 °C), one step down at 35–40 °C (over 40 °C
+     * background work waits), one step down with the battery under 30 % and not charging (under 20 % it waits). Never
+     * below LOW nor above HIGH. The screen being off changes nothing here (it only stops what draws — 00:34). Work
+     * already running is never cut: the new level applies from its next file.
+     */
+    private fun eff(): Cls {
+        if (!auto()) return Cls.HIGH
+        var l = cls.ordinal
+        val t = tempC
+        if (charging && t < 35f) l++
+        if (t >= 35f) l--
+        if (level < 30 && !charging) l--
+        return Cls.values()[l.coerceIn(0, 2)]
+    }
+
+    /** A song or station from the NAS (or any network song) is playing: background network work goes one at a time. */
+    fun netPlaying(): Boolean = try {
+        val s = app.prj007.App.instance.player.state.value; val u = s.item?.uri ?: ""
+        s.isPlaying && u.contains("://") && !u.startsWith("content://") && !u.startsWith("file://") && s.item?.isRadio != true
+    } catch (_: Throwable) { false }
 
     /** Why background work waits now ("" = it may run). */
     fun holdReason(): String = if (!auto()) "" else when {
@@ -116,7 +137,7 @@ object Governor {
      *  follows the class and the switch at once (no restart needed). A job waiting for its turn looks again every 0.5 s. */
     object jobs {
         private val running = java.util.concurrent.atomic.AtomicInteger(0)
-        fun limit(): Int = if (!auto()) 8 else when (cls) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 }
+        fun limit(): Int = if (!auto()) 8 else if (netPlaying()) 1 else when (eff()) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 }
         suspend fun acquire() {
             while (true) {
                 val r = running.get()
@@ -129,10 +150,11 @@ object Governor {
     /** Songs a ReplayGain scan decodes together, at most. */
     fun rgDecoders(): Int {
         val cores = Runtime.getRuntime().availableProcessors()
+        if (auto() && netPlaying()) return 1
         return when (eff()) { Cls.LOW -> 1; Cls.MID -> minOf(2, maxOf(1, cores - 1)); Cls.HIGH -> minOf(4, maxOf(1, cores - 1)) }
     }
     /** Folders indexing reads together. */
-    fun indexDirs(): Int = when (eff()) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 8 }
+    fun indexDirs(): Int = if (auto() && netPlaying()) 2 else when (eff()) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 8 }
     /** Covers looked up together. */
     fun coverParallel(): Int = when (eff()) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 6 }
     /** Covers kept in memory: longest side in pixels, and the memory kept for them. */
