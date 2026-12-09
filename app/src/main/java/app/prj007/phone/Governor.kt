@@ -25,52 +25,61 @@ object Governor {
     @Volatile var cls = Cls.MID
     @Volatile var screenOn = true
         private set
-    @Volatile var saver = false
-        private set
-    @Volatile var tempC = 0f
-        private set
-    @Volatile var level = 100
-        private set
-    @Volatile var charging = false
-        private set
+    // 2026-12-09 00:28 (old rule: prj007 is never woken by a system event, only by your alarms and timers): no manifest
+    // receiver, no scheduled job; battery, temperature and Battery Saver aren't followed by a listener either (the battery
+    // broadcast comes often) — they're read when the app asks, at most every 30 s, from Android's last battery notice.
+    // The only listener is screen on / off, and it lives only while the app runs.
+    val saver: Boolean get() { refresh(); return saverV }
+    val tempC: Float get() { refresh(); return tempV }
+    val level: Int get() { refresh(); return levelV }
+    val charging: Boolean get() { refresh(); return chargingV }
+    @Volatile private var saverV = false
+    @Volatile private var tempV = 0f
+    @Volatile private var levelV = 100
+    @Volatile private var chargingV = false
+    @Volatile private var readAt = 0L
     @Volatile private var lowRam = false
     private var started = false
+    private var appCtx: Context? = null
+
+    private fun refresh() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (readAt != 0L && now - readAt < 30_000) return
+        readAt = now
+        val c = appCtx ?: return
+        try { c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { battery(it) } } catch (_: Exception) {}
+        saverV = try { c.getSystemService(PowerManager::class.java).isPowerSaveMode } catch (_: Exception) { false }
+    }
 
     fun init(ctx: Context) {
         if (started) return
         started = true
         val app = ctx.applicationContext
+        appCtx = app
         val pm = app.getSystemService(PowerManager::class.java)
         screenOn = try { pm.isInteractive } catch (_: Exception) { true }
-        saver = try { pm.isPowerSaveMode } catch (_: Exception) { false }
         lowRam = try { PhoneCaps.totalRamMb(app) <= 4_200 } catch (_: Exception) { false }
         PhoneCaps.loadClass(app)?.let { cls = it }
-        val f = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED); addAction(Intent.ACTION_BATTERY_CHANGED)
-        }
+        val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
                     Intent.ACTION_SCREEN_ON -> screenOn = true
                     Intent.ACTION_SCREEN_OFF -> screenOn = false
-                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> saver = try { pm.isPowerSaveMode } catch (_: Exception) { false }
-                    Intent.ACTION_BATTERY_CHANGED -> battery(i)
                 }
             }
         }
         try {
-            val sticky = if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(r, f)
-            sticky?.let { battery(it) }
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(r, f)
         } catch (_: Exception) {}
     }
 
     private fun battery(i: Intent) {
         val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        if (l >= 0 && sc > 0) level = l * 100 / sc
-        tempC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        if (l >= 0 && sc > 0) levelV = l * 100 / sc
+        tempV = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
         val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+        chargingV = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
     }
 
     /** Settings → Phone capabilities → "Automatic profile" (2026-12-09 00:22): off = none of the adapting below — the
