@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -135,7 +136,12 @@ object RadioCapture {
         // saved, on an error and after a crash.
         work = File(ctx.cacheDir, "radiosave").apply { deleteRecursively(); mkdirs() }
         scope.launch { cleanLeftovers(ctx) }
-        scope.launch { while (true) { delay(1000); try { tick() } catch (_: Exception) {} } }
+        // Every second while something is watched closely; while idle (nothing playing, no window shown) every 30 s, woken at
+        // once when playback starts or a window is shown (2026-12-09, Idle).
+        scope.launch { while (true) {
+            if (app.prj007.player.Idle.slow()) { val k = app.prj007.player.Idle.kicks.value
+                kotlinx.coroutines.withTimeoutOrNull(30_000) { app.prj007.player.Idle.kicks.first { it != k } } } else delay(1000)
+            try { tick() } catch (_: Exception) {} } }
         val player = App.instance.player
         // Playing now, or stopped less than a minute ago (2026-12-06: mobile data was used by the radio while nothing
         // played — the recording went on while the player was paused by a call, a notification or a stalled stream).

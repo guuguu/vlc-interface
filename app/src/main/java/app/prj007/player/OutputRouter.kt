@@ -81,7 +81,7 @@ class OutputRouter(private val context: Context) {
     private val poller: Runnable = object : Runnable {
         override fun run() {
             try { refresh() } catch (_: Exception) {}
-            handler.postDelayed(this, 700)      // 2026-11-30: sooner (an output change is caught within 0.7 s)
+            handler.postDelayed(this, Idle.period(handler, this, 700))      // 2026-11-30: sooner (an output change is caught within 0.7 s); 30 s while idle (2026-12-09)
         }
     }
 

@@ -23,6 +23,8 @@ import app.prj007.sources.ext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.videolan.libvlc.Dialog
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -1385,7 +1387,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         override fun run() {
             try { checkRadioSound() } catch (_: Exception) {}
             try { parkRadio() } catch (_: Exception) {}
-            main.postDelayed(this, 1000)
+            main.postDelayed(this, Idle.period(main, this, 1000))
         }
     }
     private val radioWatchStart = main.postDelayed(radioWatch, 1000)
@@ -1628,7 +1630,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             }
             if (k < 1f) fadeLocked = true
             applyFade(if (fadeLocked) minOf(k, fadeK) else k)
-            main.postDelayed(this, 500)
+            main.postDelayed(this, Idle.period(main, this, 500))
         }
     }
 
@@ -1811,7 +1813,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 if (eIsPlaying && inCallMode()) callPause()
                 else if (!inCallMode() && (callPaused || callOverride)) {
                     callOverride = false
-                    if (!callPaused) { main.postDelayed(this, 1000); return }
+                    if (!callPaused) { main.postDelayed(this, Idle.period(main, this, 1000)); return }
                     callPaused = false
                     // Back after the call, unless paused by hand meanwhile or something else holds the sound.
                     if (!_state.value.userPaused && _state.value.item != null && !BatteryGuard.blocked(silent = true)) {
@@ -1819,7 +1821,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     }
                 }
             } catch (_: Exception) {}
-            main.postDelayed(this, 1000)
+            main.postDelayed(this, Idle.period(main, this, 1000))
         }
     }
 
@@ -3004,6 +3006,21 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** When playing was last asked for (a start, play, resume): the internet stays allowed meanwhile (NetGuard.quietNow). */
     @Volatile private var playAskedAt = 0L
+    /** Something needs the player's watches looking closely (2026-12-09, [Idle]): playing or about to, paused by a call,
+     *  a sleep timer or its fade, a station reconnecting or just paused (its stream to close), a parked stream. */
+    fun watchNeeded(): Boolean {
+        val s = _state.value
+        return s.isPlaying || startingNow() || callPaused || callOverride || sleepClosing || stopping ||
+            s.sleepUntil > 0 || s.sleepSongs > 0 || s.sleepEndOfTrack || radioPausedAt > 0 || parkedAt >= 0 ||
+            (s.item?.isRadio == true && !s.userPaused && s.error.isNotEmpty()) || crossOrJoinBusy()
+    }
+    private fun crossOrJoinBusy(): Boolean = fadeOut != null || plan != null
+    /** Playback starting / wanted again (also from a headset or the notification with the screen off): the watches look now. */
+    private val idleKicker = bg.launch {
+        _state.map { it.isPlaying || (it.item != null && !it.userPaused) || it.error.isNotEmpty() }.distinctUntilChanged()
+            .collect { if (it) Idle.kick() }
+    }
+
     fun startingNow(): Boolean {
         val s = _state.value
         return s.item != null && !s.userPaused && System.currentTimeMillis() - playAskedAt < 20_000
@@ -4202,7 +4219,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 else if (s.item.isMusic && s.time > 0 && s.buffering >= 100f &&
                     stuck > (if (s.item.uri.startsWith("content://") || s.item.uri.startsWith("file://")) 5_000L else 10_000L)) handleEnd(s)
             }
-            main.postDelayed(this, 1_000)
+            main.postDelayed(this, Idle.period(main, this, 1_000))
         }
     }
 
@@ -4490,7 +4507,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 }
             } catch (_: Exception) {
             }
-            main.postDelayed(this, 3000)
+            main.postDelayed(this, Idle.period(main, this, 3000))
         }
     }
 

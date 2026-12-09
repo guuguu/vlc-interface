@@ -194,7 +194,7 @@ class App : Application() {
         android.os.Handler(android.os.Looper.getMainLooper()).let { h ->
             h.post(object : Runnable { override fun run() {
                 try { output.active?.name?.let { n -> volByOutput.put(n, output.volumePercent()) } } catch (_: Exception) {}
-                h.postDelayed(this, 1_000)
+                h.postDelayed(this, app.prj007.player.Idle.period(h, this, 1_000))   // 30 s while idle (2026-12-09)
             } })
         }
         // Every minute: alive, and the volume now (kept over a restart / a Bluetooth drop shorter than 30 min).

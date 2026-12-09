@@ -91,15 +91,15 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
     CardBox {
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("CPU · ${o.optInt("cores")} cores", when (o.optString("cls")) { "HIGH" -> "High"; "LOW" -> "Low"; else -> "Medium" },
+                CapTile("CPU · ${o.optInt("cores")} cores", when (o.optString("cls")) { "HIGH" -> "High"; "LOW" -> "Low"; else -> "Medium" },
                     "Sound chain %.1f %% of a core".format(java.util.Locale.US, o.optDouble("dspPct")), Modifier.weight(1f))
-                Tile("RAM · %.0f GB".format(java.util.Locale.US, ramGb), if (o.optBoolean("lowRam") || ramGb < 3.3) "Low" else if (ramGb >= 6) "Good" else "Enough",
+                CapTile("RAM · %.0f GB".format(java.util.Locale.US, ramGb), if (o.optBoolean("lowRam") || ramGb < 3.3) "Low" else if (ramGb >= 6) "Good" else "Enough",
                     "%.1f GB free at the check".format(java.util.Locale.US, o.optLong("ramFreeMb") / 1024.0), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Display", (when (oledSet) { true -> "OLED"; false -> "LCD"; null -> "Type unknown" }) + " · ${o.optInt("hzMax")} Hz",
+                CapTile("Display", (when (oledSet) { true -> "OLED"; false -> "LCD"; null -> "Type unknown" }) + " · ${o.optInt("hzMax")} Hz",
                     if (oledSet == true) "Black saves power" else if (oledSet == false) "Backlight always on" else "Tell the app below", Modifier.weight(1f))
-                Tile("Battery" + (if (o.has("mAh")) " · ${o.optInt("mAh")} mAh" else ""), "Health " + o.optString("health"),
+                CapTile("Battery" + (if (o.has("mAh")) " · ${o.optInt("mAh")} mAh" else ""), "Health " + o.optString("health"),
                     (if (o.has("cycles")) "${o.optInt("cycles")} cycles · " else "") + "%.0f °C".format(java.util.Locale.US, Governor.tempC), Modifier.weight(1f))
             }
             Text(listOf(o.optString("model"), "Android " + o.optString("android"), o.optString("soc").takeIf { it.isNotBlank() } ?: "",
@@ -252,7 +252,7 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
 }
 
 @Composable
-private fun Tile(label: String, value: String, sub: String, modifier: Modifier) {
+private fun CapTile(label: String, value: String, sub: String, modifier: Modifier) {
     Column(modifier.background(C.card2, RoundedCornerShape(8.dp)).padding(8.dp)) {
         Text(label, color = C.muted, fontSize = 11.sp)
         Text(value, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

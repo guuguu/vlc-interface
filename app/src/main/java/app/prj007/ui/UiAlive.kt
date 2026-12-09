@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.first
 object UiAlive {
     private val shown = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val any = MutableStateFlow(false)
-    fun show(who: String) { shown.add(who); any.value = true }
+    fun show(who: String) { val was = any.value; shown.add(who); any.value = true; if (!was) try { app.prj007.player.Idle.kick() } catch (_: Throwable) {} }
+    fun anyShown(): Boolean = any.value
     fun hide(who: String) { shown.remove(who); any.value = shown.isNotEmpty() }
     /** Returns at once while a window of the app is shown; otherwise waits until one is. */
     suspend fun await() { if (!any.value) any.first { it } }

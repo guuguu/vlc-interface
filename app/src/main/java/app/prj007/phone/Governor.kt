@@ -54,12 +54,12 @@ object Governor {
     fun init(ctx: Context) {
         if (started) return
         started = true
-        val app = ctx.applicationContext
-        appCtx = app
-        val pm = app.getSystemService(PowerManager::class.java)
+        val ac = ctx.applicationContext
+        appCtx = ac
+        val pm = ac.getSystemService(PowerManager::class.java)
         screenOn = try { pm.isInteractive } catch (_: Exception) { true }
-        lowRam = try { PhoneCaps.totalRamMb(app) <= 4_200 } catch (_: Exception) { false }
-        PhoneCaps.loadClass(app)?.let { cls = it }
+        lowRam = try { PhoneCaps.totalRamMb(ac) <= 4_200 } catch (_: Exception) { false }
+        PhoneCaps.loadClass(ac)?.let { cls = it }
         val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -70,7 +70,7 @@ object Governor {
             }
         }
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(r, f)
+            if (android.os.Build.VERSION.SDK_INT >= 33) ac.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else ac.registerReceiver(r, f)
         } catch (_: Exception) {}
     }
 
@@ -93,7 +93,7 @@ object Governor {
      * below LOW nor above HIGH. The screen being off changes nothing here (it only stops what draws — 00:34). Work
      * already running is never cut: the new level applies from its next file.
      */
-    private fun eff(): Cls {
+    internal fun eff(): Cls {
         if (!auto()) return Cls.HIGH
         var l = cls.ordinal
         val t = tempC
@@ -137,7 +137,7 @@ object Governor {
      *  follows the class and the switch at once (no restart needed). A job waiting for its turn looks again every 0.5 s. */
     object jobs {
         private val running = java.util.concurrent.atomic.AtomicInteger(0)
-        fun limit(): Int = if (!auto()) 8 else if (netPlaying()) 1 else when (eff()) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 }
+        fun limit(): Int = if (!Governor.auto()) 8 else if (Governor.netPlaying()) 1 else when (Governor.eff()) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 }
         suspend fun acquire() {
             while (true) {
                 val r = running.get()

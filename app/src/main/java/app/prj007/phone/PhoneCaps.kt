@@ -67,15 +67,15 @@ object PhoneCaps {
         if (due.isEmpty() || ranThisRun || !Governor.auto()) return          // automatic profile off: only by hand
         ranThisRun = true
         val why = due
-        val app = ctx.applicationContext
-        Thread({ try { Thread.sleep(20_000) } catch (_: Exception) {}; evaluate(app, why) }, "prj007-caps").apply { isDaemon = true }.start()
+        val ac = ctx.applicationContext
+        Thread({ try { Thread.sleep(20_000) } catch (_: Exception) {}; evaluate(ac, why) }, "prj007-caps").apply { isDaemon = true }.start()
     }
 
     /** "Evaluate again". */
     fun evaluateNow(ctx: Context) {
         if (running.value.isNotEmpty()) return
-        val app = ctx.applicationContext
-        Thread({ evaluate(app, "asked from Phone capabilities") }, "prj007-caps").apply { isDaemon = true }.start()
+        val ac = ctx.applicationContext
+        Thread({ evaluate(ac, "asked from Phone capabilities") }, "prj007-caps").apply { isDaemon = true }.start()
     }
 
     @Synchronized
@@ -328,7 +328,7 @@ object PhoneCaps {
     fun nasSpeedTest(ctx: Context) {
         if (nasRunning.value) return
         nasRunning.value = true
-        val app = ctx.applicationContext
+        val ac = ctx.applicationContext
         Thread({
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val res = JSONObject().put("at", System.currentTimeMillis())
@@ -363,9 +363,9 @@ object PhoneCaps {
                 }
             } catch (e: Exception) { res.put("error", e.message ?: e.javaClass.simpleName) }
             try {
-                val o = read(app) ?: JSONObject()
+                val o = read(ac) ?: JSONObject()
                 o.put("nas", res)
-                val f = File(file(app).path + ".tmp"); f.writeText(o.toString()); f.renameTo(file(app))
+                val f = File(file(ac).path + ".tmp"); f.writeText(o.toString()); f.renameTo(file(ac))
                 state.value = o
             } catch (_: Exception) {}
             nasRunning.value = false

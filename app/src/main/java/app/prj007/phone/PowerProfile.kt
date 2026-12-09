@@ -47,10 +47,10 @@ object PowerProfile {
     fun start(ctx: Context) {
         if (started) return
         started = true
-        val app = ctx.applicationContext
-        file = File(app.filesDir, "power-profile.json")
+        val ac = ctx.applicationContext
+        file = File(ac.filesDir, "power-profile.json")
         load()
-        val bm = app.getSystemService(BatteryManager::class.java)
+        val bm = ac.getSystemService(BatteryManager::class.java)
         // Playback starting wakes it (state changes only — nothing runs while nothing changes).
         try {
             kotlinx.coroutines.MainScope().launch {

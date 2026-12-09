@@ -311,7 +311,7 @@ object NetGuard {
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         // Counted every 2 s also with no player on screen (the screen off, another page): each item gets its own bytes.
         h.postDelayed(object : Runnable {
-            override fun run() { try { if (cellular.value || startBytes >= 0) itemBytes() } catch (_: Exception) {}; h.postDelayed(this, 2_000) }
+            override fun run() { try { if (cellular.value || startBytes >= 0) itemBytes() } catch (_: Exception) {}; h.postDelayed(this, Idle.period(h, this, 2_000)) }
         }, 2_000)
         h.postDelayed(object : Runnable {
             override fun run() {
