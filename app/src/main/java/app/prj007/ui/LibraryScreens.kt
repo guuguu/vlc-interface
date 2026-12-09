@@ -647,7 +647,7 @@ fun SourcesTab(nav: Navigator, zone: Zone) {
     var found by remember { mutableStateOf<List<Entry>?>(null) }
     // Re-check reachability every 20 s while the tab is visible.
     LaunchedEffect(list.map { it.id } + twins.map { "twin:" + it.id + it.vpnHost }) {
-        while (true) {
+        while (true) { UiAlive.await();
             list.forEach { s ->
                 launch {
                     val host = Urls.hostOnly(s.host)

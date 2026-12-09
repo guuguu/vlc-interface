@@ -74,8 +74,8 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         reg.currentState = Lifecycle.State.STARTED
     }
 
-    override fun onDreamingStarted() { super.onDreamingStarted(); reg.currentState = Lifecycle.State.RESUMED }
-    override fun onDreamingStopped() { super.onDreamingStopped(); reg.currentState = Lifecycle.State.STARTED }
+    override fun onDreamingStarted() { super.onDreamingStarted(); reg.currentState = Lifecycle.State.RESUMED; app.prj007.ui.UiAlive.show("dream") }
+    override fun onDreamingStopped() { super.onDreamingStopped(); reg.currentState = Lifecycle.State.STARTED; app.prj007.ui.UiAlive.hide("dream") }
     override fun onDetachedFromWindow() {
         on = false; reg.currentState = Lifecycle.State.DESTROYED; super.onDetachedFromWindow()
         // The app was closed (sleep timer) while this showed: its process ends now that the screen saver is over.

@@ -86,7 +86,7 @@ fun AlarmMiniList(nav: Navigator, compact: Boolean = false) {
     // One-time alarms that already rang are not shown here (2026-11-21 12:30): they're in Alarm settings → History.
     // In ringing order (2026-11-28 request 36): the next one to ring on top (a snoozed one at its snooze time), then the
     // following ones; switched-off alarms after them, by time of day. Re-sorted each minute and whenever an alarm changes.
-    val minuteTick by androidx.compose.runtime.produceState(0L) { while (true) { value = System.currentTimeMillis() / 60_000; kotlinx.coroutines.delay(15_000) } }
+    val minuteTick by androidx.compose.runtime.produceState(0L) { while (true) { UiAlive.await(); value = System.currentTimeMillis() / 60_000; kotlinx.coroutines.delay(15_000) } }
     val list = remember(d, minuteTick) {
         val now = System.currentTimeMillis()
         fun ringsAt(a: app.prj007.alarm.Alarm): Long = try {

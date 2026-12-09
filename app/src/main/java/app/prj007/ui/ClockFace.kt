@@ -86,13 +86,13 @@ private val DAY_LONG = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 @Composable
 fun ClockFace(a: ClockAspect, modifier: Modifier, now: Long = 0L, timerTap: Boolean = true) {
     var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    if (now == 0L) LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000 - t % 1000 + 5) } }
+    if (now == 0L) LaunchedEffect(Unit) { while (true) { UiAlive.await(); t = System.currentTimeMillis(); delay(1000 - t % 1000 + 5) } }
     val tm = rememberTextMeasurer()
     val aspect by rememberUpdatedState(a)
     val g = app.prj007.alarm.Alarms.state.collectAsState().value.global
     val w by app.prj007.alarm.Weather.now.collectAsState()
     // Weather for the chosen city: checked every 10 min while the clock is shown (refreshed at most every 30 min).
-    LaunchedEffect(g.cityLat, g.cityLon, g.showWeather, g.weatherNoon) { while (true) { app.prj007.alarm.Weather.refresh(); delay(10 * 60_000L) } }
+    LaunchedEffect(g.cityLat, g.cityLon, g.showWeather, g.weatherNoon) { while (true) { UiAlive.await(); app.prj007.alarm.Weather.refresh(); delay(10 * 60_000L) } }
     val zone = app.prj007.alarm.Alarms.zone()
     // The line under the city (06:44 / 06:47): the time zone, the temperature now > in 6 hours, or both alternating every 5 s.
     val tzText = tzLabel(zone, if (now != 0L) now else t)
@@ -518,7 +518,7 @@ fun rememberDrift(freeW: Float, freeH: Float, a: ClockAspect): Offset {
     val fw by rememberUpdatedState(freeW.coerceAtLeast(0f)); val fh by rememberUpdatedState(freeH.coerceAtLeast(0f))
     val step by rememberUpdatedState(a.driftPx.coerceIn(2, 15)); val every by rememberUpdatedState(a.driftSec.coerceIn(5, 60))
     LaunchedEffect(Unit) {
-        while (true) {
+        while (true) { UiAlive.await();
             delay(every * 1000L)
             val p0 = if (pos.x.isNaN()) Offset(fw / 2, fh / 2) else pos
             ang += ((Math.random() - 0.5) * 50).toFloat()

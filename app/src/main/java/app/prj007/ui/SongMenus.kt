@@ -178,7 +178,7 @@ fun SaveSongDialog(onDone: () -> Unit) {
     var lastMin by remember { mutableStateOf(5) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var recSec by remember { mutableStateOf(RadioCapture.recordedSec()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis(); recSec = RadioCapture.recordedSec() } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); kotlinx.coroutines.delay(1000); now = System.currentTimeMillis(); recSec = RadioCapture.recordedSec() } }
     val ctx = LocalContext.current
     fun say(t: String) { ShortNote.show(t) }
     // Back from Shazam: its song (copied or shared to the clipboard) goes into the name.
@@ -317,7 +317,7 @@ fun SaveSongBar() {
     val cap by RadioCapture.status.collectAsState()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val pend = cap.pending ?: return
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(500); now = System.currentTimeMillis() } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); kotlinx.coroutines.delay(500); now = System.currentTimeMillis() } }
     // Time-limited: exact. Until a song ends (end not known yet): against ~4 min, never full before it ends.
     val el = (now - pend.at).coerceAtLeast(0).toFloat()
     val v = (if (pend.manual == "timed" && pend.untilAt > pend.at) el / (pend.untilAt - pend.at) else el / maxOf(240_000f, el + 30_000f)).coerceIn(0f, 1f)

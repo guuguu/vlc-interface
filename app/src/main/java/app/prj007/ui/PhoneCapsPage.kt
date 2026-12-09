@@ -57,7 +57,7 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
     val running by PhoneCaps.running.collectAsState()
     val nasRunning by PhoneCaps.nasRunning.collectAsState()
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5_000); tick++ } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); kotlinx.coroutines.delay(5_000); tick++ } }
     var help by remember { mutableStateOf("") }
     if (help.isNotEmpty()) HelperDialog(help, SettingHelp.text(help, "")) { help = "" }
     val o = caps

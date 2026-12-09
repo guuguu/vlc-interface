@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onStart() { super.onStart(); app.prj007.ui.UiAlive.show("main") }
+
     override fun onResume() {
         super.onResume()
         app.prj007.phone.PowerProfile.shown = true; app.prj007.phone.PowerProfile.poke()
@@ -229,6 +231,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         app.prj007.phone.PowerProfile.shown = false
         app.prj007.player.MainStall.sleep()
+        app.prj007.ui.UiAlive.hide("main")
         super.onStop()
         val p = App.instance.player
         p.saveProgress()

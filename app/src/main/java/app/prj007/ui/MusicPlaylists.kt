@@ -902,7 +902,7 @@ fun StereoVu(modifier: Modifier) {
         val buf = FloatArray(2)
         var last = 0L; var holdL = 0L; var holdR = 0L
         fun meter(p: Float): Float = if (p <= 0.00001f) 0f else ((20f * log10(p) + 48f) / 48f).coerceIn(0f, 1f) // −48…0 dBFS
-        while (true) {
+        while (true) { UiAlive.await();
             // Paused / silent and the bars have fallen: check 4 times a second instead of every screen frame.
             if (!App.instance.player.state.value.isPlaying && lvL == 0f && lvR == 0f && pkL == 0f && pkR == 0f) { kotlinx.coroutines.delay(250); last = 0L; continue }
             withFrameNanos { t ->
@@ -1799,7 +1799,7 @@ private fun RadioListening() {
     // Counted by the app from when this station started (the stream's own clock can count from the station's
     // start, days ago — Ogg streams do); paused time is not counted.
     var shown by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { shown = RadioClock.listened(App.instance.player.state.value); kotlinx.coroutines.delay(1000) } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); shown = RadioClock.listened(App.instance.player.state.value); kotlinx.coroutines.delay(1000) } }
     Text("Live · listening ${fmtTime(shown)}", color = C.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 }
 
@@ -2541,7 +2541,7 @@ fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier, extr
     var via by remember { mutableStateOf("") }
     var report by remember { mutableStateOf(false) }
     val kind = ng.kindOf(item)
-    LaunchedEffect(item.uri) { while (true) {
+    LaunchedEffect(item.uri) { while (true) { UiAlive.await();
         used = ng.itemBytes().coerceAtLeast(0); total = ng.mobileTotal(kind); kbps = ng.itemKbps(); via = ng.currentVia()
         kotlinx.coroutines.delay(1000) } }
     val local = item.uri.startsWith("content://") || item.uri.startsWith("file://") || item.uri.startsWith("/")

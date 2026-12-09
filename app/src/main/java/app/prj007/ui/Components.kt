@@ -1333,7 +1333,7 @@ fun ExitDialogHost() {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                 // Work still going on: what it is and about how long it needs (refreshed every second).
                 var work by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(BackgroundWorkInfo.lines()) }
-                androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); work = BackgroundWorkInfo.lines() } }
+                androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { UiAlive.await(); kotlinx.coroutines.delay(1000); work = BackgroundWorkInfo.lines() } }
                 if (work.isNotEmpty()) {
                     Text("Still in progress", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     work.forEach { Text("• $it", color = C.text, fontSize = 13.sp) }

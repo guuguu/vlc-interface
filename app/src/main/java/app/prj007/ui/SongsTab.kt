@@ -382,7 +382,7 @@ internal fun DriftText(text: String, color: Color, modifier: Modifier, fontSize:
         // stopping, easing in and out at both ends (smooth turn, only a short rest there).
         val ms = (max * 15L * 100 / speed).coerceIn(400L, 40_000L).toInt()
         val ease = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
-        while (true) {
+        while (true) { UiAlive.await();
             scroll.animateScrollTo(max, androidx.compose.animation.core.tween(ms, easing = ease))
             delay(700)
             scroll.animateScrollTo(0, androidx.compose.animation.core.tween(ms, easing = ease))

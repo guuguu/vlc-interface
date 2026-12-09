@@ -1092,7 +1092,7 @@ fun ClockFullScreen(nav: Navigator) {
         // name and the play / pause button are dimmed with the clock, so nothing stands out brighter than it. (The
         // full-screen brightness is the screen's own, so it already acts on all of it.)
         var minute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000) }
-        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000); minute = System.currentTimeMillis() / 60_000 } }
+        LaunchedEffect(Unit) { while (true) { UiAlive.await(); kotlinx.coroutines.delay(15_000); minute = System.currentTimeMillis() / 60_000 } }
         val dimK = remember(minute, st.aspect.nightDim) {
             val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
             if (st.aspect.nightDim > 0 && (h >= 22 || h < 7)) 1f - st.aspect.nightDim / 100f else 1f
@@ -1206,7 +1206,7 @@ fun VisualisationSettings() {
     // Pictures ahead of the sound (2026-11-29 20:37 / 20:40): per output device; only the pictures move.
     run {
         var avail by remember { mutableStateOf(0) }
-        LaunchedEffect(Unit) { while (true) { avail = app.prj007.player.NativeAudio.visAheadMax(); kotlinx.coroutines.delay(1000) } }
+        LaunchedEffect(Unit) { while (true) { UiAlive.await(); avail = app.prj007.player.NativeAudio.visAheadMax(); kotlinx.coroutines.delay(1000) } }
         var syncHelp by remember { mutableStateOf(false) }
         if (syncHelp) HelperDialog("Pictures ahead of the sound", SettingHelp.text("Pictures ahead of the sound", "")) { syncHelp = false }
         CardBox {

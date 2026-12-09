@@ -74,6 +74,8 @@ class AlarmActivity : ComponentActivity() {
     }
 
     override fun onResume() { super.onResume(); fullScreen() }
+    override fun onStart() { super.onStart(); app.prj007.ui.UiAlive.show("alarm") }
+    override fun onStop() { super.onStop(); app.prj007.ui.UiAlive.hide("alarm") }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) fullScreen() }
 
@@ -258,6 +260,8 @@ class TimerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { MaterialTheme(colorScheme = app.prj007.ui.scheme(GOLD)) { TimerUpScreen { finish() } } }
     }
+    override fun onStart() { super.onStart(); app.prj007.ui.UiAlive.show("timer") }
+    override fun onStop() { super.onStop(); app.prj007.ui.UiAlive.hide("timer") }
     override fun onResume() {
         super.onResume()
         try {

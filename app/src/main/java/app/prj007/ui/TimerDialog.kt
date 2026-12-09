@@ -63,7 +63,7 @@ fun TimerDialog(onDone: () -> Unit) {
             dismissButton = { STextButton(onDone) { Text("Cancel") } })
     } else {
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+        LaunchedEffect(Unit) { while (true) { UiAlive.await(); now = System.currentTimeMillis(); delay(500) } }
         AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
             title = { Text(if (r.paused) "Timer paused" else "Timer · ${r.total} min", color = C.text) },
             text = {

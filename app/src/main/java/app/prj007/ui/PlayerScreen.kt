@@ -1517,7 +1517,7 @@ object VideoDetailsUi {
 @Composable
 private fun VideoDetailsDialog(onDone: () -> Unit) {
     var secs by remember { mutableStateOf(App.instance.player.videoDetails()) }
-    LaunchedEffect(Unit) { while (true) { delay(2000); secs = App.instance.player.videoDetails() } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); delay(2000); secs = App.instance.player.videoDetails() } }
     val v = App.instance.player.state.collectAsState().value.item?.takeIf { !it.isMusic && !it.isRadio }
     DetailsDialog("Video details", secs, emptyText = "No video playing.", youtube = v, onDone = onDone)
 }
@@ -1867,7 +1867,7 @@ private fun VideoClock(set: app.prj007.data.Settings, modifier: Modifier) {
     val sizePct = set.videoClockPct; val alphaPct = set.videoClockAlpha
     val h24 = app.prj007.alarm.Alarms.state.collectAsState().value.aspect.h24
     val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
-        while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000L - value % 1000L + 5) }
+        while (true) { UiAlive.await(); value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000L - value % 1000L + 5) }
     }
     val text = remember(now / 60_000, h24) { java.text.SimpleDateFormat(if (h24) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(java.util.Date(now)) }
     val bottom = set.videoClockCorner.startsWith("b")

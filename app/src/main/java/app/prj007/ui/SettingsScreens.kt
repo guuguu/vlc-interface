@@ -1287,7 +1287,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 // Mobile data report (2026-12-07 01:04): every song / station / video played on mobile data, with its data.
                 run {
                     var mob by remember { mutableStateOf("") }
-                    LaunchedEffect(Unit) { while (true) { mob = app.prj007.player.NetGuard.mobileSummary(); kotlinx.coroutines.delay(2000) } }
+                    LaunchedEffect(Unit) { while (true) { UiAlive.await(); mob = app.prj007.player.NetGuard.mobileSummary(); kotlinx.coroutines.delay(2000) } }
                     ValueRow("Mobile data", "Each song, station or video played on mobile data: data used, from where (NAS, VPN, station), time and rate. This run: $mob",
                         "Open") { nav.go(Screen.LogPage(app.prj007.player.NetGuard.MOBILE_LOG)) }; Divider()
                 }
@@ -1546,7 +1546,7 @@ fun DeviceSoundList() {
                 }
             }
             var outNow by remember { mutableStateOf("") }
-            LaunchedEffect(Unit) { while (true) { outNow = App.instance.player.m3OutInfo(); kotlinx.coroutines.delay(1000) } }
+            LaunchedEffect(Unit) { while (true) { UiAlive.await(); outNow = App.instance.player.m3OutInfo(); kotlinx.coroutines.delay(1000) } }
             Text(if (outNow.isNotEmpty()) "To the output now: $outNow" else if (st.settings.m3Bits == 24)
                 "24-bit: the song's full resolution (float) through the sound processing to Android's mixer"
                 else "16-bit: processed in float, dithered to 16-bit", color = C.muted, fontSize = 12.sp)
@@ -1571,7 +1571,7 @@ fun DeviceSoundList() {
             color = if (m3on || na.active) C.muted else C.bad, fontSize = 12.sp)
         if (na.active) {
             var diag by remember { mutableStateOf("") }
-            LaunchedEffect(Unit) { while (true) { diag = na.stats()?.toString() ?: ""; kotlinx.coroutines.delay(1000) } }
+            LaunchedEffect(Unit) { while (true) { UiAlive.await(); diag = na.stats()?.toString() ?: ""; kotlinx.coroutines.delay(1000) } }
             if (diag.isNotEmpty()) Text(diag, color = C.muted, fontSize = 11.sp)
         }
     } }
@@ -1802,13 +1802,13 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
     val width = if (peak) s.trebleQ else s.trebleSlope
     // The volume now (refreshed every second) and how much of the correction is left at it (flattening, 22:03).
     var volNow by remember { mutableStateOf(App.instance.player.volumeNowPct()) }
-    LaunchedEffect(Unit) { while (true) { volNow = App.instance.player.volumeNowPct(); kotlinx.coroutines.delay(1000) } }
+    LaunchedEffect(Unit) { while (true) { UiAlive.await(); volNow = App.instance.player.volumeNowPct(); kotlinx.coroutines.delay(1000) } }
     val flatK = if (s.trebleFlatPct <= 0) 1f else (1f - volNow / s.trebleFlatPct).coerceIn(0f, 1f)
     // 2026-12-06: the curve of the correction as set now (players' Treble slider + this output's own), and the rate the
     // sound engine filters at (the song's), refreshed every second, so the drawing matches what is heard.
     var nowDb by remember { mutableStateOf(App.instance.player.trebleNowDb()) }
     var fsNow by remember { mutableStateOf(48000.0) }
-    LaunchedEffect(Unit) { while (true) {
+    LaunchedEffect(Unit) { while (true) { UiAlive.await();
         nowDb = App.instance.player.trebleNowDb()
         fsNow = (app.prj007.player.NativeAudio.stats()?.toneRate ?: 0L).takeIf { it >= 8000 }?.toDouble() ?: 48000.0
         kotlinx.coroutines.delay(1000) } }
