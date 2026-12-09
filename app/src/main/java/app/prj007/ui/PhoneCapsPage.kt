@@ -224,7 +224,9 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
             val why = remember(tick, s.autoProfile) { Governor.holdReason() }
             if (!s.autoProfile) Text("Automatic profile off: the limits below are the usual ones (as for a strong phone); nothing waits for heat, battery or Battery Saver.",
                 color = WARN, fontSize = 12.sp)
-            Text((if (s.autoProfile) "Now, for this %s phone in its present state: " else "Now (%s phone, profile not applied): ") + "%d background job%s at once (indexing, length look-ups), %d song%s decoded together in a ReplayGain scan, %d folders read together when indexing, %d covers looked up together, covers kept up to %d px."
+            // 2026-12-09 01:01 (crash opening the page): .format applied to the second text only (it binds before "+"),
+            // so its first %d got the class name — the whole text is formatted now.
+            Text(((if (s.autoProfile) "Now, for this %s phone in its present state: " else "Now (%s phone, profile not applied): ") + "%d background job%s at once (indexing, length look-ups), %d song%s decoded together in a ReplayGain scan, %d folders read together when indexing, %d covers looked up together, covers kept up to %d px.")
                 .format(java.util.Locale.US, Governor.cls.name.lowercase(), Governor.jobs.limit(),
                     if (Governor.jobs.limit() == 1) "" else "s", Governor.rgDecoders(), if (Governor.rgDecoders() == 1) "" else "s",
                     Governor.indexDirs(), Governor.coverParallel(), Governor.coverMaxPx()),
