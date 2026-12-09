@@ -68,13 +68,19 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
             Text(when {
                 running.isNotEmpty() -> "Evaluating: $running"
-                o == null -> "Not evaluated yet — it runs by itself 20 s after the app opens after an install or an update"
+                o == null -> if (s.autoProfile) "Not evaluated yet — it runs by itself 20 s after the app opens after an install or an update"
+                    else "Not evaluated yet — the automatic profile is off: press Evaluate again"
                 else -> "Evaluated ${fmt.format(java.util.Date(o.optLong("at")))} (${o.optString("why")}) · prj007 ${o.optString("version")}"
             }, color = C.muted, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                 Pill("Evaluate again", enabled = running.isEmpty()) { PhoneCaps.evaluateNow(ctx) }
             }
         }
+        Divider()
+        // 2026-12-09 00:22: the automatic profile by hand.
+        ToggleRow("Automatic profile", if (s.autoProfile) "prj007 adapts its background work to this phone, its heat, battery and Battery Saver"
+            else "Off: the usual limits, no waiting, no evaluation by itself — measurements and advice stay", s.autoProfile) { on ->
+            set(s.copy(autoProfile = on)); if (AutoHelp.ok("caps", "Automatic profile")) help = "Automatic profile" }
     }
     if (o == null) return
 
@@ -215,15 +221,17 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
     SectionTitle("What prj007 does by itself")
     CardBox {
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
-            val why = remember(tick) { Governor.holdReason() }
-            Text("For a %s phone: %d background job%s at once (indexing, length look-ups), %d song%s decoded together in a ReplayGain scan, %d folders read together when indexing, %d covers looked up together, covers kept up to %d px."
-                .format(java.util.Locale.US, Governor.cls.name.lowercase(), when (Governor.cls) { Governor.Cls.LOW -> 1; Governor.Cls.MID -> 2; else -> 3 },
-                    if (Governor.cls == Governor.Cls.LOW) "" else "s", Governor.rgDecoders(), if (Governor.rgDecoders() == 1) "" else "s",
+            val why = remember(tick, s.autoProfile) { Governor.holdReason() }
+            if (!s.autoProfile) Text("Automatic profile off: the limits below are the usual ones (as for a strong phone); nothing waits for heat, battery or Battery Saver.",
+                color = WARN, fontSize = 12.sp)
+            Text((if (s.autoProfile) "For a %s phone: " else "Now (%s phone, profile not applied): ") + "%d background job%s at once (indexing, length look-ups), %d song%s decoded together in a ReplayGain scan, %d folders read together when indexing, %d covers looked up together, covers kept up to %d px."
+                .format(java.util.Locale.US, Governor.cls.name.lowercase(), Governor.jobs.limit(),
+                    if (Governor.jobs.limit() == 1) "" else "s", Governor.rgDecoders(), if (Governor.rgDecoders() == 1) "" else "s",
                     Governor.indexDirs(), Governor.coverParallel(), Governor.coverMaxPx()),
                 color = C.text, fontSize = 13.sp, modifier = Modifier.explain("What prj007 does by itself"))
             Text(if (why.isEmpty()) "Background work may run now." else "Background work waits now: $why.", color = if (why.isEmpty()) C.muted else WARN, fontSize = 12.sp)
-            Text("Battery Saver: visualisations at 30 frames a second, no songs cached ahead. Screen off: nothing drawn or fed to the visualisations. Song lengths from the NAS: only on Wi-Fi or while charging.",
-                color = C.muted, fontSize = 12.sp)
+            Text(if (s.autoProfile) "Battery Saver: visualisations at 30 frames a second, no songs cached ahead. Screen off: nothing drawn or fed to the visualisations. Song lengths from the NAS: only on Wi-Fi or while charging."
+                else "Screen off: nothing drawn or fed to the visualisations.", color = C.muted, fontSize = 12.sp)
             val f = app.prj007.player.MainStall.last
             Text(if (f == null) "Screen freezes in this run: none." else "Screen freezes in this run: ${app.prj007.player.MainStall.count} — last ${f.second} ms in ${f.third}.",
                 color = if (f == null) C.muted else WARN, fontSize = 12.sp)

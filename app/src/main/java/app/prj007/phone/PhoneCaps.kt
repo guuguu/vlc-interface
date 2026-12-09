@@ -64,7 +64,7 @@ object PhoneCaps {
 
     /** The screen is open: a due evaluation starts 20 s later, in the background. */
     fun runIfDue(ctx: Context) {
-        if (due.isEmpty() || ranThisRun) return
+        if (due.isEmpty() || ranThisRun || !Governor.auto()) return          // automatic profile off: only by hand
         ranThisRun = true
         val why = due
         val app = ctx.applicationContext

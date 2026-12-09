@@ -73,8 +73,14 @@ object Governor {
         charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
     }
 
+    /** Settings → Phone capabilities → "Automatic profile" (2026-12-09 00:22): off = none of the adapting below — the
+     *  limits prj007 had before (as for a strong phone), no waiting for heat / battery / Battery Saver, no evaluation by
+     *  itself after an update (only "Evaluate again"). The measurements and the advice stay. */
+    fun auto(): Boolean = try { app.prj007.App.instance.store.current.settings.autoProfile } catch (_: Throwable) { true }
+    private fun eff(): Cls = if (auto()) cls else Cls.HIGH
+
     /** Why background work waits now ("" = it may run). */
-    fun holdReason(): String = when {
+    fun holdReason(): String = if (!auto()) "" else when {
         tempC >= 40f -> "the phone is hot (%.0f °C)".format(tempC)
         level < 20 && !charging -> "battery under 20 % and not charging"
         saver -> "Battery Saver is on"
@@ -97,22 +103,36 @@ object Governor {
         while (holdReason().isNotEmpty()) try { Thread.sleep(30_000) } catch (_: InterruptedException) { return }
     }
 
-    /** Background jobs at once (indexing runs, queue-length look-ups; ReplayGain scans have their own rules). */
-    val jobs: kotlinx.coroutines.sync.Semaphore by lazy {
-        kotlinx.coroutines.sync.Semaphore(when (cls) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 })
+    /** Background jobs at once (indexing runs, queue-length look-ups; ReplayGain scans have their own rules); the limit
+     *  follows the class and the switch at once (no restart needed). A job waiting for its turn looks again every 0.5 s. */
+    object jobs {
+        private val running = java.util.concurrent.atomic.AtomicInteger(0)
+        fun limit(): Int = if (!auto()) 8 else when (cls) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 }
+        suspend fun acquire() {
+            while (true) {
+                val r = running.get()
+                if (r < limit() && running.compareAndSet(r, r + 1)) return
+                kotlinx.coroutines.delay(500)
+            }
+        }
+        fun release() { running.updateAndGet { maxOf(0, it - 1) } }
     }
     /** Songs a ReplayGain scan decodes together, at most. */
     fun rgDecoders(): Int {
         val cores = Runtime.getRuntime().availableProcessors()
-        return when (cls) { Cls.LOW -> 1; Cls.MID -> minOf(2, maxOf(1, cores - 1)); Cls.HIGH -> minOf(4, maxOf(1, cores - 1)) }
+        return when (eff()) { Cls.LOW -> 1; Cls.MID -> minOf(2, maxOf(1, cores - 1)); Cls.HIGH -> minOf(4, maxOf(1, cores - 1)) }
     }
     /** Folders indexing reads together. */
-    fun indexDirs(): Int = when (cls) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 8 }
+    fun indexDirs(): Int = when (eff()) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 8 }
     /** Covers looked up together. */
-    fun coverParallel(): Int = when (cls) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 6 }
+    fun coverParallel(): Int = when (eff()) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 6 }
     /** Covers kept in memory: longest side in pixels, and the memory kept for them. */
-    fun coverMaxPx(): Int = if (lowRam || cls == Cls.LOW) 1024 else 2048
-    fun coverCacheBytes(): Int = if (lowRam || cls == Cls.LOW) 8 * 1024 * 1024 else 24 * 1024 * 1024
+    fun coverMaxPx(): Int = if (auto() && (lowRam || cls == Cls.LOW)) 1024 else 2048
+    fun coverCacheBytes(): Int = if (auto() && (lowRam || cls == Cls.LOW)) 8 * 1024 * 1024 else 24 * 1024 * 1024
     /** Frames a second the visualisations may draw (0 = as the screen goes). */
-    fun visFpsCap(): Int = if (saver) 30 else 0
+    fun visFpsCap(): Int = if (saver && auto()) 30 else 0
+    /** Songs may be cached ahead now (not under Battery Saver while the automatic profile is on). */
+    fun cacheAheadOk(): Boolean = !(saver && auto())
+    /** NAS song lengths may be looked up now (Wi-Fi or charging while the automatic profile is on). */
+    fun netLookupsOk(): Boolean = !auto() || charging || !app.prj007.player.NetGuard.cellular.value
 }

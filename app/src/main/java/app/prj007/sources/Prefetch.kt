@@ -87,7 +87,7 @@ object Prefetch {
         !(app.prj007.player.NetGuard.blocked() && app.prj007.player.NetGuard.needsInternet(p.uri)) &&
             !VpnLink.waitsForUse(p.uri) && !VpnLink.ignored(p.uri) && !VpnLink.heavyBlocked(p.uri) &&
             !app.prj007.player.BatteryGuard.busyBlocked(silent = true) &&
-            !app.prj007.phone.Governor.saver                       // Battery Saver: nothing cached ahead (Phone capabilities)
+            app.prj007.phone.Governor.cacheAheadOk()              // Battery Saver: nothing cached ahead (Phone capabilities)
     } catch (_: Exception) { false }
 
     /** Queue or song changed: cache the next network song; drop copies no longer needed. */

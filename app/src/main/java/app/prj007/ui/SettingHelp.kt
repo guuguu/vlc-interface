@@ -166,6 +166,12 @@ object SettingHelp {
             "badly (silence, crackle).\n\n" +
             "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
             "the Sound engine log). Under the switches: what reaches the output now.",
+        "Automatic profile" to "On (default): prj007 adapts by itself to this phone — how much background work runs at once by the " +
+            "phone's class, background work waiting while the phone is hot, the battery low or Battery Saver on, visualisations at " +
+            "30 fps and no songs cached ahead under Battery Saver, NAS song lengths only on Wi-Fi or while charging, smaller covers " +
+            "on phones with little RAM, and the evaluation after each update.\n\n" +
+            "Off: none of that — the usual limits (as for a strong phone), nothing waits, no evaluation by itself (Evaluate again " +
+            "still works). The measurements, the battery history and the advice stay; the Write to the NAS switch is separate.",
         "The screen" to "Android doesn't tell apps whether the screen is OLED or LCD, so the app works it out from the model and from what " +
             "the screen can do (HDR, high refresh rates); when that isn't enough, the model's published details (looked up on " +
             "Wi-Fi only, just the model number sent) complete it. Correct it here if it's wrong: the advice depends on it.\n\n" +

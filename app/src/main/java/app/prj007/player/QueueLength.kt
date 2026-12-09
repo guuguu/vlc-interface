@@ -96,7 +96,7 @@ object QueueLength {
         // Network: only at home (over the VPN nothing but playing), and only while its NAS can be used now.
         if (app.prj007.sources.VpnLink.overVpn(u)) return 0
         // Phone capabilities (2026-12-09): network look-ups only on Wi-Fi or while charging; asked again later.
-        if (!app.prj007.phone.Governor.charging && app.prj007.player.NetGuard.cellular.value) { asked.remove(item.uri); return 0 }
+        if (!app.prj007.phone.Governor.netLookupsOk()) { asked.remove(item.uri); return 0 }
         if (app.prj007.sources.NetIndex.blockedNow(item)) return 0
         // 2026-12-06 16:29: two network reads in a row that didn't finish (the NAS not sending files) → network lookups
         // rest 3 minutes; those items are asked again later.
