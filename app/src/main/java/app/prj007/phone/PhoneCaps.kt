@@ -102,6 +102,13 @@ object PhoneCaps {
             display(ctx, o)
             // ---- battery ----
             battery(ctx, o)
+            // ---- the model's published details (Wikipedia), on Wi-Fi only (2026-12-09 00:18) ----
+            if (!app.prj007.player.NetGuard.cellular.value) {
+                running.value = "Looking up the phone model on line…"
+                try { online(o) } catch (_: Exception) {}
+            }
+            if (!o.has("online")) old?.optJSONObject("online")?.let { o.put("online", it) }
+            o.optJSONObject("online")?.optString("oled")?.takeIf { it == "oled" || it == "lcd" }?.let { o.put("oledGuess", it) }
             // ---- work timed on this phone ----
             running.value = "Timing the sound chain…"
             o.put("dspPct", dspBench())
@@ -243,6 +250,64 @@ object PhoneCaps {
         val ms = (System.nanoTime() - t0) / 1_000_000
         if (y == 42.0) println(y)          // keeps the loop from being thrown away
         return ms
+    }
+
+    // ---------- the model on line (2026-12-09 00:18) ----------
+
+    /**
+     * The phone model's published details: Wikipedia is searched for the model number (e.g. SM-A566B), and a page found
+     * is used only if it names that model; its summary box gives the display (OLED / LCD, refresh rate), battery, chip and
+     * memory. Kept with the evaluation; the display type found there replaces the app's guess (your own choice still
+     * wins). Wi-Fi only; one search and at most three page reads, at the evaluation. Nothing is sent but the model number.
+     */
+    private fun online(o: JSONObject) {
+        val model = Build.MODEL.trim()
+        if (model.length < 3) return
+        val http = okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+        val ua = "prj007/${App.VERSION} ( https://github.com/guuguu/vlc-interface )"
+        fun get(url: String): String? = http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", ua).build()).execute()
+            .use { r -> if (r.isSuccessful) r.body?.string() else null }
+        val q = java.net.URLEncoder.encode("\"" + model + "\"", "UTF-8")
+        val hits = JSONObject(get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=$q") ?: return)
+            .optJSONObject("query")?.optJSONArray("search") ?: return
+        val base = model.uppercase().let { if (it.length > 7 && it.last().isLetter()) it.dropLast(1) else it }
+        for (i in 0 until hits.length()) {
+            val title = hits.getJSONObject(i).optString("title")
+            val page = get("https://en.wikipedia.org/w/api.php?action=parse&format=json&prop=wikitext&redirects=1&page=" +
+                java.net.URLEncoder.encode(title, "UTF-8")) ?: continue
+            val wt = JSONObject(page).optJSONObject("parse")?.optJSONObject("wikitext")?.optString("*") ?: continue
+            if (!wt.uppercase().contains(base)) continue
+            fun field(vararg names: String): String {
+                for (n in names) {
+                    val m = Regex("\\n\\s*\\|\\s*" + n + "\\s*=\\s*(.*)", RegexOption.IGNORE_CASE).find(wt) ?: continue
+                    val v = clean(m.groupValues[1])
+                    if (v.isNotBlank()) return v
+                }
+                return ""
+            }
+            val disp = field("display", "screen"); val bat = field("battery"); val soc = field("soc", "cpu", "processor"); val mem = field("memory", "ram")
+            val d = disp.lowercase()
+            val oled = when { "oled" in d -> "oled"; "lcd" in d || "ips" in d || "tft" in d -> "lcd"; else -> "" }
+            o.put("online", JSONObject().put("title", title).put("url", "https://en.wikipedia.org/wiki/" + title.replace(' ', '_'))
+                .put("display", disp.take(220)).put("battery", bat.take(160)).put("soc", soc.take(160)).put("memory", mem.take(160))
+                .put("oled", oled).put("at", System.currentTimeMillis()))
+            ServerLog.log("player", "phone", "", "", true, "Phone model on line: $model → \"$title\" (Wikipedia)" +
+                if (oled.isNotEmpty()) " · display " + oled.uppercase() else "")
+            return
+        }
+        ServerLog.log("player", "phone", "", "", true, "Phone model on line: nothing found for $model")
+    }
+
+    /** Wiki markup to plain text: references, templates (convert kept as "6.7 in"), links, tags. */
+    private fun clean(v0: String): String {
+        var v = v0.replace(Regex("<ref[^>]*/>"), "").replace(Regex("<ref[^>]*>.*?</ref>"), "")
+        v = v.replace(Regex("\\{\\{\\s*convert\\s*\\|([^|}]+)\\|([^|}]+)[^}]*\\}\\}", RegexOption.IGNORE_CASE), "$1 $2")
+        repeat(3) { v = v.replace(Regex("\\{\\{[^{}]*\\}\\}"), "") }
+        v = v.replace(Regex("\\[\\[(?:[^|\\]]*\\|)?([^\\]]+)\\]\\]"), "$1")
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "; ").replace(Regex("<[^>]+>"), "")
+        v = v.replace("'''", "").replace("''", "").replace(Regex("\\s+"), " ")
+        return v.trim().trim(';').trim()
     }
 
     // ---------- NAS speed test (2026-12-08 23:41) ----------

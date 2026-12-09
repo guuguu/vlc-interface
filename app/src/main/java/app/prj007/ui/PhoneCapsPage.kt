@@ -102,9 +102,20 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
                 if (o.has("decodeX")) "decoding ×%.0f real time (%s)".format(java.util.Locale.US, o.optDouble("decodeX"), o.optString("decodeOf")) else "",
                 "processor loop ${o.optLong("cpuMs")} ms", o.optString("px"), if (o.optBoolean("hdr")) "HDR" else "")
                 .filter { it.isNotBlank() }.joinToString(" · "), color = C.muted, fontSize = 12.sp)
+            // The model's published details (Wikipedia, Wi-Fi only — 2026-12-09 00:18).
+            o.optJSONObject("online")?.let { w ->
+                val parts = listOf("Display" to w.optString("display"), "Battery" to w.optString("battery"), "Chip" to w.optString("soc"), "Memory" to w.optString("memory"))
+                    .filter { it.second.isNotBlank() }.joinToString(" · ") { it.first + " " + it.second }
+                Text("On line (Wikipedia, \"" + w.optString("title") + "\"): " + parts.ifEmpty { "page found, no details in it" },
+                    color = C.muted, fontSize = 12.sp, modifier = Modifier.explain("On line"))
+                Text("Open the page ›", color = accent(), fontSize = 12.sp, modifier = Modifier.clickable {
+                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w.optString("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                })
+            }
             Text("The screen", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("The screen"))
+            val onlineType = o.optJSONObject("online")?.optString("oled")?.isNotEmpty() == true
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                listOf("auto" to "As guessed (" + when (o.optString("oledGuess")) { "oled" -> "OLED"; "lcd" -> "LCD"; else -> "unknown" } + ")",
+                listOf("auto" to (if (onlineType) "As found on line (" else "As guessed (") + when (o.optString("oledGuess")) { "oled" -> "OLED"; "lcd" -> "LCD"; else -> "unknown" } + ")",
                     "oled" to "OLED", "lcd" to "LCD").forEach { (k, l) ->
                     Pill(l, selected = s.displayType == k) { set(s.copy(displayType = k)); if (AutoHelp.ok("caps", "The screen")) help = "The screen" }
                 }
