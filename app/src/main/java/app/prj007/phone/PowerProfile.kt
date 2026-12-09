@@ -60,15 +60,20 @@ object PowerProfile {
         Thread({
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST)
             var tPrev = 0L; var cpuPrev = 0L; var chPrev = Long.MIN_VALUE; var fPrev = 0L; var savedAt = SystemClock.uptimeMillis(); var hourAt = 0L
+            var lvlPrev = -1
             while (true) {
                 try {
                     val t = SystemClock.uptimeMillis()
                     val cpu = android.os.Process.getElapsedCpuTime()
-                    val ch = try { bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) } catch (_: Exception) { Long.MIN_VALUE }
+                    val ch = chargeUAh(bm)
+                    val lvl = Governor.level
                     val f = frames
                     val dt = t - tPrev
                     if (tPrev > 0 && dt in 20_000..120_000 && !Governor.charging) {
-                        val drop = if (ch > 0 && chPrev > 0) (chPrev - ch).coerceAtLeast(0) else 0L
+                        // The charge counter when the phone has one; older phones without it (Android 10 era): the battery
+                        // level's 1 % steps × the battery's size (coarser, evens out over time).
+                        val drop = if (ch > 0 && chPrev > 0) (chPrev - ch).coerceAtLeast(0)
+                            else if (lvlPrev in 1..100 && lvl in 0 until lvlPrev) (lvlPrev - lvl) * capUAh() / 100 else 0L
                         val k = kind()
                         synchronized(buckets) {
                             if (k.isNotEmpty()) buckets.getOrPut(k) { Bucket() }.apply { ms += dt; cpuMs += (cpu - cpuPrev).coerceAtLeast(0); uAh += drop; frames += f - fPrev }
@@ -78,7 +83,7 @@ object PowerProfile {
                             while (days.size > 30) days.remove(days.keys.first())
                         }
                     }
-                    tPrev = t; cpuPrev = cpu; chPrev = ch; fPrev = f
+                    tPrev = t; cpuPrev = cpu; chPrev = ch; fPrev = f; lvlPrev = lvl
                     val wall = System.currentTimeMillis()
                     if (wall - hourAt >= 3_600_000L) {
                         hourAt = wall
@@ -100,6 +105,16 @@ object PowerProfile {
             }
         }, "prj007-profile").apply { isDaemon = true }.start()
     }
+
+    /** The battery's charge now in µAh, or -1 when the phone doesn't give it. Some older phones report it in mAh: those
+     *  small numbers are scaled up. */
+    fun chargeUAh(bm: BatteryManager): Long {
+        val c = try { bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) } catch (_: Exception) { Long.MIN_VALUE }
+        return when { c <= 0L || c == Long.MIN_VALUE -> -1L; c < 100_000L -> c * 1000L; else -> c }
+    }
+
+    /** The battery's size in µAh (from Phone capabilities; 4000 mAh until known). */
+    private fun capUAh(): Long = (PhoneCaps.state.value?.optLong("mAh", 4000L) ?: 4000L).coerceIn(1000L, 25_000L) * 1000L
 
     private fun dayNow(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 

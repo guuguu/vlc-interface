@@ -178,8 +178,9 @@ object PhoneCaps {
         val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
         val bm = ctx.getSystemService(BatteryManager::class.java)
         val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-        val ch = try { bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) } catch (_: Exception) { 0L }
-        if (ch > 0 && lvl in 10..100) o.put("mAh", ch * 100 / lvl / 1000)
+        val ch = PowerProfile.chargeUAh(bm)
+        // Size from the charge counter (older phones may not have one: then on line, else unknown); nonsense values left out.
+        if (ch > 0 && lvl in 10..100) (ch * 100 / lvl / 1000).takeIf { it in 1_000..25_000 }?.let { o.put("mAh", it) }
         o.put("health", when (i.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
             BatteryManager.BATTERY_HEALTH_GOOD -> "good"; BatteryManager.BATTERY_HEALTH_OVERHEAT -> "overheating"; BatteryManager.BATTERY_HEALTH_DEAD -> "worn out"
             BatteryManager.BATTERY_HEALTH_COLD -> "cold"; BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "over voltage"; else -> "not given"
