@@ -244,8 +244,7 @@ object CoverArt {
                 val out = DocumentsContract.createDocument(ctx.contentResolver, folderUri, "image/jpeg", name) ?: return "not saved — folder refused"
                 ctx.contentResolver.openOutputStream(out, "wt")!!.use { it.write(jpeg) }; ""
             }
-            is Smb -> {
-                if (WriteGuard.nasWriteOff()) return "not saved into the folder — Write to the NAS is off (kept in the app)"
+            is Smb -> if (WriteGuard.nasWriteOff()) "not saved into the folder — Write to the NAS is off (kept in the app)" else {
                 val cx = SmbProbe.fileContext(pl.item.smbVersion, pl.item.user, pl.item.password, pl.item.domain)
                 SmbFile(VpnLink.route(pl.folder + name), cx).outputStream.use { it.write(jpeg) }; ""
             }
