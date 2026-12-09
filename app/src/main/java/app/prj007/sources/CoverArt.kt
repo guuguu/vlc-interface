@@ -49,7 +49,16 @@ object CoverArt {
     private const val MAX = 800
     private val names = listOf("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png", "artist.jpg")
     // Pictures in memory, limited by size (not count): 24 MB at most — 24 pictures of 800 px could take ~60 MB.
-    private val mem = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    /** A picture decoded no bigger than the phone's class allows (1024 px on 4 GB phones or less, else 2048 — 2026-12-09). */
+    fun decodeCapped(b: ByteArray): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        var smp = 1; val max = app.prj007.phone.Governor.coverMaxPx()
+        while (maxOf(o.outWidth, o.outHeight) / smp > max) smp *= 2
+        return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = smp })
+    }
+
+    private val mem = object : LruCache<String, Bitmap>(app.prj007.phone.Governor.coverCacheBytes()) {   // 8 MB on a phone with 4 GB or less (2026-12-09)
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
@@ -236,6 +245,7 @@ object CoverArt {
                 ctx.contentResolver.openOutputStream(out, "wt")!!.use { it.write(jpeg) }; ""
             }
             is Smb -> {
+                if (WriteGuard.nasWriteOff()) return "not saved into the folder — Write to the NAS is off (kept in the app)"
                 val cx = SmbProbe.fileContext(pl.item.smbVersion, pl.item.user, pl.item.password, pl.item.domain)
                 SmbFile(VpnLink.route(pl.folder + name), cx).outputStream.use { it.write(jpeg) }; ""
             }
@@ -261,9 +271,9 @@ object CoverArt {
         val pl = place(ctx, item)
         if (!inAlbumFolder(ctx, item, pl)) {
             val f = storeFind(item, item.artist, item.album) ?: return@withContext null
-            return@withContext mem.get("store:" + item.uri) ?: BitmapFactory.decodeFile(f.path)?.also { mem.put("store:" + item.uri, it) }
+            return@withContext mem.get("store:" + item.uri) ?: (try { decodeCapped(f.readBytes()) } catch (_: Exception) { null })?.also { mem.put("store:" + item.uri, it) }
         }
-        mem.get(pl!!.key) ?: readFolder(ctx, pl)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.also { mem.put(pl.key, it) }
+        mem.get(pl!!.key) ?: readFolder(ctx, pl)?.let { b -> decodeCapped(b) }?.also { mem.put(pl.key, it) }
     }
 
     // ---------- one-album folder or not ----------
@@ -365,7 +375,7 @@ object CoverArt {
             else storeFind(item, artist, album)?.readBytes()
         // A picture marked wrong for this album isn't shown (a better one is looked for below).
         if (local != null && isBanned(ak, "h:" + sha(local))) local = null
-        local?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.let {
+        local?.let { b -> decodeCapped(b) }?.let {
             shown[item.uri] = ak to listOf("h:" + sha(local!!))
             mem.put(memKey, it); mem.put(item.uri, it); return@withContext Result(it, "")
         }
@@ -662,7 +672,7 @@ object CoverArt {
         if (onMobile()) return@withContext emptyList()       // only on Wi-Fi
         val seen = HashSet<Int>()
         val out = java.util.Collections.synchronizedList(ArrayList<Candidate>())
-        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val gate = kotlinx.coroutines.sync.Semaphore(app.prj007.phone.Governor.coverParallel())   // by the phone's class (2026-12-09)
         suspend fun preview(url: String, make: (android.graphics.Bitmap) -> Candidate, bytesSeen: HashSet<Int>) = gate.withPermit {
             val b = try { get(url) } catch (_: Exception) { null } ?: return@withPermit
             if (!synchronized(bytesSeen) { bytesSeen.add(b.contentHashCode()) }) return@withPermit

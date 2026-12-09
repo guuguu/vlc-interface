@@ -76,6 +76,7 @@ object IndexPace {
 
     /** One file's tags were read from the network; waits as long as the limit asks. */
     fun pass() {
+        app.prj007.phone.Governor.waitOkBlocking()          // phone hot / battery low / Battery Saver (2026-12-09)
         val sleepMs: Long
         synchronized(lock) {
             val now = System.currentTimeMillis()

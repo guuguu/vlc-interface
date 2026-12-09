@@ -485,6 +485,7 @@ object NetIndex {
         if (app.prj007.player.BackgroundWork.paused.value || overVpn(src) || rgBusy()) { pathHeld[f] = Triple(src, f, why); return }
         if (!pathBusy.add(f)) return
         scope.launch {
+            app.prj007.phone.Governor.jobs.acquire()          // its turn among background jobs (2026-12-09)
             try {
                 val name = Urls.nameOf(f)
                 busy.value = "Indexing $name…"
@@ -492,7 +493,7 @@ object NetIndex {
                 val done = java.util.concurrent.atomic.AtomicLong(0)
                 val gate = ParallelFetch.Gate(Urls.hostOnly(src.host), done).also { it.start(this) }
                 val found = try {
-                    crawl(src, url, 0, gate.sem, kotlinx.coroutines.sync.Semaphore(8), Partial(System.currentTimeMillis())) { n -> done.addAndGet(n.toLong()) }
+                    crawl(src, url, 0, gate.sem, kotlinx.coroutines.sync.Semaphore(app.prj007.phone.Governor.indexDirs()), Partial(System.currentTimeMillis())) { n -> done.addAndGet(n.toLong()) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } finally { gate.stop() }
                 if (found != null) lock.withLock {
                     val path = "/" + android.net.Uri.decode(f.substringAfter("://").substringAfter('/', "")).trim('/')
@@ -504,7 +505,7 @@ object NetIndex {
                     app.prj007.data.ServerLog.log(Urls.hostOnly(src.host), "index", src.proto, src.user, true,
                         "Indexed $name ($why): ${found.count { it.isMusic }} songs, ${found.count { !it.isMusic }} videos", f)
                 }
-            } finally { pathBusy.remove(f); if (building.isEmpty()) busy.value = "" }
+            } finally { app.prj007.phone.Governor.jobs.release(); pathBusy.remove(f); if (building.isEmpty()) busy.value = "" }
         }
     }
     private fun runHeldPaths() { val l = pathHeld.values.toList(); pathHeld.clear(); l.forEach { (s, f, w) -> indexPath(s, f, w) } }
@@ -566,6 +567,8 @@ object NetIndex {
         inWork[k] = src to pin
         lateinit var job: kotlinx.coroutines.Job
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            // Background jobs at once by the phone's class (Phone capabilities, 2026-12-09): waits for its turn.
+            app.prj007.phone.Governor.jobs.acquire()
             try { lock.withLock {
                 val name = pin.trim('/').substringAfterLast('/')
                 busy.value = "Indexing $name…"
@@ -575,7 +578,7 @@ object NetIndex {
                 val done = java.util.concurrent.atomic.AtomicLong(0)
                 val gate = ParallelFetch.Gate(Urls.hostOnly(src.host), done).also { it.start(this) }
                 val files = gate.sem
-                val dirs = kotlinx.coroutines.sync.Semaphore(8)
+                val dirs = kotlinx.coroutines.sync.Semaphore(app.prj007.phone.Governor.indexDirs())   // by the phone's class (2026-12-09)
                 val count = java.util.concurrent.atomic.AtomicInteger(0)
                 // What an interrupted run already gathered is kept and used: its folders aren't read again.
                 val part = synchronized(parts) { parts.getOrPut(k) { Partial(System.currentTimeMillis()) } }
@@ -607,6 +610,7 @@ object NetIndex {
                 }
                 busy.value = ""
             } } finally {
+                app.prj007.phone.Governor.jobs.release()
                 building.remove(k); inWork.remove(k); jobs.remove(job)
                 if (job.isCancelled) {
                     busy.value = ""

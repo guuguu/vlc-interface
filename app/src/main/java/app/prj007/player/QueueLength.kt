@@ -52,15 +52,26 @@ object QueueLength {
         running = true
         scope.launch {
             try {
-                while (true) {
-                    val it = waiting.pollFirst() ?: break
-                    val ms = try { lookUp(it) } catch (_: Exception) { 0L }
-                    if (ms > 0) {
-                        known[it.uri] = ms
-                        // Only added to tags already cached (an empty entry would hide the song's real tags from listings).
-                        try { TagCache.get(it.uri)?.let { t -> TagCache.put(it.uri, t.copy(durationMs = ms)) } } catch (_: Exception) {}
-                        changed.value++
-                    }
+                // Phone capabilities (2026-12-09): in batches of 20, each when the phone allows background work (not hot,
+                // battery not low, no Battery Saver) and it is this kind's turn among the background jobs; the screen's
+                // total is refreshed once per batch, not after every song.
+                while (waiting.isNotEmpty()) {
+                    app.prj007.phone.Governor.waitOk()
+                    var found = false
+                    app.prj007.phone.Governor.jobs.acquire()
+                    try {
+                        for (n in 0 until 20) {
+                            val it = waiting.pollFirst() ?: break
+                            val ms = try { lookUp(it) } catch (_: Exception) { 0L }
+                            if (ms > 0) {
+                                known[it.uri] = ms; found = true
+                                // Only added to tags already cached (an empty entry would hide the song's real tags from listings).
+                                try { TagCache.get(it.uri)?.let { t -> TagCache.put(it.uri, t.copy(durationMs = ms)) } } catch (_: Exception) {}
+                            }
+                        }
+                    } finally { app.prj007.phone.Governor.jobs.release() }
+                    if (found) changed.value++
+                    kotlinx.coroutines.delay(500)
                 }
             } finally { running = false; if (waiting.isNotEmpty()) kick() }
         }
@@ -84,6 +95,8 @@ object QueueLength {
         }
         // Network: only at home (over the VPN nothing but playing), and only while its NAS can be used now.
         if (app.prj007.sources.VpnLink.overVpn(u)) return 0
+        // Phone capabilities (2026-12-09): network look-ups only on Wi-Fi or while charging; asked again later.
+        if (!app.prj007.phone.Governor.charging && app.prj007.player.NetGuard.cellular.value) { asked.remove(item.uri); return 0 }
         if (app.prj007.sources.NetIndex.blockedNow(item)) return 0
         // 2026-12-06 16:29: two network reads in a row that didn't finish (the NAS not sending files) → network lookups
         // rest 3 minutes; those items are asked again later.

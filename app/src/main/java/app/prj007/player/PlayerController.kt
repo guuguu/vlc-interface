@@ -495,9 +495,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         item.isRadio && store.current.settings.m3Radio)
 
     /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
-    private fun m3UrlFor(item: PlayItem): String {
+    private fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
         if (item.isRadio) return item.uri                       // the engine reads playlists / HLS itself
-        val cached = app.prj007.sources.Prefetch.localFor(item.uri)
+        val cached = if (noCache) null else app.prj007.sources.Prefetch.localFor(item.uri)
         return when {
             item.uri.startsWith("content://") -> { if (cardMissing(item)) throw java.io.IOException("SD card not available"); item.uri }
             item.uri.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
@@ -2013,6 +2013,15 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun originalOrder(): List<PlayItem>? = orderedQueue
 
     /** App start: the queue kept over the restart, its song ready and paused at [time]. */
+    /** Phone capabilities' NAS speed test (2026-12-08 23:41): a NAS song of the list usable now (a FLAC first) and where
+     *  the player reads it — never the copy cached on the phone. */
+    fun nasTestTarget(): Pair<PlayItem, String>? {
+        val all = (_state.value.queue + fullList).filter { p -> p.isMusic && (p.uri.startsWith("smb://") || p.uri.startsWith("sftp://")) }
+        val it = all.firstOrNull { p -> p.ext.equals("flac", true) && !nasOff(p) } ?: all.firstOrNull { p -> !nasOff(p) } ?: return null
+        val url = try { m3UrlFor(it, noCache = true) } catch (_: Exception) { return null }
+        return it to url
+    }
+
     /** The whole list as loaded (NAS songs included even while they're out of the queue), for keeping over a restart. */
     fun fullListNow(): List<PlayItem> = fullList
 

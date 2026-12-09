@@ -588,7 +588,8 @@ object RgScanner {
          *  - downloads stay one at a time ahead of the decoders, never more than 500 MB of copies on the phone (as before).
          */
         val queue = java.util.ArrayDeque(toMeasure)
-        val gate = DecoderGate(start = 2, max = minOf(4, maxOf(1, Runtime.getRuntime().availableProcessors() - 1)))
+        // Songs decoded together: by the phone's class (Phone capabilities, 2026-12-09) — 1 on a weak phone.
+        val gate = DecoderGate(start = minOf(2, app.prj007.phone.Governor.rgDecoders()), max = app.prj007.phone.Governor.rgDecoders())
         val takenBack = java.util.concurrent.ConcurrentHashMap<String, Int>()
         fun soundReady(x: PlayItem) = ready[x.uri]?.isCompleted ?: true
         suspend fun nextSong(): PlayItem? {
@@ -605,6 +606,8 @@ object RgScanner {
         suspend fun measureOne(it: PlayItem) {
             fracs[it.uri] = fracs[it.uri] ?: 0f
             waitNasWifi(it)
+            // Phone hot, battery under 20 % and not charging, or Battery Saver on: waits (Phone capabilities, 2026-12-09).
+            app.prj007.phone.Governor.waitOk { why -> update { s -> s.copy(phase = "Waiting: $why") } }
             update { s -> s.copy(current = it.title, phase = "Measuring (${gate.running()} at a time)") }
             // A refused / dropped network connection is tried again (after 1 s, then 3 s) before it counts as a problem.
             var m: Loudness? = null
@@ -1035,7 +1038,7 @@ object RgScanner {
             RgStore.put(item.uri, values); return "kept in the app (no write access to its music folder)"
         }
         // Read-only share: kept in the app straight away (counts as saved, nothing is sent to the share).
-        if (WriteGuard.isReadOnly(item)) { RgStore.put(item.uri, values); return "kept in the app (share is read-only)" }
+        if (WriteGuard.isReadOnly(item)) { RgStore.put(item.uri, values); return if (WriteGuard.nasWriteOff()) "kept in the app (Write to the NAS is off)" else "kept in the app (share is read-only)" }
         // SFTP: measured through the bridge; tags aren't written over SFTP — the values are kept in the app.
         if (item.uri.startsWith("sftp://")) { RgStore.put(item.uri, values); return "kept in the app (tags aren't written over SFTP)" }
         val src = App.instance.store.current.sources.firstOrNull { it.id == item.sourceId }

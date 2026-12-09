@@ -104,6 +104,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        app.prj007.phone.PowerProfile.shown = true; app.prj007.phone.PowerProfile.poke()
+        app.prj007.player.MainStall.wake()                     // the freeze watch runs only while the app is on screen
+        app.prj007.phone.PhoneCaps.runIfDue(this)              // after install / update: the phone evaluated (20 s later)
         // Opening the app while an alarm rings: its screen comes straight up (to stop or snooze it).
         val ph = app.prj007.alarm.AlarmEngine.ui.value.phase
         if (ph == "ringing" || ph == "confirming") try {
@@ -224,6 +227,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        app.prj007.phone.PowerProfile.shown = false
+        app.prj007.player.MainStall.sleep()
         super.onStop()
         val p = App.instance.player
         p.saveProgress()

@@ -166,6 +166,31 @@ object SettingHelp {
             "badly (silence, crackle).\n\n" +
             "Some phones' decoders deliver 16-bit even when 24-bit is asked for; the app notices and reads them right (noted in " +
             "the Sound engine log). Under the switches: what reaches the output now.",
+        "The screen" to "Android doesn't tell apps whether the screen is OLED or LCD, so the app guesses from the model and from what " +
+            "the screen can do (HDR, high refresh rates). Correct it here if it's wrong: the advice depends on it.\n\n" +
+            "OLED: each pixel makes its own light — black pixels are off, so dark pages and the analyser styles on black cost little.\n\n" +
+            "LCD: a backlight lights the whole screen whatever it shows — brightness and screen-on time are what cost battery.",
+        "prj007 on this phone" to "Measured while you use the app, never guessed: every 30 s the app notes what it is doing (a song with the " +
+            "screen off, the player on screen, a visualisation style, the radio, a video …), the processor time it used and the battery " +
+            "the phone used meanwhile (not counted while charging). After 3 minutes of a use, its cost shows here: battery per hour " +
+            "(the whole phone's use while doing that) and the app's share of one processor core. \"Measure afresh\" starts over.",
+        "Battery history" to "Android keeps its battery history to itself — apps can't read it. So prj007 keeps its own from its install: " +
+            "per day, how long the phone ran on battery with the app running, how much battery it used, and how much of that went while " +
+            "prj007 played. Hourly, the level and the temperature. Kept 30 days. Time when the app wasn't running isn't seen.",
+        "NAS speed" to "Reads up to 20 MB of a NAS song from your list (a FLAC first) exactly the way the player reads it — through the " +
+            "app's Samba / SFTP bridge, over the VPN when it is up — and measures the speed after the first byte. The result says which " +
+            "songs will play smoothly. Also written in that server's network log.",
+        "Write to the NAS" to "Off (default, advised): nothing is ever written to a network share — ReplayGain values, covers and the " +
+            "like are kept in the app instead, deleting files on the NAS and saving files there are refused. Writing over the network is " +
+            "slow (over the VPN especially) and risky for the files if the link drops.\n\n" +
+            "On: the usual rules apply (read-only shares are still left alone, nothing over the VPN but playing).",
+        "What prj007 does by itself" to "From the phone's class (measured at install and at each update): how many background jobs may run " +
+            "at once, how many songs a ReplayGain scan decodes together, how many folders indexing reads together, how many covers are " +
+            "looked up together and how big covers are kept in memory.\n\n" +
+            "Background work (ReplayGain scans, indexing, length look-ups) waits while the phone is hot (40 °C), the battery is under " +
+            "20 % and not charging, or Battery Saver is on. Battery Saver also limits visualisations to 30 frames a second and stops " +
+            "caching songs ahead. With the screen off nothing is fed to the visualisations. NAS song lengths are looked up only on " +
+            "Wi-Fi or while charging.",
         "Common logs" to "The logs you may want to look back on: the Player log (skips, output changes, volume resets, " +
             "hand-overs between songs), Deleted files, ReplayGain scans and Mobile data.\n\n" +
             "Off: nothing more is written to them (what is there stays). With Debugging logs off too, the app logs nothing at all.",

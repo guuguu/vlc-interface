@@ -785,7 +785,7 @@ class AppDsp {
     /** A block of samples to the visualisations, to be heard at [atPts] (the buffers' time): mapped to the phone's clock
      *  through the output's last known position (before it's known: about 0.3 s from now). */
     private fun visOut(atPts: Long) {
-        if (!visOn) return
+        if (!visOn || !app.prj007.phone.Governor.screenOn) return
         val pu = posUs; val pn = posAtNs
         val whenUs = if (pu != Long.MIN_VALUE && pn > 0) pn / 1000 + (atPts - pu) else System.nanoTime() / 1000 + 300_000
         NativeAudio.feed(visBuf, visN, sr, whenUs)

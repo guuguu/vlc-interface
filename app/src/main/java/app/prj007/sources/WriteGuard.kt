@@ -31,9 +31,13 @@ object WriteGuard {
     /** The share (first folder after the server) of an address. */
     fun shareOf(uri: String): String = Uri.decode(uri.substringAfter("://").substringAfter('/', "")).substringBefore('/')
 
+    /** Settings → Phone capabilities → "Write to the NAS" (2026-12-08 23:43): off = nothing written to any network share. */
+    fun nasWriteOff(): Boolean = try { !App.instance.store.current.settings.nasWrite } catch (_: Exception) { true }
+
     fun isReadOnly(item: PlayItem): Boolean = isReadOnly(item.sourceId, item.uri)
     fun isReadOnly(sourceId: String, uri: String): Boolean {
         val s = sourceOf(sourceId, uri) ?: return false
+        if (nasWriteOff()) return true                        // every write is kept in the app instead
         val share = shareOf(uri)
         return s.readOnly.any { it.equals(share, true) } || "*" in s.readOnly
     }

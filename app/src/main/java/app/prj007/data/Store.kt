@@ -380,7 +380,7 @@ object ExportExtras {
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
     val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync", "timer_run")
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
-        "rgpatch", "subtitles-undo", "subtitles/", "tags.json")
+        "rgpatch", "subtitles-undo", "subtitles/", "tags.json", "phone-caps.json", "power-profile.json")   // phone measurements: this phone only
 
     fun export(ctx: android.content.Context, cats: Set<String>): JSONObject {
         val o = JSONObject()

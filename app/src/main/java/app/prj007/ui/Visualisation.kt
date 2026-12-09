@@ -88,6 +88,9 @@ private val EFFECT_NAMES = listOf("mirror" to "Spectrum (centred)",
     "lava_spec" to "Lava flow + spectrum",
     "pm1" to "MilkDrop: Tunnel", "pm2" to "MilkDrop: Kaleidoscope", "pm3" to "MilkDrop: Rings", "pm4" to "MilkDrop: Starburst")
 
+/** Every visualisation style (id, name) — Phone capabilities evaluates styles added in a new version (2026-12-08 23:40). */
+val VIS_STYLES: List<Pair<String, String>> get() = EFFECT_NAMES
+
 /** projectM (MilkDrop) presets: drawn by projectM on its own OpenGL surface. */
 val PM_FX = setOf("pm1", "pm2", "pm3", "pm4")
 
@@ -305,7 +308,13 @@ private fun rememberVisMotion(v: VisSettings, live: Boolean, shown: () -> Boolea
             // Not on screen (cover place hidden or scrolled away, zero size): nothing is computed, checked 4× a second.
             if (!shownNow()) { kotlinx.coroutines.delay(250); wasShown = false; continue }
             if (!wasShown) { resync(); wasShown = true }
+            // Battery Saver on (Phone capabilities): 30 frames a second at most.
+            if (app.prj007.phone.Governor.visFpsCap() > 0 && last > 0L) {
+                val wait = 1000L / app.prj007.phone.Governor.visFpsCap() - (System.nanoTime() - last) / 1_000_000L
+                if (wait > 2) kotlinx.coroutines.delay(wait)
+            }
             withFrameNanos { n ->
+                if (live) app.prj007.phone.PowerProfile.visFrame(VisPatternName(vs.effect))
                 val dt = if (last == 0L) 0.016f else ((n - last) / 1e9f).coerceIn(0f, 0.1f)
                 last = n; clock += dt
                 val playing = try { app.prj007.App.instance.player.state.value.isPlaying } catch (_: Throwable) { false }

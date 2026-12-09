@@ -1919,7 +1919,7 @@ fun rememberDebounced(value: String, ms: Long = 2000): String {
  */
 object AutoHelp {
     val PAGES = listOf("alarm" to "Alarm page", "audio" to "Audio", "playback" to "Playback & gestures", "radio" to "Radio", "video" to "Video", "look" to "Look", "library" to "Library & files",
-        "vis" to "Visualisation", "clock" to "Clock aspect", "assoc" to "File associations", "logs" to "Logs")
+        "vis" to "Visualisation", "clock" to "Clock aspect", "assoc" to "File associations", "logs" to "Logs", "caps" to "Phone capabilities")
     private val shown = java.util.Collections.synchronizedSet(HashSet<String>())
     fun pageOn(page: String) = app.prj007.alarm.Alarms.current.global.helpers &&
         page !in app.prj007.App.instance.store.current.settings.helpersOffPages

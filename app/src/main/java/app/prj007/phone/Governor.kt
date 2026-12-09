@@ -1,0 +1,118 @@
+package app.prj007.phone
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
+
+/**
+ * Phone capabilities (2026-12-08 23:39 / 2026-12-09 00:06): how much background work prj007 may do on this phone, now.
+ *
+ *  - The phone's class (LOW / MID / HIGH, from the evaluation done at installation and at every update) sets how many
+ *    background jobs may run at once (indexing, queue-length look-ups — one of a kind at a time in any case), how many
+ *    songs a ReplayGain scan decodes together, how many folders indexing reads together, how many covers are looked
+ *    up together, and how big covers are kept in memory.
+ *  - Background work (ReplayGain scans, indexing, cover search, length look-ups) waits while the phone is hot (over
+ *    40 °C), while the battery is under 20 % and not charging, and while Android's Battery Saver is on.
+ *  - Battery Saver: the visualisations draw at 30 frames a second, songs aren't cached ahead.
+ *  - Screen off: nothing is fed to the visualisations (they don't draw anyway).
+ * Everything here is read from cached values: cheap to ask from any thread, any number of times.
+ */
+object Governor {
+    enum class Cls { LOW, MID, HIGH }
+    @Volatile var cls = Cls.MID
+    @Volatile var screenOn = true
+        private set
+    @Volatile var saver = false
+        private set
+    @Volatile var tempC = 0f
+        private set
+    @Volatile var level = 100
+        private set
+    @Volatile var charging = false
+        private set
+    @Volatile private var lowRam = false
+    private var started = false
+
+    fun init(ctx: Context) {
+        if (started) return
+        started = true
+        val app = ctx.applicationContext
+        val pm = app.getSystemService(PowerManager::class.java)
+        screenOn = try { pm.isInteractive } catch (_: Exception) { true }
+        saver = try { pm.isPowerSaveMode } catch (_: Exception) { false }
+        lowRam = try { PhoneCaps.totalRamMb(app) <= 4_200 } catch (_: Exception) { false }
+        PhoneCaps.loadClass(app)?.let { cls = it }
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED); addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                when (i.action) {
+                    Intent.ACTION_SCREEN_ON -> screenOn = true
+                    Intent.ACTION_SCREEN_OFF -> screenOn = false
+                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> saver = try { pm.isPowerSaveMode } catch (_: Exception) { false }
+                    Intent.ACTION_BATTERY_CHANGED -> battery(i)
+                }
+            }
+        }
+        try {
+            val sticky = if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(r, f)
+            sticky?.let { battery(it) }
+        } catch (_: Exception) {}
+    }
+
+    private fun battery(i: Intent) {
+        val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (l >= 0 && sc > 0) level = l * 100 / sc
+        tempC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+    }
+
+    /** Why background work waits now ("" = it may run). */
+    fun holdReason(): String = when {
+        tempC >= 40f -> "the phone is hot (%.0f °C)".format(tempC)
+        level < 20 && !charging -> "battery under 20 % and not charging"
+        saver -> "Battery Saver is on"
+        else -> ""
+    }
+
+    /** Waits (on a background coroutine) until background work may run; [onWait] gets the reason once while waiting. */
+    suspend fun waitOk(onWait: (String) -> Unit = {}) {
+        var told = false
+        while (true) {
+            val why = holdReason()
+            if (why.isEmpty()) return
+            if (!told) { told = true; onWait(why) }
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+
+    /** Same, for plain background threads. */
+    fun waitOkBlocking() {
+        while (holdReason().isNotEmpty()) try { Thread.sleep(30_000) } catch (_: InterruptedException) { return }
+    }
+
+    /** Background jobs at once (indexing runs, queue-length look-ups; ReplayGain scans have their own rules). */
+    val jobs: kotlinx.coroutines.sync.Semaphore by lazy {
+        kotlinx.coroutines.sync.Semaphore(when (cls) { Cls.LOW -> 1; Cls.MID -> 2; Cls.HIGH -> 3 })
+    }
+    /** Songs a ReplayGain scan decodes together, at most. */
+    fun rgDecoders(): Int {
+        val cores = Runtime.getRuntime().availableProcessors()
+        return when (cls) { Cls.LOW -> 1; Cls.MID -> minOf(2, maxOf(1, cores - 1)); Cls.HIGH -> minOf(4, maxOf(1, cores - 1)) }
+    }
+    /** Folders indexing reads together. */
+    fun indexDirs(): Int = when (cls) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 8 }
+    /** Covers looked up together. */
+    fun coverParallel(): Int = when (cls) { Cls.LOW -> 2; Cls.MID -> 4; Cls.HIGH -> 6 }
+    /** Covers kept in memory: longest side in pixels, and the memory kept for them. */
+    fun coverMaxPx(): Int = if (lowRam || cls == Cls.LOW) 1024 else 2048
+    fun coverCacheBytes(): Int = if (lowRam || cls == Cls.LOW) 8 * 1024 * 1024 else 24 * 1024 * 1024
+    /** Frames a second the visualisations may draw (0 = as the screen goes). */
+    fun visFpsCap(): Int = if (saver) 30 else 0
+}

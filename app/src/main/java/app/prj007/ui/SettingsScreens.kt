@@ -66,7 +66,7 @@ import java.util.Locale
 
 /** Settings groups: id → name (the main page's links; their order is chosen in Look). */
 val SETTINGS_GROUPS: List<Pair<String, String>> = listOf("audio" to "Audio", "playback" to "Playback & gestures", "video" to "Video",
-    "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN",
+    "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN", "caps" to "Phone capabilities",
     "alarm" to "Alarm clock", "vis" to "Visualisation", "backup" to "Export / import", "logs" to "Logs", "folders" to "Find media folders", "assoc" to "File associations",
     "helpers" to "Helpers", "perms" to "Android permissions")
 
@@ -77,7 +77,8 @@ private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, ReplayGain, so
     "logs" to "Errors, servers, indexing, crashes, caches", "folders" to "Search the phone, SD card and Downloads for music and videos",
     "assoc" to "Which media files and radio links open with this app",
     "helpers" to "Short explanations when you change a setting, page by page",
-    "perms" to "Every permission the app uses, with what Android allows now")
+    "perms" to "Every permission the app uses, with what Android allows now",
+    "caps" to "What this phone can do, what each use costs, battery, NAS speed, advice")
 
 /** The main Settings page's links, in the chosen order (new groups added at the end). */
 fun orderedGroups(order: List<String>): List<Pair<String, String>> {
@@ -1181,6 +1182,10 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 }
                 "perms" -> {
             AndroidPermissionsBody()
+                }
+                "caps" -> {
+            // Phone capabilities (2026-12-08 23:39 – 2026-12-09 00:06).
+            PhoneCapsBody(nav, s) { set(it) }
                 }
                 "helpers" -> {
             // Helpers (2026-11-28 02:50): moved here from the alarm settings page — one switch for all, then one per page.

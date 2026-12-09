@@ -120,6 +120,9 @@ class App : Application() {
         val verNow = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (_: Exception) { -1L }
         val updated = vk.getLong("ver", -1L) != verNow           // none kept yet: the first start after installing this
         vk.edit().putLong("ver", verNow).apply()
+        // Phone capabilities (2026-12-08 23:39): conditions watched, use profiled, an evaluation due after install / update.
+        app.prj007.phone.Governor.init(this)
+        app.prj007.phone.PhoneCaps.onAppStart(this, updated)
         // 2026-12-08 21:08 (your choice): Exit ends the session — every start after Exit plays at the start volume, whatever
         // was set meanwhile (it used to keep the volume of the moment of Exit within "Reset volume after"). Only a restart by
         // a short hiccup (not Exit, back within 2 min) keeps the volume.
@@ -145,6 +148,7 @@ class App : Application() {
             if (android.system.Os.getenv("HOME").isNullOrEmpty()) android.system.Os.setenv("HOME", filesDir.absolutePath, true)
         } catch (_: Throwable) {}
         player = PlayerController(this, store)
+        app.prj007.phone.PowerProfile.start(this)          // Phone capabilities: use measured while something plays / the app is shown
         output = OutputRouter(this)
         media = MediaCenter(this, player)
         app.prj007.sources.RadioCapture.init(this)

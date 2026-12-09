@@ -65,8 +65,13 @@ object ProjectM {
                     if (handle == 0L) handle = try { nCreate(w, h, preset) } catch (_: Throwable) { 0L }
                     else nResize(handle, w, h)
                 }
+                private var lastFrameNs = 0L
                 override fun onDrawFrame(gl: GL10?) {
                     if (!loaded || handle == 0L) return
+                    // Battery Saver (Phone capabilities, 2026-12-09): 30 frames a second at most.
+                    val cap = app.prj007.phone.Governor.visFpsCap()
+                    if (cap > 0 && lastFrameNs > 0) { val w = 1000L / cap - (System.nanoTime() - lastFrameNs) / 1_000_000L; if (w > 2) try { Thread.sleep(w) } catch (_: Exception) {} }
+                    lastFrameNs = System.nanoTime()
                     newPreset?.let { nLoad(handle, it); newPreset = null }
                     nRender(handle)
                 }
