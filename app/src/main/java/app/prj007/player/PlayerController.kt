@@ -2027,8 +2027,18 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** The whole list as loaded (NAS songs included even while they're out of the queue), for keeping over a restart. */
     fun fullListNow(): List<PlayItem> = fullList
 
+    // 2026-12-09 01:12 (freeze watch: 0.5–0.8 s at the app's start): the kept lists (~7000 songs) are checked for unreadable
+    // files in the background first (the answers are remembered), so the screen's thread only reads the answers.
     fun restoreQueue(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean = false,
-                     full0: List<PlayItem>? = null) = main.post {
+                     full0: List<PlayItem>? = null) {
+        Thread({
+            try { q0.forEach { readable(it) }; ordered0?.forEach { readable(it) }; full0?.forEach { readable(it) } } catch (_: Throwable) {}
+            restoreQueueNow(q0, index0, time0, origin, ordered0, force, full0)
+        }, "prj007-restore").apply { isDaemon = true }.start()
+    }
+
+    private fun restoreQueueNow(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean,
+                     full0: List<PlayItem>?) = main.post {
         if (_state.value.item != null && !force) return@post        // something was started meanwhile: kept
         // Unreadable files kept from last time are dropped (01:08); the playing one gone → the next one, from its start.
         val q = q0.filter { readable(it) }

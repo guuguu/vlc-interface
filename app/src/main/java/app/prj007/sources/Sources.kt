@@ -232,6 +232,9 @@ object Ignore {
     private val DRM_DIRS = listOf("com.spotify.", "com.deezer.", "com.aspiro.tidal", "com.apple.android.music", "com.google.android.apps.youtube.music",
         "com.amazon.mp3", "com.soundcloud.", "com.qobuz.")
     fun encryptedPath(uri: String): Boolean {
+        // 2026-12-09 01:12 (freeze watch: up to 0.8 s at the app's start, the kept ~7000-song queue checked on the screen's
+        // thread): a path without "Android" in it (every NAS song) is answered at once, without decoding it.
+        if (!uri.contains("ndroid")) return false
         val d = android.net.Uri.decode(uri)
         return d.contains("/Android/data/") && DRM_DIRS.any { d.contains("/Android/data/$it") } ||
             DRM_DIRS.any { d.contains("/Android/media/$it") }
@@ -262,8 +265,13 @@ object Ignore {
         bad = now; prefs.edit().putStringSet("uris", now).apply()
     }
     fun markedUnreadable(uri: String) = uri in (bad ?: prefs.getStringSet("uris", emptySet())!!.toSet().also { bad = it })
-    fun unreadable(uri: String, name: String, title: String = "") =
-        encryptedPath(uri) || garbled(android.net.Uri.decode(name)) || garbled(title) || markedUnreadable(uri)
+    // The name / title checks never change for a file: worked out once per file and remembered (same freeze, 01:12).
+    private val looked = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    fun unreadable(uri: String, name: String, title: String = ""): Boolean {
+        val k = uri + "\u0000" + title
+        val fixed = looked[k] ?: (encryptedPath(uri) || garbled(android.net.Uri.decode(name)) || garbled(title)).also { if (looked.size < 50_000) looked[k] = it }
+        return fixed || markedUnreadable(uri)
+    }
     fun dotName(name: String) = name.trimStart().startsWith(".")
     /** A path with any hidden part ("Music/.thumbnails/x.mp3"). */
     fun dotPath(path: String) = android.net.Uri.decode(path).split('/').any { it.startsWith(".") }
