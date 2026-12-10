@@ -1,3 +1,4 @@
 tag=libnfs-5.0.3
 # libnfs for engine007 NFS (built by .github/workflows/libnfs.yml)
 # first build 2026-12-10
+# retry: CMake policy minimum
