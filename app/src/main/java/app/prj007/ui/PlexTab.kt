@@ -301,11 +301,19 @@ private fun PlexSignIn() {
             Text(p.second, color = accent(), fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Open plex.tv/link") {
-                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://plex.tv/link")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                    // 2026-12-10 10:04: a plain link opened the Plex app (it claims plex.tv links), not the page. Now the
+                    // phone's web browser is asked for explicitly; only without one the plain link.
+                    val link = Uri.parse("https://plex.tv/link")
+                    val inBrowser = Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .apply { selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER) }
+                    try { ctx.startActivity(inBrowser) } catch (_: Exception) {
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                    }
                 }
                 Pill("Cancel") { pin = null }
             }
-            Text("Waiting for the code to be entered…", color = C.muted, fontSize = 12.sp)
+            Text("Waiting for the code to be entered… It can also be typed at plex.tv/link on any computer or in any browser; " +
+                "sign in there with your Plex account if the page asks.", color = C.muted, fontSize = 12.sp)
         }
         if (st.note.isNotEmpty()) Text(st.note, color = C.bad, fontSize = 13.sp)
     }
