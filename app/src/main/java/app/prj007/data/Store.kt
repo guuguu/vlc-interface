@@ -11,8 +11,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** Whole-app state in one JSON file. The same JSON (minus secrets handling) is the export format. */
@@ -249,7 +247,7 @@ class Store(private val context: Context) {
 
     fun backup(): File {
         val dir = File(context.filesDir, "backups").apply { mkdirs() }
-        val name = "backup_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".json"
+        val name = "backup_" + app.prj007.util.Fmt.at("yyyyMMdd-HHmmss", us = true) + ".json"
         val f = File(dir, name)
         f.writeText(JSONObject().put("format", SETUP_FORMAT).put("formatVersion", FORMAT_VERSION)
             .put("passwordsIncluded", false).put("state", toJson(current) { "" }).toString(2))

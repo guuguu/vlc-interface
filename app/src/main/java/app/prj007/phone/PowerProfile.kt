@@ -116,7 +116,7 @@ object PowerProfile {
     /** The battery's size in µAh (from Phone capabilities; 4000 mAh until known). */
     private fun capUAh(): Long = (PhoneCaps.state.value?.optLong("mAh", 4000L) ?: 4000L).coerceIn(1000L, 25_000L) * 1000L
 
-    private fun dayNow(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    private fun dayNow(): String = app.prj007.util.Fmt.at("yyyy-MM-dd", us = true)
 
     /** What the app is doing now, as a kind of use ("" = nothing worth counting). */
     private fun kind(): String {

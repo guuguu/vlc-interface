@@ -61,7 +61,7 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
     var help by remember { mutableStateOf("") }
     if (help.isNotEmpty()) HelperDialog(help, SettingHelp.text(help, "")) { help = "" }
     val o = caps
-    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()) }
+    val fmt = remember { app.prj007.util.Fmt.of("yyyy-MM-dd HH:mm") }
 
     SectionTitle("Phone capabilities")
     CardBox {
@@ -70,7 +70,7 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
                 running.isNotEmpty() -> "Evaluating: $running"
                 o == null -> if (s.autoProfile) "Not evaluated yet — it runs by itself 20 s after the app opens after an install or an update"
                     else "Not evaluated yet — the automatic profile is off: press Evaluate again"
-                else -> "Evaluated ${fmt.format(java.util.Date(o.optLong("at")))} (${o.optString("why")}) · prj007 ${o.optString("version")}"
+                else -> "Evaluated ${fmt(o.optLong("at"))} (${o.optString("why")}) · prj007 ${o.optString("version")}"
             }, color = C.muted, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                 Pill("Evaluate again", enabled = running.isEmpty()) { PhoneCaps.evaluateNow(ctx) }

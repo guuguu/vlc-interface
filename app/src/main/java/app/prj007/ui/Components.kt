@@ -816,13 +816,6 @@ fun Badge(text: String, good: Boolean) {
 @Composable
 fun RowScope.Grow() = Spacer(Modifier.weight(1f))
 
-fun fmtTime(ms: Long): String {
-    if (ms <= 0) return "0:00"
-    val s = ms / 1000
-    val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
-}
-
 fun ago(t: Long): String {
     if (t <= 0) return "never scanned"
     val d = (System.currentTimeMillis() - t) / 1000

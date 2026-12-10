@@ -265,8 +265,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     }
 
     private val resolver by lazy {
-        okhttp3.OkHttpClient.Builder().connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).followRedirects(true).followSslRedirects(true).build()
+        app.prj007.sources.Net.client(10)
     }
 
     /** Reads [url] as a playlist (off the main thread), then plays the stream found; nothing found → [Callbacks.m3Error]. */

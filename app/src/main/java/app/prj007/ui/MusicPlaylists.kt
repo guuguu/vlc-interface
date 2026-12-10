@@ -114,8 +114,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -125,6 +123,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import app.prj007.player.NativeAudio
 import kotlin.math.log10
+import app.prj007.util.fmtTime
 
 // ---------------- Music player ----------------
 
@@ -1456,7 +1455,7 @@ fun LogsScreen(nav: Navigator) {
     // Servers only: the app's own logs (deleted files, ReplayGain, sound engine, player) have their own pages in Settings.
     val servers = remember(v, saved.sources) { ServerLog.servers(saved.sources.filter { it.proto != "upnp" }.map { it.host to it.proto })
         .filter { it.key !in setOf(ServerLog.DELETED, ServerLog.REPLAYGAIN, "sound-engine", "player", app.prj007.player.NetGuard.MOBILE_LOG) } }
-    val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()) }
+    val fmt = remember { app.prj007.util.Fmt.of("dd MMM HH:mm") }
     Column(Modifier.fillMaxSize()) {
         BackHeader("Network logs", nav, "One page per server")
         val scroll = rememberScrollState()
@@ -1469,7 +1468,7 @@ fun LogsScreen(nav: Navigator) {
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(s.host, color = C.text, fontWeight = FontWeight.SemiBold)
                             Text(listOfNotNull(s.protocols.joinToString("/").ifEmpty { null }, "${s.count} entries",
-                                s.last?.let { fmt.format(Date(it.at)) }).joinToString(" · "), color = C.muted, fontSize = 12.sp)
+                                s.last?.let { fmt(it.at) }).joinToString(" · "), color = C.muted, fontSize = 12.sp)
                             Text(s.last?.message ?: "Saved server — nothing logged yet", color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -1488,7 +1487,7 @@ fun LogPageScreen(nav: Navigator, key: String) {
     var confirmEmpty by remember { mutableStateOf(false) }
     var saveNas by remember { mutableStateOf(false) }
     var shareAsk by remember { mutableStateOf(false) }
-    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    val fmt = remember { app.prj007.util.Fmt.of("yyyy-MM-dd HH:mm:ss") }
     val shown = if (errorsOnly) entries.filter { !it.ok } else entries
     Column(Modifier.fillMaxSize()) {
         BackHeader(key, nav, "${entries.size} entries")
@@ -1505,7 +1504,7 @@ fun LogPageScreen(nav: Navigator, key: String) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Badge(if (e.ok) "✓" else "✕", e.ok)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("${fmt.format(Date(e.at))} · ${e.action} · ${e.protocol}" + (if (e.user.isNotEmpty()) " · ${e.user}" else " · guest") + if (e.ms > 0) " · ${e.ms} ms" else "",
+                        Text("${fmt(e.at)} · ${e.action} · ${e.protocol}" + (if (e.user.isNotEmpty()) " · ${e.user}" else " · guest") + if (e.ms > 0) " · ${e.ms} ms" else "",
                             color = C.muted, fontSize = 12.sp)
                         Text(e.message, color = C.text, fontSize = 14.sp)
                         if (e.detail.isNotEmpty()) Text(e.detail, color = C.muted, fontSize = 12.sp)
@@ -1664,7 +1663,7 @@ private fun PickRow(icon: String, label: String, checked: Boolean?, checkable: B
 @Composable
 fun LogViewScreen(nav: Navigator, kind: String) {
     val v by ServerLog.version.collectAsState()
-    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    val fmt = remember { app.prj007.util.Fmt.of("yyyy-MM-dd HH:mm:ss") }
     val rows = remember(v, kind) {
         ServerLog.allKeys().flatMap { k -> ServerLog.entries(k).map { k to it } }
             .filter { (_, e) -> when (kind) { "errors" -> !e.ok; "indexing" -> e.action == "index"; else -> true } }
@@ -1688,7 +1687,7 @@ fun LogViewScreen(nav: Navigator, kind: String) {
                 Row(Modifier.fillMaxWidth().clickable { nav.go(Screen.LogPage(k)) }.padding(vertical = 8.dp)) {
                     Badge(if (e.ok) "✓" else "✕", e.ok)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("${fmt.format(Date(e.at))} · $k · ${e.action}", color = C.muted, fontSize = 12.sp)
+                        Text("${fmt(e.at)} · $k · ${e.action}", color = C.muted, fontSize = 12.sp)
                         Text(e.message, color = C.text, fontSize = 14.sp)
                         if (e.detail.isNotEmpty()) Text(e.detail, color = C.muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

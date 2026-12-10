@@ -80,8 +80,8 @@ object NetGuard {
         if (by.isNotEmpty()) { sb.append("\n\nBy source:"); by.forEach { (v, b) -> sb.append("\n• ").append(v.ifEmpty { "?" }).append(": ").append(fmt(b)) } }
         val lines = try { app.prj007.data.ServerLog.entries(MOBILE_LOG).take(lastN) } catch (_: Exception) { emptyList() }
         if (lines.isNotEmpty()) {
-            val t = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault())
-            sb.append("\n\nLast items:"); lines.forEach { e -> sb.append("\n• ").append(t.format(java.util.Date(e.at))).append("  ").append(e.message) }
+            val t = app.prj007.util.Fmt.of("dd MMM HH:mm")
+            sb.append("\n\nLast items:"); lines.forEach { e -> sb.append("\n• ").append(t(e.at)).append("  ").append(e.message) }
         }
         sb.append("\n\nEverything: Settings → Logs → Mobile data.")
         return sb.toString()

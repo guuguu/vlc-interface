@@ -322,7 +322,7 @@ object RgScanner {
                         if (rg?.trackGain != null) written += m.uri
                         else if (RgScanDates.meantForFile(rec.second)) {
                             lost += m to rec
-                            val day = java.text.SimpleDateFormat("d MMM yyyy HH:mm", java.util.Locale.US).format(java.util.Date(rec.first))
+                            val day = app.prj007.util.Fmt.at("d MMM yyyy HH:mm", rec.first, us = true)
                             ServerLog.log(ServerLog.REPLAYGAIN, "error", "notwritten", m.user, false,
                                 m.title + ": scanned for ReplayGain on " + day + " (" + rec.second + "), but the file has no ReplayGain — it wasn't written; scanned again", m.uri)
                         }

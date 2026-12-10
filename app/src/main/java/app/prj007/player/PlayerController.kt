@@ -1129,7 +1129,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         appRetries++
         // When and on what it happened: the song, the device, the phone's state — to find the pattern later.
         val st = _state.value
-        val where = "Song: ${st.item?.title ?: "-"} (${st.item?.uri ?: ""})\nDevice: $currentOutputName\nPosition: ${fmtMs(st.time)}" +
+        val where = "Song: ${st.item?.title ?: "-"} (${st.item?.uri ?: ""})\nDevice: $currentOutputName\nPosition: ${app.prj007.util.fmtTime(st.time)}" +
             "\nBattery: ${BatteryGuard.level} % · screen ${if ((context.getSystemService(android.os.PowerManager::class.java))?.isInteractive == true) "on" else "off"}" +
             "\nNative stats: ${NativeAudio.stats() ?: "-"}"
         ServerLog.log("sound-engine", "sound", "AAudio", "", true, "Bringing the app output back (try $appRetries of 2) after: $reason", where)
@@ -3460,7 +3460,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         try {
             val nm = context.getSystemService(android.app.NotificationManager::class.java)
             nm.createNotificationChannel(android.app.NotificationChannel("sleep_quiet", "Sleep timer", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false) })
-            val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now))
+            val t = app.prj007.util.Fmt.at("HH:mm", now)
             nm.notify(7301, android.app.Notification.Builder(context, "sleep_quiet").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Sleep").setContentText("Player closed by sleep timer at $t").setAutoCancel(true).build())
         } catch (_: Exception) {}
@@ -4632,4 +4632,4 @@ fun splitNowPlaying(np: String): Pair<String, String> {
 }
 
 
-private fun fmtMs(ms: Long): String { val t = ms / 1000; return "%d:%02d".format(t / 60, t % 60) }
+

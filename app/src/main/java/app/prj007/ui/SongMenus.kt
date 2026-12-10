@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import app.prj007.player.PlayItem
 import app.prj007.sources.RadioCapture
 import app.prj007.sources.SongLinks
+import app.prj007.util.fmtTime
 
 /** The file's place on the phone / network, readable (see [app.prj007.sources.PhysicalPath]). */
 fun filePathOf(ctx: Context, item: PlayItem): String = app.prj007.sources.PhysicalPath.of(ctx, item)
@@ -439,7 +440,7 @@ fun SavedSongsDialog(onDone: () -> Unit) {
                                 SCheckbox(on, { chosen = if (it) chosen + e.uri else chosen - e.uri })
                                 Column(Modifier.weight(1f)) {
                                     MarqueeText(e.name, C.text, Modifier.fillMaxWidth(), fontSize = 14.sp, list = "songs")
-                                    Text(listOfNotNull(e.station.ifEmpty { null }, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(e.at)),
+                                    Text(listOfNotNull(e.station.ifEmpty { null }, app.prj007.util.Fmt.at("yyyy-MM-dd HH:mm", e.at, us = true),
                                         e.path.substringBeforeLast('/').ifEmpty { null }).joinToString(" · "), color = C.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }

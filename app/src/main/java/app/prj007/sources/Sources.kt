@@ -72,7 +72,18 @@ object Pools {
 }
 
 object Net {
-    val http: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * The one web client of the app: every other client is made from it with [OkHttpClient.newBuilder], so they all
+     * share its connections and threads (organisation 2026-12-10). It has no rules of its own; [http] adds the
+     * "no internet while nothing plays" rule.
+     */
+    val base: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).followRedirects(true).build()
+
+    /** A client from [base] with its own read time limit (seconds). */
+    fun client(readSec: Long, connectSec: Long = 10): OkHttpClient = base.newBuilder()
+        .connectTimeout(connectSec, TimeUnit.SECONDS).readTimeout(readSec, TimeUnit.SECONDS).build()
+
+    val http: OkHttpClient = base.newBuilder()
         // No internet while no player plays (2026-12-06), see NetGuard.quietNow — searching internet radio stations
         // (radio-browser.info) excepted.
         .addInterceptor { chain ->

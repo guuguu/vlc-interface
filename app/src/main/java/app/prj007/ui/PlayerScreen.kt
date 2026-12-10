@@ -103,6 +103,7 @@ import kotlinx.coroutines.launch
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.compose.ui.layout.onSizeChanged
+import app.prj007.util.fmtTime
 
 private enum class Panel { NONE, TRACKS, DOWNLOAD, STYLE, SYNC_SUB, SYNC_AUDIO, PICTURE }
 
@@ -1869,7 +1870,7 @@ private fun VideoClock(set: app.prj007.data.Settings, modifier: Modifier) {
     val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
         while (true) { UiAlive.await(); value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000L - value % 1000L + 5) }
     }
-    val text = remember(now / 60_000, h24) { java.text.SimpleDateFormat(if (h24) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(java.util.Date(now)) }
+    val text = remember(now / 60_000, h24) { app.prj007.util.Fmt.at(if (h24) "HH:mm" else "h:mm a", now) }
     val bottom = set.videoClockCorner.startsWith("b")
     Text(text, color = Color(set.videoClockColor).copy(alpha = alphaPct / 100f), fontSize = (18f * sizePct / 100f).sp, fontWeight = FontWeight.SemiBold,
         style = androidx.compose.ui.text.TextStyle(shadow = if (!set.videoClockShadow) null else

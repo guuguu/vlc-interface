@@ -41,8 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 // The alarm screen keeps its own yellow (2026-11-30 17:40: Stop and the rest stay yellow, not the Settings colour).
@@ -108,7 +106,7 @@ private fun AlarmScreen(close: () -> Unit) {
     }
     var pattern by remember(u.phase) { mutableStateOf(false) }
     val g = Alarms.current.global
-    fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
+    fun hm(t: Long) = app.prj007.util.Fmt.at("HH:mm", t, zone = Alarms.zone())
     val aspect = Alarms.state.collectAsState().value.aspect
     val flash by AlarmEngine.screenFlash.collectAsState()
     val body: @Composable (Modifier) -> Unit = { mod ->
@@ -231,7 +229,7 @@ fun AlarmBanner(modifier: Modifier) {
     // No bar while snoozed (2026-12-06 03:00): the alarm's notification ("Snoozed until …", tap → Dismiss alarm) stays for that.
     if (u.phase == "idle" || u.phase == "snoozed") return
     val ctx = LocalContext.current
-    fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
+    fun hm(t: Long) = app.prj007.util.Fmt.at("HH:mm", t, zone = Alarms.zone())
     val text = when (u.phase) {
         "ringing" -> "⏰  Alarm ringing — tap to stop or snooze"
         "snoozed" -> "⏰  Snoozed until " + hm(u.until) + " — tap to dismiss"

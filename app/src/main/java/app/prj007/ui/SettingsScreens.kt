@@ -60,8 +60,6 @@ import app.prj007.data.Zone
 import app.prj007.data.Settings
 import app.prj007.data.Store
 import app.prj007.data.ExportCat
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** Settings groups: id → name (the main page's links; their order is chosen in Look). */
@@ -1393,7 +1391,7 @@ fun BackupScreen(nav: Navigator) {
         BackHeader("Export & import", nav)
         Column(Modifier.weight(1f).anchorViewport(scroll, "backup").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((12 * sg()).dp)) {
             SButton({
-                val name = "prj007-setup_" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
+                val name = "prj007-setup_" + app.prj007.util.Fmt.at("yyyyMMdd-HHmm", us = true) + ".json"
                 exporter.launch(name)
             }, Modifier.fillMaxWidth().height(64.dp), enabled = all || cats.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent())) { Text(if (all) "Export entire setup" else "Export chosen", fontSize = 17.sp, fontWeight = FontWeight.Bold) }

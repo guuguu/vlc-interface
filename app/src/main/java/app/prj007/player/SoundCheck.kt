@@ -154,10 +154,9 @@ object SoundCheck {
             listOf("Source (format, bitrate)" to fileRows, "Decoding (libVLC vs Android)" to decRows, "App's sound engine" to engRows,
                 "The app's corrections now" to (try { player.chainReport() } catch (_: Throwable) { emptyList() }),
                 "Dynamics (measured)" to dynRows, "Bandwidth and tone (measured)" to bwRows, "Output" to outRows),
-            "Captured $seconds s from ${fmt(posMs)}. Share or copy this to compare.")
+            "Captured $seconds s from ${app.prj007.util.fmtTime(posMs)}. Share or copy this to compare.")
     }
 
-    private fun fmt(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
     /**
      * The check on prj007's engine007: 10 s of what the decoder hands the engine and of what its processing makes
@@ -280,7 +279,7 @@ object SoundCheck {
                 listOf("Source (format, bitrate)" to fileRows, "Decoding (engine007 vs Android)" to decRows, "engine007's processing" to engRows,
                     "The app's corrections now" to (try { player.chainReport() } catch (_: Throwable) { emptyList() }),
                     "Dynamics (measured)" to dynRows, "Bandwidth and tone (measured)" to bwRows, "Output" to outRows),
-                "Captured $seconds s from ${fmt(posMs)} on engine007. Share or copy this to compare.")
+                "Captured $seconds s from ${app.prj007.util.fmtTime(posMs)} on engine007. Share or copy this to compare.")
         } finally { dsp.captureFree() }
     }
 

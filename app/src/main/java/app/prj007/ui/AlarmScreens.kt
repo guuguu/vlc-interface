@@ -271,7 +271,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
                             modifier = Modifier.padding(start = 16.dp, bottom = 10.dp).clickable { a = a.copy(date = "") })
                     }
                     "dates" -> {
-                        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = Alarms.zone() }.format(java.util.Date())
+                        val today = app.prj007.util.Fmt.at("yyyy-MM-dd", zone = Alarms.zone(), us = true)
                         FlowRow(Modifier.padding(horizontal = 16.dp, vertical = (8 * sg()).dp), horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
                             a.dates.filter { it >= today }.sorted().forEach { d ->
                                 Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x1FFFFFFF)).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -1218,12 +1218,12 @@ private fun ScreenSaverRow() {
 @Composable
 private fun MonthDatesDialog(initial: List<String>, onDone: (List<String>?) -> Unit) {
     val zone = Alarms.zone()
-    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = zone } }
-    val today = remember { fmt.format(java.util.Date()) }
+    val fmt = remember { app.prj007.util.Fmt.of("yyyy-MM-dd", zone = zone, us = true) }
+    val today = remember { fmt(System.currentTimeMillis()) }
     var picked by remember { mutableStateOf(initial.filter { it >= today }.toSet()) }
     var month by remember { mutableStateOf(java.util.Calendar.getInstance(zone).apply { set(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis) }
     val cal = java.util.Calendar.getInstance(zone).apply { timeInMillis = month }
-    val title = java.text.SimpleDateFormat("LLLL yyyy", java.util.Locale.getDefault()).apply { timeZone = zone }.format(java.util.Date(month))
+    val title = app.prj007.util.Fmt.at("LLLL yyyy", month, zone = zone)
     val first = (cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7          // Monday = 0
     val daysIn = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
     fun shift(n: Int) { month = java.util.Calendar.getInstance(zone).apply { timeInMillis = month; add(java.util.Calendar.MONTH, n) }.timeInMillis }
@@ -1304,7 +1304,7 @@ private fun AlarmHistory(nav: Navigator, exclude: String = "") {
     val d by Alarms.state.collectAsState()
     // The alarm open on this page isn't listed under itself.
     val used = d.alarms.filter { Alarms.isPast(it) && it.id != app.prj007.alarm.AlarmEngine.TEST_ID && it.id != exclude }.sortedByDescending { Alarms.pastAt(it) }
-    val fmt = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+    val fmt = app.prj007.util.Fmt.of("d MMM, HH:mm")
     SectionTitle("History")
     // Always shown (2026-11-21 13:41): empty, it says so instead of the section being missing.
     if (used.isEmpty()) {
@@ -1323,7 +1323,7 @@ private fun AlarmHistory(nav: Navigator, exclude: String = "") {
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(listOf(al.name, Alarm.whenText(al)).filter { it.isNotEmpty() }.joinToString(" · "), color = C.text, fontSize = 14.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Alarms.pastAt(al).takeIf { it > 0 }?.let { t -> Text("Rang " + fmt.format(java.util.Date(t)), color = C.muted, fontSize = 12.sp) }
+                    Alarms.pastAt(al).takeIf { it > 0 }?.let { t -> Text("Rang " + fmt(t), color = C.muted, fontSize = 12.sp) }
                 }
                 // On: set again for its next time (a passed date is dropped) — it leaves the history.
                 AppSwitch(false, { on ->
@@ -1364,7 +1364,7 @@ fun AlarmSetNoteHost(modifier: Modifier) {
     val at = app.prj007.alarm.AlarmScheduler.nextTime(a)
     val cal = java.util.Calendar.getInstance(z).apply { timeInMillis = at }
     val now = java.util.Calendar.getInstance(z)
-    val dayFmt = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()).apply { timeZone = z }
+    val dayFmt = app.prj007.util.Fmt.of("EEE d MMM", zone = z)
     val rel = when {
         at <= 0L -> ""
         cal.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) && cal.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR) -> "Today, "
@@ -1372,7 +1372,7 @@ fun AlarmSetNoteHost(modifier: Modifier) {
             if (cal.get(java.util.Calendar.YEAR) == it.get(java.util.Calendar.YEAR) && cal.get(java.util.Calendar.DAY_OF_YEAR) == it.get(java.util.Calendar.DAY_OF_YEAR)) "Tomorrow, " else ""
         }
     }
-    val dateLine = if (at <= 0L) "No date left to ring" else rel + dayFmt.format(java.util.Date(at)) +
+    val dateLine = if (at <= 0L) "No date left to ring" else rel + dayFmt(at) +
         (if (a.mode == "weekly" && a.days != 0) " · " + Alarm.daysText(a.days) else if (a.mode == "dates" && a.dates.size > 1) " · ${a.dates.size} dates" else "")
     val sound = when (a.source) {
         "radio" -> "Radio" + (a.stationName.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")

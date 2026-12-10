@@ -10,9 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -163,7 +161,7 @@ object AlarmScheduler {
     fun next(): Pair<Alarm, Long>? = Alarms.current.alarms.filter { it.on }.map { it to Alarms.planned(it.id).let { p ->
         if (p > System.currentTimeMillis()) p else nextTime(it) } }.filter { it.second > 0 }.minByOrNull { it.second }
 
-    fun whenText(t: Long): String = SimpleDateFormat("EEE HH:mm", Locale.getDefault()).apply { timeZone = Alarms.zone() }.format(Date(t))
+    fun whenText(t: Long): String = app.prj007.util.Fmt.at("EEE HH:mm", t, zone = Alarms.zone())
 
     private fun channel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)

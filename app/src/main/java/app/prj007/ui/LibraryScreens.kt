@@ -86,6 +86,7 @@ import app.prj007.sources.Urls
 import app.prj007.sources.VlcBrowse
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import app.prj007.util.fmtTime
 
 @Composable
 fun LibraryHeader(title: String, openOutput: () -> Unit, nav: Navigator? = null, actions: @Composable () -> Unit = {}) = Scaled {
@@ -1071,7 +1072,7 @@ fun RadioTab(nav: Navigator) {
             Pill("⬆  Export favourites", modifier = Modifier.weight(1f)) {
                 if (App.instance.store.current.stations.isEmpty())
                     ShortNote.show("No favourite stations to export yet")
-                else exporter.launch("radio-favourites-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".m3u")
+                else exporter.launch("radio-favourites-" + app.prj007.util.Fmt.at("yyyyMMdd", us = true) + ".m3u")
             }
             Pill("⬇  Import favourites", modifier = Modifier.weight(1f)) { importer.launch(arrayOf("*/*")) }
         }

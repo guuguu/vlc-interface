@@ -101,7 +101,7 @@ fun BatteryPromptHost() {
 fun SleepClosedHost() {
     val at by App.instance.player.sleptAt.collectAsState()
     if (at <= 0L) return
-    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at))
+    val time = app.prj007.util.Fmt.at("HH:mm", at)
     AutoInfoDialog(onDismissRequest = { App.instance.player.sleepSeen() }, containerColor = C.panel,
         title = { Text("Sleep", color = C.text) },
         text = { Text("Player closed by sleep timer at $time.", color = C.text) },
@@ -238,7 +238,7 @@ fun RgRecentAskHost() {
     val a = ask ?: return
     fun close() { app.prj007.sources.RgScanner.recentAsk.value = null }
     androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(shortPopupMs()); if (app.prj007.sources.RgScanner.recentAsk.value === a) close() }
-    val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.getDefault())
+    val fmt = app.prj007.util.Fmt.of("d MMM yyyy, HH:mm")
     val (t, at) = a.songs.first()
     androidx.compose.ui.window.Dialog(onDismissRequest = { close() }) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
@@ -250,7 +250,7 @@ fun RgRecentAskHost() {
             Text("\"$t\"", color = C.text, fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = androidx.compose.ui.Modifier.padding(top = 6.dp))
             Text("This item was previously scanned for ReplayGain on:", color = C.muted, fontSize = 13.sp, modifier = androidx.compose.ui.Modifier.padding(top = 6.dp))
-            Text(fmt.format(java.util.Date(at)), color = accent(), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(fmt(at), color = accent(), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text((if (a.count > 1) "It and ${a.count - 1} more have" else "It has") + " no ReplayGain in the file: scanned again, noted in the error log.",
                 color = C.muted, fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.padding(top = 6.dp))
         }

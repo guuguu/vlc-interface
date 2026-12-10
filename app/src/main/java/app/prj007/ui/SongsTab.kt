@@ -56,6 +56,7 @@ import app.prj007.sources.Urls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.prj007.util.fmtTime
 
 /** All songs in memory for the Songs list (phone at once; LAN / Internet storage when added). */
 internal object SongsCache {
@@ -113,11 +114,6 @@ internal object SongsCache {
     }
 }
 
-private fun fmtLong(ms: Long): String {
-    val t = ms / 1000
-    return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
-}
-
 /**
  * Library → Songs: every song as "artist – album – song   duration" (by artist, album, track — never by song name).
  * Tap to select (highlighted), long-press for the play time of the selection and a new playlist that starts playing.
@@ -156,7 +152,7 @@ fun SongsTab(nav: Navigator) {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Tap "N selected": the selected songs listed (✕ takes one out).
-            Text(if (selected.isEmpty()) "${songs.size} songs" else "${selected.size} selected · ${fmtLong(total)}  ▾",
+            Text(if (selected.isEmpty()) "${songs.size} songs" else "${selected.size} selected · ${fmtTime(total)}  ▾",
                 color = if (selected.isEmpty()) C.muted else accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).clickable(enabled = selected.isNotEmpty()) { showSel = true })
             Pill(if (netBusy.isNotEmpty()) netBusy else "+ LAN/Internet") {
@@ -205,7 +201,7 @@ fun SongsTab(nav: Navigator) {
             // Export (the selection, or all songs) / import an M3U list.
             Pill("⬆ Export") { val l = if (selected.isNotEmpty()) chosen else songs
                 if (l.isEmpty()) ShortNote.show("No songs to export")
-                else { SongsIo.pending = l; songsExporter.launch("songs-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".m3u8") } }
+                else { SongsIo.pending = l; songsExporter.launch("songs-" + app.prj007.util.Fmt.at("yyyyMMdd", us = true) + ".m3u8") } }
             Pill("⬇ Import") { songsImporter.launch(arrayOf("*/*")) }
             if (selected.size < songs.size) Pill("Select all") { selected = songs.map { it.uri }.toSet() }
             if (selected.isNotEmpty()) Pill("Deselect all") { selected = emptySet() }
@@ -308,7 +304,7 @@ fun SongsTab(nav: Navigator) {
                     .padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     MarqueeText(listOf(s.artist.ifEmpty { "Unknown artist" }, s.album.ifEmpty { "—" }, s.title).joinToString("  –  "),
                         if (on) accent() else C.text, Modifier.weight(1f), list = "songs")
-                    Text(if (s.durationMs > 0) fmtLong(s.durationMs) else "–:––", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                    Text(if (s.durationMs > 0) fmtTime(s.durationMs) else "–:––", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
                     Box { if (songMenu == s.uri) FileMenu(nav, s, true, { songMenu = null }, FileMenuExtras(
                         onSelect = { selected = selected + s.uri },
                         allItems = { songs },
@@ -323,7 +319,7 @@ fun SongsTab(nav: Navigator) {
         val sel = songs.filter { it.uri in selected }
         if (sel.isEmpty()) showSel = false
         else AlertDialog(scrollText = false, onDismissRequest = { showSel = false }, containerColor = C.panel,
-            title = { Text("${sel.size} selected · ${fmtLong(sel.sumOf { it.durationMs.coerceAtLeast(0) })}", color = C.text) },
+            title = { Text("${sel.size} selected · ${fmtTime(sel.sumOf { it.durationMs.coerceAtLeast(0) })}", color = C.text) },
             text = {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Act on the selection right here.
@@ -416,12 +412,12 @@ fun QuickPlaylistDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, o
         playPlaylist(nav, pl, 0, random = false)
     }
     AlertDialog(onDismissRequest = { onDone(false) }, containerColor = C.panel,
-        title = { Text(if (p == null) "Collecting songs…" else "${p.size} songs · ${fmtLong(ms)}", color = C.text) },
+        title = { Text(if (p == null) "Collecting songs…" else "${p.size} songs · ${fmtTime(ms)}", color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p == null) CircularProgressIndicator(color = accent())
                 else {
-                    Text("Total play time ${fmtLong(ms)} from $albums album${if (albums == 1) "" else "s"}.", color = C.text, fontSize = 14.sp)
+                    Text("Total play time ${fmtTime(ms)} from $albums album${if (albums == 1) "" else "s"}.", color = C.text, fontSize = 14.sp)
                     Text("A new playlist is created with these songs and starts playing. In order keeps the order shown; Random mixes them.",
                         color = C.muted, fontSize = 12.sp)
                 }

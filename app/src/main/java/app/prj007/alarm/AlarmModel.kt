@@ -81,7 +81,7 @@ data class Alarm(
 
         fun whenText(a: Alarm): String {
             if (a.mode == "dates") {
-                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = Alarms.zone() }.format(java.util.Date())
+                val today = app.prj007.util.Fmt.at("yyyy-MM-dd", zone = Alarms.zone(), us = true)
                 val left = a.dates.filter { it >= today }.sorted()
                 return when (left.size) { 0 -> "No dates left"; 1 -> shortDate(left[0]); else -> shortDate(left[0]) + " + ${left.size - 1} more dates" }
             }

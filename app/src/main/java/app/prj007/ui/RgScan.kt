@@ -67,6 +67,7 @@ import app.prj007.player.PlayItem
 import app.prj007.sources.RgMode
 import app.prj007.sources.RgScanner
 import app.prj007.sources.RgTarget
+import app.prj007.util.fmtTime
 
 /** ReplayGain scan options (foobar2000-style modes), then the progress page. */
 @Composable
@@ -330,7 +331,7 @@ fun RgFailureReport(nav: Navigator) {
     val idxAsk by app.prj007.sources.NetIndex.ask.collectAsState()
     idxAsk?.let { q ->
         val names = q.pins.joinToString(", ") { "\"" + it.trim('/').substringAfterLast('/') + "\"" }
-        val whenT = remember(q) { java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(q.at)) }
+        val whenT = remember(q) { app.prj007.util.Fmt.at("EEE d MMM, HH:mm", q.at) }
         AlertDialog(onDismissRequest = { app.prj007.sources.NetIndex.ask.value = null }, containerColor = C.panel,
             title = { Text("Resume indexing?", color = C.text) },
             text = {

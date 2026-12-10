@@ -273,8 +273,7 @@ object PhoneCaps {
     private fun online(o: JSONObject) {
         val model = Build.MODEL.trim()
         if (model.length < 3) return
-        val http = okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+        val http = app.prj007.sources.Net.client(10, connectSec = 8)
         val ua = "prj007/${App.VERSION} ( https://github.com/guuguu/vlc-interface )"
         fun get(url: String): String? = http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", ua).build()).execute()
             .use { r -> if (r.isSuccessful) r.body?.string() else null }
@@ -340,7 +339,7 @@ object PhoneCaps {
                     val host = item.uri.substringAfter("://").substringBefore('/').substringAfter('@')
                     res.put("host", host).put("proto", if (item.uri.startsWith("sftp://") || app.prj007.sources.SftpAccess.viaSftp(item) != null) "SFTP" else "SMB")
                         .put("vpn", app.prj007.sources.VpnLink.overVpn(item.uri)).put("file", item.title)
-                    val client = okhttp3.OkHttpClient.Builder().readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build()
+                    val client = app.prj007.sources.Net.client(15)
                     val t0 = System.nanoTime(); var got = 0L; var firstAt = 0L
                     if (url.startsWith("/")) res.put("error", "the song is on the phone (cached), nothing to test")
                     else client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->

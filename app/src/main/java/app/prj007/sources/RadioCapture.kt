@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.RandomAccessFile
@@ -126,7 +125,7 @@ object RadioCapture {
     private var station = ""
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).followRedirects(true).build()
+        Net.client(30)
     }
 
     fun init(ctx: Context) {
@@ -1239,7 +1238,7 @@ object RadioCapture {
         val nice = listOf(info?.artist ?: artist, info?.title ?: title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { p.name.ifBlank { p.title } }.trim()
         val proper = Regex("\\p{L}").containsMatchIn(nice) && !nice.equals(p.station, true) && !nice.contains("http", true) &&
             !Regex("^(live|unknown|untitled|advert|advertisement|ad|ads|commercial|news|jingle|station id|n/a)$", RegexOption.IGNORE_CASE).matches(nice)
-        val name = (if (proper) safeName(nice) else java.text.SimpleDateFormat("yy_MM_dd_HH_mm", java.util.Locale.US).format(java.util.Date(p.at))) + ".$outExt"
+        val name = (if (proper) safeName(nice) else app.prj007.util.Fmt.at("yy_MM_dd_HH_mm", p.at, us = true)) + ".$outExt"
         val (where, uri) = store(ctx, out, name, if (reencode) "audio/mpeg" else clip.origMime, p.out)
         out.delete()
         // Into today's session playlist.
@@ -1345,7 +1344,7 @@ object RadioCapture {
             if (i.trackCount > 0) set(org.jaudiotagger.tag.FieldKey.TRACK_TOTAL, i.trackCount.toString())
             if (i.discNo > 0) set(org.jaudiotagger.tag.FieldKey.DISC_NO, i.discNo.toString())
         }
-        val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+        val date = app.prj007.util.Fmt.at("yyyy-MM-dd HH:mm", us = true)
         set(org.jaudiotagger.tag.FieldKey.COMMENT, "Recorded from ${p.station} on $date" +
             (if (p.partialStart) " (beginning missing)" else ""))
         set(org.jaudiotagger.tag.FieldKey.ENCODER, if (f.extension == "mp3" && p.out != "original") "LAME ${Mp3Encoder.version} V0 (prj007)" else "prj007 (stream copy)")
