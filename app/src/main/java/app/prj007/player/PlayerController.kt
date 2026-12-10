@@ -2352,6 +2352,32 @@ class PlayerController(internal val context: Context, internal val store: Store)
         return QueueKeeper.kindOf(cur) != QueueKeeper.kindOf(item)
     }
 
+    /**
+     * Songs added from the Plex library (2026-12-10 11:12, your choices): the songs player becomes the active one.
+     * Radio or a video active → it stops; the songs player's kept queue comes back with the songs put after its place
+     * ([next]) or at its end, and plays from the first song added. Songs player active → added as usual (playing: plays
+     * on). Nothing loaded → they play. Returns how many went in.
+     */
+    fun addSongsMakeActive(items0: List<PlayItem>, next: Boolean): Int {
+        val items = items0.filter { readable(it) && !nasOff(it) }
+        if (items.isEmpty()) { if (items0.isNotEmpty()) nasOfflineToast(); return 0 }
+        val cur = _state.value.item
+        if (cur == null || !otherKind(items.first())) {
+            if (next) { val before = _state.value.queue.size; playNext(items); return (_state.value.queue.size - before).coerceAtLeast(if (cur == null) items.size else 0) }
+            return addToQueue(items)
+        }
+        val kept = QueueKeeper.peek(QueueKeeper.kindOf(items.first()))
+        val keys = items.map { qKey(it) }.toHashSet()
+        val q0 = kept?.first ?: emptyList()
+        val q = q0.filter { qKey(it) !in keys }.toMutableList()
+        val at = if (next && q.isNotEmpty()) (q0.take((kept?.second ?: 0) + 1).count { qKey(it) !in keys }).coerceIn(0, q.size) else q.size
+        q.addAll(at, items)
+        ServerLog.log("player", "switch", "", "", true, "Songs added from Plex while ${QueueKeeper.kindOf(cur)} played: songs player active, " +
+            "${items.size} song(s) put ${if (next) "next" else "at the end"} of its queue (${q.size}), playing from the first added")
+        playQueue(q, at, kept?.third ?: Origin("plex"), keepOrder = true)
+        return items.size
+    }
+
     /** [item] played in its own player's kept queue (after that queue's place), that queue loaded instead of this one. */
     private fun playInOwnQueue(item: PlayItem) {
         val k = QueueKeeper.kindOf(item)

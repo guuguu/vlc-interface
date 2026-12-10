@@ -469,7 +469,7 @@ fun EntryMenu(
 
 /** Collects the items (recursively for folders), then lets you pick or create a playlist. No duplicates are added. */
 @Composable
-fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onDone: () -> Unit) {
+fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onAdded: ((List<PlayItem>) -> Unit)? = null, onDone: () -> Unit) {
     val store = App.instance.store
     val st by store.state.collectAsState()
     var items by remember { mutableStateOf<List<PlayItem>?>(null) }
@@ -487,6 +487,7 @@ fun AddToPlaylistDialog(collect: suspend () -> List<PlayItem>, onDone: () -> Uni
             s.copy(playlists = if (p == null) s.playlists + updated else s.playlists.map { if (it.id == p.id) updated else it })
         }
         addedNote(added, its.size, "the playlist")
+        onAdded?.invoke(its)
         onDone()
     }
     AlertDialog(scrollText = false, 

@@ -106,6 +106,8 @@ fun FileMenu(nav: Navigator, item: PlayItem, expanded: Boolean, onDismiss: () ->
  */
 object FileDialogs {
     var addTo by mutableStateOf<List<PlayItem>?>(null)
+    /** Done after the songs went into a playlist (Plex, 2026-12-10 11:12: they go into the songs player's queue too). */
+    var addToThen: ((List<PlayItem>) -> Unit)? = null
     var rg by mutableStateOf<PlayItem?>(null)
     var info by mutableStateOf<PlayItem?>(null)
     /** File whose details are being shared (read, then Android's share sheet). */
@@ -137,7 +139,7 @@ fun folderDetails(f: FolderInfo, items: List<PlayItem>?): Pair<String, List<Pair
 /** Shows the windows asked for from file menus (placed once, at the app's root). */
 @Composable
 fun FileDialogsHost(nav: Navigator) {
-    FileDialogs.addTo?.let { l -> AddToPlaylistDialog({ l }) { FileDialogs.addTo = null } }
+    FileDialogs.addTo?.let { l -> AddToPlaylistDialog({ l }, FileDialogs.addToThen) { FileDialogs.addTo = null; FileDialogs.addToThen = null } }
     FileDialogs.deletePl?.let { pl -> DeletePlaylistDialog(pl) { FileDialogs.deletePl = null } }
     FileDialogs.rg?.let { it0 -> RgScanDialog(nav, { listOf(it0) }) { FileDialogs.rg = null } }
     FileDialogs.info?.let { it0 -> TagInfoDialog(it0) { FileDialogs.info = null } }

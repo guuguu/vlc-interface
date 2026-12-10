@@ -193,9 +193,13 @@ private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
                 SMenuItem({ Text("Play") }, { run {
                     val l = items(); if (l.isNotEmpty()) p.playQueue(l, 0, Origin("plex", title = n.title)) else ShortNote.hint("No songs found")
                 } })
-                SMenuItem({ Text("Play next") }, { run { val l = items(); if (l.isNotEmpty()) { p.playNext(l); ShortNote.show("${l.size} to play next") } else noSongs(n) } })
-                SMenuItem({ Text("Add to queue") }, { run { val l = items(); if (l.isNotEmpty()) { val k = p.addToQueue(l); ShortNote.show("$k added to the queue") } else noSongs(n) } })
-                SMenuItem({ Text("Add to playlist…") }, { run { val l = items(); if (l.isNotEmpty()) FileDialogs.addTo = l else noSongs(n) } })
+                // 2026-12-10 11:12: adding makes the songs player the active one (radio / video stop, the added songs play).
+                SMenuItem({ Text("Play next") }, { run { val l = items(); if (l.isNotEmpty()) { val k = p.addSongsMakeActive(l, next = true); ShortNote.show("$k to play next") } else noSongs(n) } })
+                SMenuItem({ Text("Add to queue") }, { run { val l = items(); if (l.isNotEmpty()) { val k = p.addSongsMakeActive(l, next = false); ShortNote.show("$k added to the queue") } else noSongs(n) } })
+                SMenuItem({ Text("Add to playlist…") }, { run { val l = items(); if (l.isNotEmpty()) {
+                    FileDialogs.addToThen = { added -> p.addSongsMakeActive(added, next = false) }
+                    FileDialogs.addTo = l
+                } else noSongs(n) } })
                 if (n.kind == "album" || n.kind == "artist") SMenuItem({ Text("Rescan this ${n.kind} on Plex") }, { run {
                     val folder = Plex.folderOf(n)
                     if (folder.isEmpty()) ShortNote.hint("Its folder on the server isn't known")
