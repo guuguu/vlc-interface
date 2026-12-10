@@ -22,8 +22,8 @@ import java.net.SocketTimeoutException
 
 /**
  * Browsing and finding servers with the app's own clients (2026-12-10, replaces libVLC's browser): SMB through
- * jcifs-ng, FTP / FTPS through Apache Commons Net, UPnP / DLNA media servers through their ContentDirectory service;
- * servers on the LAN found by SSDP (DLNA) and mDNS (_smb._tcp). NFS isn't offered any more (it needed libVLC).
+ * jcifs-ng, FTP / FTPS through Apache Commons Net, NFS through libnfs (inside engine007), UPnP / DLNA media servers
+ * through their ContentDirectory service; servers on the LAN found by SSDP (DLNA) and mDNS (_smb._tcp, _nfs._tcp).
  */
 object NetBrowse {
     suspend fun browse(s: Source, uri: String, timeoutMs: Long = 25_000): Result<List<Entry>> {
@@ -39,7 +39,7 @@ object NetBrowse {
                         }
                         "ftp", "ftps" -> Result.success(ftpList(uri, s.user, s.password))
                         "upnp" -> Result.success(upnpList(uri))
-                        "nfs" -> Result.failure(Exception("NFS servers can't be opened any more — share the folder over SMB or SFTP"))
+                        "nfs" -> app.prj007.sources.net.Nfs.list(uri)           // libnfs inside engine007 (2026-12-10)
                         else -> Result.failure(Exception("This kind of address can't be listed: ${uri.substringBefore("://")}"))
                     }
                 } catch (e: Exception) { Result.failure(e) }
@@ -211,10 +211,31 @@ object NetBrowse {
             }
         }
         try { nsd.discoverServices("_smb._tcp", NsdManager.PROTOCOL_DNS_SD, listener) } catch (_: Exception) {}
+        val nfsListener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {}
+            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
+            override fun onServiceLost(info: NsdServiceInfo) {}
+            override fun onServiceFound(info: NsdServiceInfo) {
+                @Suppress("DEPRECATION")
+                try {
+                    nsd.resolveService(info, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(i: NsdServiceInfo, errorCode: Int) {}
+                        override fun onServiceResolved(i: NsdServiceInfo) {
+                            @Suppress("DEPRECATION") val h = i.host?.hostAddress ?: return
+                            found(Entry(i.serviceName, "nfs://$h/", true, meta = "NFS"))
+                        }
+                    })
+                } catch (_: Exception) {}
+            }
+        }
+        try { nsd.discoverServices("_nfs._tcp", NsdManager.PROTOCOL_DNS_SD, nfsListener) } catch (_: Exception) {}
         try {
             withContext(Dispatchers.IO) { ssdp(seconds) { e -> found(e) } }
         } finally {
             try { nsd.stopServiceDiscovery(listener) } catch (_: Exception) {}
+            try { nsd.stopServiceDiscovery(nfsListener) } catch (_: Exception) {}
         }
         return synchronized(out) { out.distinctBy { it.uri }.toList() }
     }

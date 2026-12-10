@@ -15,6 +15,9 @@
 #include <libavutil/opt.h>
 #include <libavutil/channel_layout.h>
 #include <libswresample/swresample.h>
+#ifdef HAVE_NFS
+#include "nfs007.h"
+#endif
 
 #define TAG "ff007"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
@@ -28,6 +31,7 @@ typedef struct {
     int stream;
     int fd;                 // >= 0: reading an open file descriptor through our own I/O
     AVIOContext *avio;
+    void *nfs;              // nfs:// read through libnfs (nfs007)
     int out_rate, out_ch;
     int eof;
     // decoded but not yet handed out (interleaved float)
@@ -61,6 +65,9 @@ static void ff_free(Ff *f) {
     if (f->dec) avcodec_free_context(&f->dec);
     if (f->fmt) avformat_close_input(&f->fmt);
     if (f->avio) { av_freep(&f->avio->buffer); avio_context_free(&f->avio); }
+#ifdef HAVE_NFS
+    if (f->nfs) nfsio_close((NfsIo *) f->nfs);
+#endif
     if (f->pkt) av_packet_free(&f->pkt);
     if (f->frm) av_frame_free(&f->frm);
     free(f->pend);
@@ -81,11 +88,21 @@ static int open_ff(Ff *f, const char *url) {
         f->fmt->pb = f->avio;
         f->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     }
+#ifdef HAVE_NFS
+    else if (url && strncmp(url, "nfs://", 6) == 0) {
+        f->nfs = nfsio_open(url, f->err, sizeof f->err);
+        if (!f->nfs) return -1;
+        unsigned char *buf = av_malloc(262144);
+        f->avio = avio_alloc_context(buf, 262144, 0, f->nfs, nfsio_read, NULL, nfsio_seek);
+        f->fmt->pb = f->avio;
+        f->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
+#endif
     AVDictionary *opt = NULL;
     av_dict_set(&opt, "user_agent", "prj007", 0);
     av_dict_set(&opt, "reconnect", "1", 0);
     av_dict_set(&opt, "rw_timeout", "15000000", 0);
-    e = avformat_open_input(&f->fmt, f->fd >= 0 ? "" : url, NULL, &opt);
+    e = avformat_open_input(&f->fmt, f->avio ? "" : url, NULL, &opt);
     av_dict_free(&opt);
     if (e < 0) { set_err(f, "open", e); return e; }
     avformat_find_stream_info(f->fmt, NULL);

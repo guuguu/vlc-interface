@@ -180,11 +180,14 @@ class FfRouteDataSource(private val ctx: Context, private val up: DataSource) : 
     private val listeners = ArrayList<TransferListener>()
     override fun addTransferListener(transferListener: TransferListener) { listeners += transferListener; up.addTransferListener(transferListener) }
     private var dmx: app.prj007.player.ff.FfDemux.Source? = null
+    private var nfs: app.prj007.sources.net.NfsDataSource? = null
     override fun open(dataSpec: DataSpec): Long {
         val d: DataSource = when (dataSpec.uri.scheme) {
             "ffwav" -> (ff ?: FfWavDataSource(ctx).also { s -> ff = s; listeners.forEach { s.addTransferListener(it) } })
             // Containers only FFmpeg reads (2026-12-10): FfDemux's extractor opens the source itself.
             app.prj007.player.ff.FfDemux.SCHEME -> (dmx ?: app.prj007.player.ff.FfDemux.Source().also { s -> dmx = s; listeners.forEach { s.addTransferListener(it) } })
+            // NFS (2026-12-10): read through libnfs.
+            "nfs" -> (nfs ?: app.prj007.sources.net.NfsDataSource().also { s -> nfs = s; listeners.forEach { s.addTransferListener(it) } })
             else -> up
         }
         cur = d

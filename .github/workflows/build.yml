@@ -5,7 +5,7 @@ on:
     branches: [ main, prj007 ]
     tags: [ 'v*' ]
     # The FFmpeg build for engine007 is its own workflow (ffmpeg.yml); asking for it builds no APK.
-    paths-ignore: [ 'tools/ffmpeg-build.txt', '.github/workflows/ffmpeg.yml' ]
+    paths-ignore: [ 'tools/ffmpeg-build.txt', '.github/workflows/ffmpeg.yml', 'tools/libnfs-build.txt', '.github/workflows/libnfs.yml' ]
   workflow_dispatch:
 
 permissions:

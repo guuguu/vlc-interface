@@ -50,7 +50,7 @@ import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import kotlinx.coroutines.launch
 
-private val lanPresets = listOf("smb" to "SMB", "sftp" to "SFTP", "ftp" to "FTP", "upnp" to "DLNA")
+private val lanPresets = listOf("smb" to "SMB", "nfs" to "NFS", "sftp" to "SFTP", "ftp" to "FTP", "upnp" to "DLNA")
 private val netPresets = listOf("sftp" to "SFTP", "webdav" to "WebDAV", "ftp" to "FTP", "ftps" to "FTPS", "http" to "HTTP")
 
 @Composable

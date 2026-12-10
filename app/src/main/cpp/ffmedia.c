@@ -24,6 +24,9 @@
 #include <libavutil/channel_layout.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
+#ifdef HAVE_NFS
+#include "nfs007.h"
+#endif
 
 #define TAG "ffmedia"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
@@ -144,6 +147,7 @@ typedef struct {
     AVFormatContext *fmt;
     AVIOContext *avio;
     int fd;
+    void *nfs;            // nfs:// read through libnfs (nfs007)
     AVPacket *pkt;
     int pending;          // pkt holds a packet not yet handed out (the Kotlin buffer was too small)
     int64_t start;        // container start time (µs) — taken off every timestamp, so the media starts at 0
@@ -170,6 +174,9 @@ static void dmx_free(Dmx *d) {
     if (!d) return;
     if (d->fmt) avformat_close_input(&d->fmt);
     if (d->avio) { av_freep(&d->avio->buffer); avio_context_free(&d->avio); }
+#ifdef HAVE_NFS
+    if (d->nfs) nfsio_close((NfsIo *) d->nfs);
+#endif
     if (d->pkt) av_packet_free(&d->pkt);
     free(d->used);
     free(d);
@@ -190,9 +197,19 @@ FN(jlong, dOpen)(JNIEnv *env, jclass cls, jstring jurl, jint fd) {
         d->fmt->pb = d->avio;
         d->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     } else if (jurl) url = (*env)->GetStringUTFChars(env, jurl, NULL);
+#ifdef HAVE_NFS
+    if (url && strncmp(url, "nfs://", 6) == 0) {
+        d->nfs = nfsio_open(url, last_err, sizeof last_err);
+        if (!d->nfs) { (*env)->ReleaseStringUTFChars(env, jurl, url); avformat_free_context(d->fmt); d->fmt = NULL; dmx_free(d); return 0; }
+        unsigned char *buf = av_malloc(262144);
+        d->avio = avio_alloc_context(buf, 262144, 0, d->nfs, nfsio_read, NULL, nfsio_seek);
+        d->fmt->pb = d->avio;
+        d->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
+#endif
     AVDictionary *opt = NULL;
     av_dict_set(&opt, "rw_timeout", "15000000", 0);
-    e = avformat_open_input(&d->fmt, url ? url : "", NULL, &opt);
+    e = avformat_open_input(&d->fmt, url && !d->avio ? url : "", NULL, &opt);
     av_dict_free(&opt);
     if (url) (*env)->ReleaseStringUTFChars(env, jurl, url);
     if (e < 0) { char b[96]; av_strerror(e, b, sizeof b); snprintf(last_err, sizeof last_err, "open: %s", b); d->fmt = NULL; dmx_free(d); return 0; }

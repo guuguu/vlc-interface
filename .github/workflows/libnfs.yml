@@ -1,0 +1,57 @@
+name: Build libnfs for engine007 (Android arm64)
+
+# Builds libnfs (LGPL 2.1) for Android arm64 as a static library and commits it with its headers into
+# app/src/main/cpp/libnfs/, where engine007's NFS support (nfs007.c, inside libff007) picks it up.
+# Runs by hand, or when tools/libnfs-build.txt changes on the prj007 branch (the app build ignores that file).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ prj007 ]
+    paths: [ 'tools/libnfs-build.txt' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the sources
+        run: |
+          TAG="$(grep -m1 '^tag=' tools/libnfs-build.txt | cut -d= -f2)"; [ -n "$TAG" ] || TAG="libnfs-5.0.3"
+          echo "Building $TAG"
+          git clone --depth 1 --branch "$TAG" https://github.com/sahlberg/libnfs.git nfs-src
+          echo "$TAG" > nfs-version.txt
+
+      - name: Build (NDK, arm64-v8a, Android 10, static, PIC)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          cmake -S nfs-src -B nfs-build -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DENABLE_TESTS=OFF -DENABLE_UTILS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_DOCUMENTATION=OFF \
+            -DCMAKE_INSTALL_PREFIX="$PWD/nfs-out"
+          cmake --build nfs-build -j"$(nproc)"
+          cmake --install nfs-build
+
+      - name: Put it in the app
+        run: |
+          D=app/src/main/cpp/libnfs
+          rm -rf "$D"; mkdir -p "$D/lib/arm64-v8a" "$D/include"
+          cp nfs-out/lib/libnfs.a "$D/lib/arm64-v8a/"
+          cp -r nfs-out/include/nfsc "$D/include/"
+          cp nfs-src/LICENCE-LGPL-2.1.txt "$D/"
+          cp nfs-version.txt "$D/VERSION"
+          ls -la "$D/lib/arm64-v8a"
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/cpp/libnfs
+          git commit -m "libnfs for Android arm64 (engine007 NFS) [skip ci]" || echo "nothing to commit"
+          git pull --rebase origin prj007
+          git push origin HEAD:prj007
