@@ -39,7 +39,9 @@ object SubtitleFiles {
 
     /** "Movie.2010.1080p.mkv" + "srt" → "Movie.2010.1080p.srt" (no language code). */
     fun nameFor(item: PlayItem, ext: String): String {
-        val base = Uri.decode(item.uri.trimEnd('/').substringAfterLast('/')).substringBeforeLast('.').ifEmpty { item.title.substringBeforeLast('.') }
+        // A Plex video (2026-12-10): its own file name (its address ends in "file.mkv?rk=…").
+        val last = if (item.uri.startsWith("plex://")) item.fileName else Uri.decode(item.uri.trimEnd('/').substringAfterLast('/'))
+        val base = last.substringBeforeLast('.').ifEmpty { item.title.substringBeforeLast('.') }
         return "$base.${ext.lowercase()}"
     }
 
@@ -125,6 +127,7 @@ object SubtitleFiles {
     private val sideRefs = HashMap<String, List<SubRef>>()
     suspend fun findSidecars(ctx: Context, item: PlayItem): List<SubRef> = withContext(Dispatchers.IO) {
         sideRefs[item.uri]?.let { return@withContext it }
+        if (item.uri.startsWith("plex://")) return@withContext plexSidecars(ctx, item)
         val src = sourceOf(item) ?: return@withContext emptyList()
         if (!(item.uri.startsWith("smb://") || item.uri.startsWith("http"))) return@withContext emptyList()
         val folder = Urls.parent(item.uri)
@@ -151,6 +154,40 @@ object SubtitleFiles {
         out.firstOrNull()?.let { refs[item.uri] = it }
         sideRefs[item.uri] = out
         out
+    }
+
+    /**
+     * A Plex video's own subtitle files (2026-12-10 11:52, "use the subtitles engine side on plex too"): the separate
+     * subtitle files Plex has for it (next to the video on the server, or added in Plex), read through the server and
+     * used like the files next to a NAS video — preferred language first and switched on, the others as choices; a
+     * working copy in the app, so the timing correction (sync) is written into it. Subtitles inside the video file
+     * itself show as the video's own tracks, as for any video.
+     */
+    private suspend fun plexSidecars(ctx: Context, item: PlayItem): List<SubRef> {
+        val subs = app.prj007.sources.plex.Plex.externalSubtitles(app.prj007.sources.plex.Plex.ratingKey(item.uri))
+        val langs = app.prj007.App.instance.store.current.settings.subLangs.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        fun two(code: String): String = code.lowercase().let { c ->
+            if (c.length != 3) c.take(2) else java.util.Locale.getISOLanguages().firstOrNull { l -> try { java.util.Locale(l).isO3Language == c } catch (_: Exception) { false } } ?: c
+        }
+        fun rank(s: app.prj007.sources.plex.Plex.SubStream): Int {
+            val i = langs.indexOfFirst { l -> two(s.lang) == l.take(2) }
+            return (if (i >= 0) i else langs.size) * 2 + (if (s.forced) 1 else 0)
+        }
+        val base = nameFor(item, "x").substringBeforeLast('.')
+        val used = HashSet<String>()
+        val out = subs.sortedBy { rank(it) }.take(6).mapNotNull { s ->
+            val bytes = app.prj007.sources.plex.Plex.download(s.key) ?: return@mapNotNull null
+            var name = "$base.${two(s.lang).ifEmpty { "sub" }}${if (s.forced) ".forced" else ""}.${s.ext}"
+            var n = 2
+            while (!used.add(name)) name = "$base.${two(s.lang).ifEmpty { "sub" }}.${n++}.${s.ext}"
+            val local = File(dir(ctx, "subtitles/" + hash(item.uri)), name).apply { writeBytes(bytes) }
+            SubRef(local, null, "", name)
+        }
+        app.prj007.sources.plex.Plex.dlog("subs", true, "Plex subtitle files for ${item.title}: ${subs.size} found, ${out.size} read" +
+            (if (out.isNotEmpty()) " (" + out.joinToString { it.remoteName } + ")" else ""), everyMs = 0)
+        out.firstOrNull()?.let { refs[item.uri] = it }
+        sideRefs[item.uri] = out
+        return out
     }
 
     /** "en" → "english", "es" → "spanish" … for files tagged with the language's name. */

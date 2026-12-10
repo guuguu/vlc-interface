@@ -488,6 +488,42 @@ object Plex {
     suspend fun episodesOfShow(showKey: String): List<Node> =
         children(showKey).filter { it.kind == "season" }.sortedBy { it.seasonNo }.flatMap { s -> children(s.key).filter { it.kind == "episode" } }
 
+    /** A separate subtitle file Plex has for a video (2026-12-10 11:52). */
+    data class SubStream(val key: String, val lang: String, val ext: String, val title: String, val forced: Boolean)
+
+    /** The separate subtitle files of a film / episode (text formats the player reads: SRT, ASS / SSA, VTT). */
+    suspend fun externalSubtitles(rk: String): List<SubStream> {
+        if (rk.isEmpty()) return emptyList()
+        val meta = arr(get("/library/metadata/$rk"), "Metadata").firstOrNull() ?: return emptyList()
+        val out = ArrayList<SubStream>()
+        val media = meta.optJSONArray("Media") ?: return emptyList()
+        for (i in 0 until media.length()) {
+            val parts = media.getJSONObject(i).optJSONArray("Part") ?: continue
+            for (j in 0 until parts.length()) {
+                val streams = parts.getJSONObject(j).optJSONArray("Stream") ?: continue
+                for (k in 0 until streams.length()) {
+                    val s = streams.getJSONObject(k)
+                    if (s.optInt("streamType") != 3 || s.optString("key").isEmpty()) continue
+                    val ext = when (s.optString("codec").lowercase()) { "srt", "subrip" -> "srt"; "ass" -> "ass"; "ssa" -> "ssa"; "vtt", "webvtt" -> "vtt"; else -> "" }
+                    if (ext.isEmpty()) continue
+                    out += SubStream(s.optString("key"), s.optString("languageCode").ifEmpty { s.optString("language") }, ext,
+                        s.optString("displayTitle"), s.optBoolean("forced"))
+                }
+            }
+        }
+        return out
+    }
+
+    /** A file of the server by its key (a subtitle), or null. */
+    suspend fun download(key: String): ByteArray? = withContext(Dispatchers.IO) {
+        val base = state.value.base.ifEmpty { return@withContext null }
+        try {
+            http.newCall(Request.Builder().url(base + key).plex(serverToken()).header("Accept", "*/*").build()).execute().use { r ->
+                if (!r.isSuccessful) { dlog("dl:${r.code}", false, "Plex file not given (HTTP ${r.code}): $key", everyMs = 60_000); null } else r.body?.bytes()
+            }
+        } catch (e: Exception) { dlog("dl:err", false, "Plex file not read: ${e.message}", everyMs = 60_000); null }
+    }
+
     /** Marks a film / episode / season / series as watched or not on Plex (asked by hand). */
     suspend fun setWatched(n: Node, watched: Boolean): Boolean = withContext(Dispatchers.IO) {
         val base = state.value.base.ifEmpty { return@withContext false }

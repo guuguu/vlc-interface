@@ -2907,7 +2907,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         tracksRestored = !isVideo; audioRestored = !isVideo; spuRestored = !isVideo
         // Network videos (2026-11-21 16:09): the same-name subtitle next to the video is loaded by the app instead of
         // libVLC, as a copy with its colour codes taken out (so the chosen subtitle colours apply).
-        val netVideo = isVideo && (item.uri.startsWith("smb://") || item.uri.startsWith("http"))
+        // Plex videos too (2026-12-10 11:52): their separate subtitle files come from the Plex server.
+        val netVideo = isVideo && (item.uri.startsWith("smb://") || item.uri.startsWith("http") || item.uri.startsWith("plex://"))
         if (netVideo) {
             media.addOption(":no-sub-autodetect-file")
             bg.launch {

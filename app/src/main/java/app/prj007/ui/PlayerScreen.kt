@@ -1432,7 +1432,8 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
                 if (subs && scope == "file" && item != null && value != 0L) {
                     // Write the correction into the subtitle file itself when it is a separate file.
                     co.launch {
-                        val ref = SubtitleFiles.findSidecar(ctx, item)
+                        // Plex (2026-12-10 11:52): the subtitle in use (a downloaded one too), else its first file.
+                        val ref = (if (item.uri.startsWith("plex://")) SubtitleFiles.current(item) else null) ?: SubtitleFiles.findSidecar(ctx, item)
                         if (ref != null) {
                             SubtitleFiles.applyShift(ctx, ref, value).onSuccess { msg ->
                                 player.setSpuDelay(0); player.saveSpuDelay("file")
