@@ -49,7 +49,9 @@ object OsHash {
         String.format("%016x", size + sum(head) + sum(tail))
 
     /** Works for content://, smb:// and http(s):// items; reads only 128 KiB, so it is quick over the network. */
-    suspend fun compute(ctx: Context, uri: String, source: Source?): Pair<String, Long>? = withContext(Dispatchers.IO) {
+    suspend fun compute(ctx: Context, uri0: String, source: Source?): Pair<String, Long>? = withContext(Dispatchers.IO) {
+        // A Plex video (2026-12-10): read through the server's address, like a web file.
+        val uri = if (uri0.startsWith("plex://")) app.prj007.sources.plex.Plex.streamUrl(uri0) ?: return@withContext null else uri0
         try {
             when {
                 uri.startsWith("content://") || uri.startsWith("file://") -> {
