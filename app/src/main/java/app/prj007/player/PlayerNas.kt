@@ -40,6 +40,7 @@ import kotlin.math.pow
 internal fun PlayerController.nasOff(it: PlayItem): Boolean {
     val u = it.uri
     if (it.isRadio || !u.contains("://") || u.startsWith("content://") || u.startsWith("file://")) return false
+    if (u.startsWith("plex://")) return app.prj007.sources.plex.Plex.offline(u)       // a Plex server that doesn't answer: like a NAS that's off
     val key = u.substringBefore("://") + "://" + u.substringAfter("://").split('/').take(2).joinToString("/") + "|" + it.user
     synchronized(nasOffMemo) {
         val now = System.currentTimeMillis()

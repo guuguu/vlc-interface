@@ -279,7 +279,7 @@ fun LibraryScreen(nav: Navigator, s: Screen.Library, openOutput: () -> Unit) {
         // The tabs keep their numbers (links and Back go on working); only the order changed.
         AutoFitRow(Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp), spacing = 8.dp) {
             // With the Video switch, "Songs" becomes "Videos" (08:13): the phone's and the indexed network videos.
-            listOf(0 to "Internal", 3 to (if (kind == "video") "Videos" else "Songs"), 4 to "Radio", 1 to "LAN", 2 to "Internet").forEach { (i, t) ->
+            listOf(0 to "Internal", 3 to (if (kind == "video") "Videos" else "Songs"), 4 to "Radio", 1 to "LAN", 2 to "Internet", 5 to "Plex").forEach { (i, t) ->
                 Pill(t, filled = s.tab == i) { if (s.tab != i) nav.go(Screen.Library(i, if (i == 2 && s.sub == 1) 0 else s.sub)) }
             }
         }
@@ -300,6 +300,7 @@ fun LibraryScreen(nav: Navigator, s: Screen.Library, openOutput: () -> Unit) {
                 1 -> SourcesTab(nav, Zone.LAN)
                 3 -> if (kind == "video") VideosTab(nav) else SongsTab(nav)
                 4 -> RadioTab(nav)
+                5 -> PlexTab(nav)                     // Plex (2026-12-10, request 243)
                 else -> when (s.sub) {
                     0, 1 -> SourcesTab(nav, Zone.INTERNET)
                     else -> StreamsTab(nav)

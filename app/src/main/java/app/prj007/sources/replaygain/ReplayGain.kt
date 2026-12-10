@@ -77,6 +77,11 @@ object ReplayGain {
     private fun open(ctx: Context, uri: String, user: String, pass: String, domain: String, smbVersion: String): Ranged? {
         val scheme = uri.substringBefore("://", "").lowercase()
         return when {
+            // Plex songs (2026-12-10): read from the server like any web file (its address and sign-in key now).
+            scheme == "plex" -> {
+                val u = app.prj007.sources.plex.Plex.streamUrl(uri)
+                if (u == null) null else open(ctx, u, "", "", "", "")
+            }
             scheme == "content" -> {
                 val pfd = ctx.contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: return null
                 val fis = java.io.FileInputStream(pfd.fileDescriptor)

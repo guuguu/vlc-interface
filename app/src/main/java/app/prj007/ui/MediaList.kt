@@ -93,6 +93,8 @@ fun Cover(url: String, sizeDp: Int, modifier: Modifier = Modifier, item: PlayIte
                     url.startsWith("/") -> BitmapFactory.decodeFile(url)
                     // Station logos (web address): kept in the temporary radio pictures folder.
                     url.startsWith("http") -> app.prj007.sources.media.CoverArt.webPicture(ctx, url)?.let { BitmapFactory.decodeFile(it.path) }
+                    // Plex album / artist pictures (2026-12-10), kept on the phone.
+                    url.startsWith("plex://") -> app.prj007.sources.plex.Plex.thumbFile(url)?.let { BitmapFactory.decodeFile(it.path) }
                     else -> null
                 }
             } catch (_: Exception) { null }
@@ -564,6 +566,7 @@ fun openOrigin(nav: Navigator, keepStack: Boolean = false, video: Boolean = fals
     if (video) { openItemFolder(nav, item, keepStack, video = true); return }
     when {
         item.isRadio || o.kind == "radio" -> { if (!keepStack) nav.home(); nav.replace(Screen.Library(4, 0)) }
+        item.uri.startsWith("plex://") || o.kind == "plex" -> { if (!keepStack) nav.home(); nav.replace(Screen.Library(5, 0)) }
         o.kind == "playlist" -> { if (!keepStack) nav.home(); nav.go(Screen.PlaylistDetail(o.playlistId, item.uri)) }
         o.kind == "local" -> {
             val f = LocalFolder(o.localFolderId, o.title, o.uri, 0, o.sourceId)

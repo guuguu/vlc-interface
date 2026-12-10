@@ -505,6 +505,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val src = app.prj007.sources.net.SftpAccess.viaSftp(item)!!; val sa = app.prj007.sources.net.SftpAccess
                 app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)
             }
+            // Plex (2026-12-10): the server's address that answered last, with the sign-in key.
+            item.uri.startsWith("plex://") -> app.prj007.sources.plex.Plex.streamUrl(item.uri) ?: throw java.io.IOException("Plex server not found yet")
             cached != null -> cached.absolutePath
             item.uri.startsWith("smb://") -> SmbBridge.urlFor(app.prj007.sources.net.VpnLink.route(item.uri), item.smbVersion.ifEmpty { "SMB2" }, item.user, item.password, item.domain)
             item.uri.startsWith("sftp://") -> app.prj007.sources.net.Sftp.urlFor(item)
@@ -2102,7 +2104,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
     }
 
     private fun askRgScan(item: PlayItem) {
-        if (!item.isMusic) return
+        // Plex songs: their tags are read (ReplayGain in the file), never scanned — nothing is written to a Plex server.
+        if (!item.isMusic || item.uri.startsWith("plex://")) return
         // Keyed by the file's own folder (not where it was played from: a pinned folder would have stood for every album in it).
         val key = if (item.uri.contains("://") && !item.uri.startsWith("content://")) app.prj007.sources.Urls.parent(item.uri)
             else item.uri.substringBeforeLast('/') + "|" + item.folderKey
@@ -2732,7 +2735,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         loadReplayGain(item, _state.value)
         // No picture in the file: looked up here too (folder, pictures store, online), so the notification and lock
         // screen get it even while the app is in the background.
-        if (item.isMusic && (artBanned(item, item.artwork) || !item.artwork.startsWith("/") && !item.artwork.startsWith("file://") && !item.artwork.startsWith("content://"))) bg.launch {
+        // Plex: the album picture from the server (kept on the phone), for the player, notification and lock screen.
+        if (item.uri.startsWith("plex://")) bg.launch {
+            val f = app.prj007.sources.plex.Plex.thumbFile(item.artwork)
+            if (f != null && _state.value.item === item) _state.value = _state.value.copy(artworkUrl = f.absolutePath)
+        } else if (item.isMusic && (artBanned(item, item.artwork) || !item.artwork.startsWith("/") && !item.artwork.startsWith("file://") && !item.artwork.startsWith("content://"))) bg.launch {
             val r = try { app.prj007.sources.media.CoverArt.forPlayer(context, item, item.artist, item.album, store.current.settings.coverDownload) } catch (_: Exception) { null }
             if (r?.bitmap != null) useDownloadedArtwork(item, "mem:" + item.uri)
         }
@@ -2838,6 +2845,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
             }
             useBridge && item.uri.startsWith("smb://") ->
                 Media(libVlc, Uri.parse(SmbBridge.urlFor(item.uri, item.smbVersion.ifEmpty { "SMB1" }, item.user, item.password, item.domain)))
+            item.uri.startsWith("plex://") -> Media(libVlc, Uri.parse(app.prj007.sources.plex.Plex.streamUrl(item.uri)
+                ?: throw java.io.IOException("Plex server not found yet")))
             // A network song cached ahead (the next one while the last played): played from the phone.
             cached != null -> Media(libVlc, cached.absolutePath)
             // SFTP: streamed by the app's own SFTP client (libVLC's SSH library is too old for many servers).

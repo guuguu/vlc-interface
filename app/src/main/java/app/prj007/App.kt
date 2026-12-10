@@ -150,6 +150,8 @@ class App : Application() {
         } catch (_: Throwable) {}
         player = PlayerController(this, store)
         app.prj007.phone.PowerProfile.start(this)          // Phone capabilities: use measured while something plays / the app is shown
+        app.prj007.sources.plex.Plex.init(this)             // Plex sign-in and server kept (request 243); nothing runs by itself
+        app.prj007.sources.plex.PlexProgress.start(player)  // Plex songs: where you are sent back to Plex (its switch)
         output = OutputRouter(this)
         media = MediaCenter(this, player)
         app.prj007.sources.radio.RadioCapture.init(this)

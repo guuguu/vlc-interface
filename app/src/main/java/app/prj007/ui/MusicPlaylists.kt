@@ -359,6 +359,12 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                         .ifEmpty { p.queue.filter { it.isMusic && it.album.equals(albumName, true) } }.ifEmpty { listOf(item) }
                     RgScanDialog(nav, { songs }, RgModeSingle, "ReplayGain: $albumName") { rgAlbum = false }
                 }
+                // A Plex song (2026-12-10, request 243): where it comes from and how it's read.
+                if (item.uri.startsWith("plex://")) {
+                    val px = app.prj007.sources.plex.Plex.state.collectAsState().value
+                    Text(listOf("Plex · " + (px.server?.name ?: "server") + (if (px.via.isNotEmpty()) " (${px.via})" else ""),
+                        "original file · " + item.ext.uppercase()).joinToString(" · "), color = accent(), fontSize = 12.sp, maxLines = 1)
+                }
                 val badges = listOfNotNull(if (item.trackNo > 0) "Track ${item.trackNo}" else null, p.rgInfo.ifEmpty { null },
                     if (p.sleepUntil > 0) "Sleep ${((p.sleepUntil - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min"
                     else if (p.sleepSongs == 1) "Sleep after this song" else if (p.sleepSongs > 1) "Sleep after ${p.sleepSongs} songs" else null)
