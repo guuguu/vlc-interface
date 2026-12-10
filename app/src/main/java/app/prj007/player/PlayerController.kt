@@ -495,8 +495,19 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // Engine step 2 (2026-12-07 00:50): radio on engine007; libVLC keeps a station engine007 can't play.
         item.isRadio && store.current.settings.m3Radio)
 
-    /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
+    /** Songs Media3 failed on that FFmpeg (inside engine007) tries before libVLC (engine step 3, 2026-12-10). */
+    private val ffTried = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** engine007 decodes it with FFmpeg: a format the phone / Media3 can't, or one Media3 failed on this run. */
+    internal fun useFf(item: PlayItem): Boolean = item.isMusic && FfAudio.available && (FfAudio.wants(item) || item.uri in ffTried)
+
+    /** What engine007 plays: the song's address, through FFmpeg when [useFf]. */
     internal fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
+        val src = m3SourceFor(item, noCache)
+        return if (useFf(item)) FfAudio.urlFor(src) else src
+    }
+
+    /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
+    internal fun m3SourceFor(item: PlayItem, noCache: Boolean = false): String {
         if (item.isRadio) return item.uri                       // the engine reads playlists / HLS itself
         val cached = if (noCache) null else app.prj007.sources.net.Prefetch.localFor(item.uri)
         return when {
@@ -624,9 +635,17 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 _state.value = s.copy(isPlaying = false, error = "Stream lost: $msg")
                 return
             }
-            // Not played by engine007 (a format the phone can't decode, a read error): libVLC plays it, at the same place.
+            // Not played by Media3's decoders (a format the phone can't decode): engine007's FFmpeg tries it first
+            // (engine step 3, 2026-12-10), then libVLC plays it, at the same place.
+            val at0 = s.time.coerceAtLeast(0)
+            if (item.isMusic && FfAudio.available && item.uri !in ffTried && !FfAudio.wants(item) && !io) {
+                ffTried += item.uri
+                ServerLog.log("sound-engine", "engine007", "Media3", "", false, "Media3 couldn't decode ${item.title} ($msg) — engine007 tries FFmpeg", item.uri)
+                main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at0) }
+                return
+            }
             m3Failed += item.uri
-            ServerLog.log("sound-engine", "engine007", "Media3", "", false, "engine007 couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
+            ServerLog.log("sound-engine", "engine007", if (useFf(item)) "FFmpeg" else "Media3", "", false, "engine007 couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
             val at = s.time.coerceAtLeast(0)
             main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at) }
         }

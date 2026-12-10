@@ -26,3 +26,17 @@ add_library(projectmjni SHARED projectmjni.c)
 target_include_directories(projectmjni PRIVATE projectm/include)
 target_link_libraries(projectmjni projectM-4 prj007audio GLESv3 log)
 
+
+# FFmpeg (LGPL 2.1, prebuilt shared libraries from the "Build FFmpeg for engine007" workflow: ffmpeg/lib, headers in
+# ffmpeg/include) and engine007's own decoding on it (ff007.c, 2026-12-10 engine step 3). Left out until the
+# libraries are in the repository; the app then plays those formats with libVLC as before.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/ffmpeg/lib/${ANDROID_ABI}/libavcodec.so)
+    foreach(lib avformat avcodec avutil swresample)
+        add_library(${lib} SHARED IMPORTED)
+        set_target_properties(${lib} PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/ffmpeg/lib/${ANDROID_ABI}/lib${lib}.so)
+    endforeach()
+    add_library(ff007 SHARED ff007.c)
+    target_include_directories(ff007 PRIVATE ffmpeg/include)
+    target_compile_options(ff007 PRIVATE -O2 -Wall)
+    target_link_libraries(ff007 avformat avcodec swresample avutil log)
+endif()

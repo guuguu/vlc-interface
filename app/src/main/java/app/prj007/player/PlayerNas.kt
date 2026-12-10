@@ -118,7 +118,7 @@ fun PlayerController.restoreNas() = main.post {
 fun PlayerController.nasTestTarget(): Pair<PlayItem, String>? {
     val all = (_state.value.queue + fullList).filter { p -> p.isMusic && (p.uri.startsWith("smb://") || p.uri.startsWith("sftp://")) }
     val it = all.firstOrNull { p -> p.ext.equals("flac", true) && !nasOff(p) } ?: all.firstOrNull { p -> !nasOff(p) } ?: return null
-    val url = try { m3UrlFor(it, noCache = true) } catch (_: Exception) { return null }
+    val url = try { m3SourceFor(it, noCache = true) } catch (_: Exception) { return null }
     return it to url
 }
 

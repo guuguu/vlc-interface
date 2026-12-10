@@ -1,0 +1,92 @@
+name: Build FFmpeg for engine007 (Android arm64)
+
+# Builds FFmpeg (LGPL 2.1 — no GPL parts) for Android arm64 with the NDK and commits the shared libraries and headers
+# into app/src/main/cpp/ffmpeg/, where the app's native build picks them up (engine007's own decoding, ff007.c).
+# Every decoder and demuxer FFmpeg has (the formats libVLC plays through its own FFmpeg), no encoders or muxers.
+# Runs by hand, or when tools/ffmpeg-build.txt changes on the prj007 branch (the app build ignores that file).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "FFmpeg tag to build"
+        required: false
+        default: "n7.1"
+  push:
+    branches: [ prj007 ]
+    paths: [ 'tools/ffmpeg-build.txt' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the version
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="$(grep -m1 '^tag=' tools/ffmpeg-build.txt | cut -d= -f2)"; fi
+          if [ -z "$TAG" ]; then TAG="n7.1"; fi
+          echo "Building FFmpeg $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Get the sources
+        run: git clone --depth 1 --branch "${{ steps.tag.outputs.tag }}" https://github.com/FFmpeg/FFmpeg.git ff
+
+      - name: Configure (NDK, arm64-v8a, Android 10, shared, LGPL)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          API=29
+          cd ff
+          ./configure --prefix="$PWD/../install" \
+            --target-os=android --arch=aarch64 --cpu=armv8-a --enable-cross-compile \
+            --cc="$TC/bin/aarch64-linux-android$API-clang" --cxx="$TC/bin/aarch64-linux-android$API-clang++" \
+            --ar="$TC/bin/llvm-ar" --nm="$TC/bin/llvm-nm" --ranlib="$TC/bin/llvm-ranlib" --strip="$TC/bin/llvm-strip" \
+            --sysroot="$TC/sysroot" \
+            --enable-shared --disable-static --enable-pic \
+            --disable-programs --disable-doc --disable-avdevice --disable-debug \
+            --disable-encoders --disable-muxers --disable-devices --disable-hwaccels \
+            --enable-decoders --enable-demuxers --enable-parsers --enable-bsfs \
+            --disable-protocols --enable-protocol=file,pipe,fd,http,tcp,data \
+            --disable-filters --enable-filter=aresample,aformat,anull,yadif,bwdif,scale,format,null,buffer,buffersink,abuffer,abuffersink \
+            --enable-jni --enable-mediacodec --enable-neon --enable-asm \
+            --extra-cflags="-O3 -fPIC" --extra-ldflags="-Wl,-z,max-page-size=16384"
+
+      - name: Build and install
+        run: |
+          cd ff
+          make -j"$(nproc)"
+          make install
+          ls -la ../install/lib
+
+      - name: Put the libraries and headers into the app
+        run: |
+          DEST=app/src/main/cpp/ffmpeg
+          rm -rf "$DEST"; mkdir -p "$DEST/lib/arm64-v8a" "$DEST/include"
+          for l in avformat avcodec avutil swresample swscale avfilter; do
+            cp "install/lib/lib$l.so" "$DEST/lib/arm64-v8a/" || exit 1
+          done
+          cp -r install/include/. "$DEST/include/"
+          cp ff/COPYING.LGPLv2.1 "$DEST/LICENSE-LGPL-2.1.txt"
+          echo "${{ steps.tag.outputs.tag }}" > "$DEST/VERSION"
+          du -sh "$DEST/lib/arm64-v8a"/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-android-arm64-${{ steps.tag.outputs.tag }}
+          path: app/src/main/cpp/ffmpeg
+          retention-days: 7
+
+      - name: Commit into the repository (no app build triggered)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/cpp/ffmpeg
+          git commit -m "FFmpeg ${{ steps.tag.outputs.tag }} for Android arm64 (engine007) [skip ci]" || echo "nothing to commit"
+          git pull --rebase origin prj007
+          git push origin HEAD:prj007

@@ -91,8 +91,9 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
         val base = DefaultDataSource.Factory(ctx, http)
+        // ffwav:// songs are decoded by engine007's FFmpeg (FfAudio, engine step 3); the rest read as before.
         // A station's stream also feeds the recording for saving songs (one connection, RadioTap); HLS and songs don't.
-        val tapped = androidx.media3.datasource.DataSource.Factory { TapDataSource(base.createDataSource(), radio && !lastHls) }
+        val tapped = androidx.media3.datasource.DataSource.Factory { FfRouteDataSource(ctx, TapDataSource(base.createDataSource(), radio && !lastHls)) }
         val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper())
             // Short network blips ride on the buffer: a read that fails is retried up to 6 times (growing waits) before
             // the stream counts as lost (radio: then the reconnect / next-station rules).
@@ -215,7 +216,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         lastLen = -1L; lastUrl = url; lastHls = hls; nextUrl = null; dsp.nextDb = Float.NaN
         if (hls) RadioTap.leave()
         val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
-        val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
+        val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) else if (url.startsWith("ffwav:")) setMimeType(MimeTypes.AUDIO_WAV) }.build()
         p.setMediaItem(mi, startMs.coerceAtLeast(0))
         p.prepare()
         p.playWhenReady = play
@@ -357,7 +358,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
             val k = p.currentMediaItemIndex
             if (p.mediaItemCount > k + 1) p.removeMediaItems(k + 1, p.mediaItemCount)
             nextUrl = url
-            if (url != null) p.addMediaItem(MediaItem.fromUri(if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)))
+            if (url != null) p.addMediaItem(MediaItem.Builder().setUri(if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url))
+                .apply { if (url.startsWith("ffwav:")) setMimeType(MimeTypes.AUDIO_WAV) }.build())
         }
         dsp.nextDb = if (url == null || System.currentTimeMillis() < nextLevelBlockUntil) Float.NaN else levelDb
     }
