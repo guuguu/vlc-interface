@@ -83,7 +83,7 @@ import app.prj007.sources.net.RadioBrowser
 import app.prj007.sources.net.RadioStation
 import app.prj007.sources.net.SmbErrors
 import app.prj007.sources.Urls
-import app.prj007.sources.VlcBrowse
+import app.prj007.sources.NetBrowse
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import app.prj007.util.fmtTime
@@ -664,7 +664,7 @@ fun SourcesTab(nav: Navigator, zone: Zone) {
     // marked, and can be used — a connection that fails says the address may not be valid any more.
     var seenGone by remember { mutableStateOf<List<Entry>>(emptyList()) }
     if (zone == Zone.LAN) LaunchedEffect(Unit) {
-        val f = VlcBrowse.discover()
+        val f = NetBrowse.discover()
         found = f
         seenGone = try { LanSeen.remember(f) } catch (_: Exception) { emptyList() }
     }

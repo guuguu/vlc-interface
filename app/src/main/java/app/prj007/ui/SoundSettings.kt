@@ -115,76 +115,31 @@ fun DeviceSoundList() {
     val st by store.state.collectAsState()
     val devices by App.instance.output.devices.collectAsState()
     val names = (devices.filter { it.connected }.map { it.name } + st.devicePreamp.keys + st.deviceBalance.keys + st.deviceTreble.keys + st.deviceLoud.keys).distinct()
-    val na = app.prj007.player.NativeAudio
     SectionTitle("Sound engine")
     CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-        // prj007 step 1 (2026-12-06 22:52): music on engine007; libVLC kept for radio and videos (and as a fall-back).
+        // Since 2026-12-10 engine007 plays everything (songs, radio, videos), with FFmpeg inside it for what Android
+        // can't decode; libVLC is gone, so the old Music / Radio engine and App / libVLC output choices are too.
         // Helpers (2026-12-07 01:04): long press on a name; once per session by themselves on a change (Helpers on for Audio).
         var engHelp by remember { mutableStateOf("") }
         if (engHelp.isNotEmpty()) HelperDialog(engHelp, SettingHelp.text(engHelp, "")) { engHelp = "" }
-        Text("Music engine", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Music engine"))
+        Text("engine007 output", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("engine007 output"))
         Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-            listOf(true to "engine007", false to "libVLC").forEach { (k, l) ->
-                Pill(l, selected = st.settings.m3Music == k) {
-                    store.update { it.copy(settings = it.settings.copy(m3Music = k)) }
-                    if (AutoHelp.ok("audio", "Music engine")) engHelp = "Music engine"
+            listOf(24 to "24-bit", 16 to "16-bit").forEach { (k, l) ->
+                Pill(l, selected = st.settings.m3Bits == k) {
+                    store.update { it.copy(settings = it.settings.copy(m3Bits = k)) }
+                    if (AutoHelp.ok("audio", "engine007 output")) engHelp = "engine007 output"
+                    App.instance.player.m3Bits(k)
                 }
             }
         }
-        Text(if (App.instance.player.m3Active) "Playing now on engine007 (Media3) — the app's own sound processing; a song or station it can't play goes to libVLC by itself"
-            else "Songs on engine007 from the next song on; videos stay on libVLC for now", color = C.muted, fontSize = 12.sp)
-        // Engine step 2 (2026-12-07 00:50): radio on engine007.
-        Text("Radio engine", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Radio engine"))
-        Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-            listOf(true to "engine007", false to "libVLC").forEach { (k, l) ->
-                Pill(l, selected = st.settings.m3Radio == k) {
-                    store.update { it.copy(settings = it.settings.copy(m3Radio = k)) }
-                    if (AutoHelp.ok("audio", "Radio engine")) engHelp = "Radio engine"
-                }
-            }
-        }
-        Text("Stations on engine007 from the next station on (Icecast / Shoutcast, .pls / .m3u / .xspf, HLS); one it can't play goes to libVLC by itself",
-            color = C.muted, fontSize = 12.sp)
-        if (st.settings.m3Music || st.settings.m3Radio) {
-            Text("engine007 output", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("engine007 output"))
-            Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                listOf(24 to "24-bit", 16 to "16-bit").forEach { (k, l) ->
-                    Pill(l, selected = st.settings.m3Bits == k) {
-                        store.update { it.copy(settings = it.settings.copy(m3Bits = k)) }
-                        if (AutoHelp.ok("audio", "engine007 output")) engHelp = "engine007 output"
-                        App.instance.player.m3Bits(k)
-                    }
-                }
-            }
-            var outNow by remember { mutableStateOf("") }
-            LaunchedEffect(Unit) { while (true) { UiAlive.await(); outNow = App.instance.player.m3OutInfo(); kotlinx.coroutines.delay(1000) } }
-            Text(if (outNow.isNotEmpty()) "To the output now: $outNow" else if (st.settings.m3Bits == 24)
-                "24-bit: the song's full resolution (float) through the sound processing to Android's mixer"
-                else "16-bit: processed in float, dithered to 16-bit", color = C.muted, fontSize = 12.sp)
-        }
+        var outNow by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { while (true) { UiAlive.await(); outNow = App.instance.player.m3OutInfo(); kotlinx.coroutines.delay(1000) } }
+        Text(if (outNow.isNotEmpty()) "To the output now: $outNow" else if (st.settings.m3Bits == 24)
+            "24-bit: the song's full resolution (float) through the sound processing to Android's mixer"
+            else "16-bit: processed in float, dithered to 16-bit", color = C.muted, fontSize = 12.sp)
         Divider()
-        Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-            listOf("app" to "App output", "libvlc" to "libVLC output").forEach { (k, l) ->
-                val inUse = if (k == "app") na.active else !na.active
-                Pill(l, selected = st.settings.soundEngine == k && inUse) {
-                    // Also acts when the setting already says so but the other output is running (e.g. after a fallback).
-                    if (st.settings.soundEngine != k || !inUse) {
-                        store.update { it.copy(settings = it.settings.copy(soundEngine = k)) }
-                        App.instance.player.applySoundEngine()
-                    }
-                }
-            }
-        }
-        val m3on = App.instance.player.m3Active
-        Text(if (m3on) "In use: engine007 — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active"
-            else if (na.active) "In use: app output — balance, preamp and stereo meters active"
-            else "In use: libVLC output (" + na.reason.ifEmpty { "not attached" } + ") — balance may not apply on every phone, no meters",
-            color = if (m3on || na.active) C.muted else C.bad, fontSize = 12.sp)
-        if (na.active) {
-            var diag by remember { mutableStateOf("") }
-            LaunchedEffect(Unit) { while (true) { UiAlive.await(); diag = na.stats()?.toString() ?: ""; kotlinx.coroutines.delay(1000) } }
-            if (diag.isNotEmpty()) Text(diag, color = C.muted, fontSize = 11.sp)
-        }
+        Text("In use: engine007 (Media3 + FFmpeg) — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active, for songs, radio and videos",
+            color = C.muted, fontSize = 12.sp)
     } }
     SectionTitle("Per output device")
     CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
@@ -421,7 +376,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
     var fsNow by remember { mutableStateOf(48000.0) }
     LaunchedEffect(Unit) { while (true) { UiAlive.await();
         nowDb = App.instance.player.trebleNowDb()
-        fsNow = (app.prj007.player.NativeAudio.stats()?.toneRate ?: 0L).takeIf { it >= 8000 }?.toDouble() ?: 48000.0
+        fsNow = (App.instance.player.m3Dsp()?.rate ?: 0).takeIf { it >= 8000 }?.toDouble() ?: 48000.0
         kotlinx.coroutines.delay(1000) } }
     SectionTitle("Treble band")
     CardBox {
@@ -557,7 +512,7 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
                 else "All of the correction at volume 0, none at ${s.trebleFlatPct} %. Now at ${volNow.toInt()} %: ${(flatK * 100).toInt()} % of the correction." +
                     (if (s.trebleFlatPct > 100) " Above 100 % only the app's own volume reaches (outputs Android isn't routing to)." else ""),
                 color = C.muted, fontSize = 12.sp)
-            Text("With the app's own sound output (libVLC's output keeps the plain treble).", color = C.muted, fontSize = 12.sp)
+            Text("In engine007's sound processing.", color = C.muted, fontSize = 12.sp)
         }
     }
 }

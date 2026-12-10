@@ -1,6 +1,10 @@
 /*
  * prj007 — app-owned audio output.
  *
+ * 2026-12-10 (libVLC removed): engine007 plays everything and does its own processing; what is used here now is the
+ * visualisation side (feedVis → bands, spectrum, projectM rings) and the shared settings. The output code below was
+ * fed by libVLC and is no longer attached to anything.
+ *
  * libVLC hands us decoded stereo 16-bit PCM (the only format its amem output accepts) (libvlc_audio_set_callbacks). We apply
  * balance + preamp + volume ourselves, measure the left/right peaks for the VU meters,
  * and play it through AAudio, timed to libVLC's clock so video stays in sync.
@@ -201,16 +205,6 @@ static int64_t now_us(void) {
     return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
 
-static void *find(const char *name) {
-    static const char *libs[] = { "libvlc.so", "libvlcjni.so", NULL };
-    for (int i = 0; libs[i]; i++) {
-        void *h = dlopen(libs[i], RTLD_NOW | RTLD_NOLOAD);
-        if (!h) continue;
-        void *s = dlsym(h, name);
-        if (s) return s;
-    }
-    return dlsym(RTLD_DEFAULT, name);
-}
 
 static void on_error(AAudioStream *s, void *u, aaudio_result_t err) {
     (void)s; (void)u;
@@ -757,48 +751,6 @@ static void cb_cleanup(void *opaque) {
     pthread_mutex_unlock(&g_lock);
 }
 
-/*
- * libvlcjni keeps, for each Java VLCObject, a native struct whose first field is the
- * parent libvlc_instance_t* and whose second field is the object's own native pointer.
- * Check that the player's parent equals the LibVLC object's own pointer before using it.
- */
-static void *resolve_player(jlong libObj, jlong mpObj) {
-    if (!libObj || !mpObj) return NULL;
-    void **lib = (void **)(intptr_t)libObj;
-    void **mp = (void **)(intptr_t)mpObj;
-    void *instance = lib[1];
-    if (!instance || mp[0] != instance || !mp[1]) return NULL;
-    return mp[1];
-}
-
-JNIEXPORT jint JNICALL
-Java_app_prj007_player_NativeAudio_attach(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj) {
-    (void)env; (void)thiz;
-    p_set_callbacks = (f_set_callbacks)find("libvlc_audio_set_callbacks");
-    p_set_volume_cb = (f_set_volume_cb)find("libvlc_audio_set_volume_callback");
-    p_set_format_cbs = (f_set_format_cbs)find("libvlc_audio_set_format_callbacks");
-    p_clock = (f_clock)find("libvlc_clock");
-    if (!p_set_callbacks || !p_set_format_cbs || !p_clock) { LOGW("libvlc symbols not found"); return -1; }
-    void *mp = resolve_player(libObj, mpObj);
-    if (!mp) { LOGW("player layout check failed"); return -2; }
-    g_mp = mp;
-    p_set_callbacks(mp, cb_play, cb_pause, cb_resume, cb_flush, cb_drain, NULL);
-    if (p_set_volume_cb) p_set_volume_cb(mp, cb_volume);
-    p_set_format_cbs(mp, cb_setup, cb_cleanup);
-    LOGI("attached");
-    return 0;
-}
-
-JNIEXPORT void JNICALL
-Java_app_prj007_player_NativeAudio_detach(JNIEnv *env, jobject thiz) {
-    (void)env; (void)thiz;
-    if (g_mp && p_set_callbacks) p_set_callbacks(g_mp, NULL, NULL, NULL, NULL, NULL, NULL);
-    g_mp = NULL;
-    pthread_mutex_lock(&g_lock);
-    close_stream();
-    pthread_mutex_unlock(&g_lock);
-}
-
 JNIEXPORT void JNICALL
 Java_app_prj007_player_NativeAudio_setGains(JNIEnv *env, jobject thiz, jfloat l, jfloat r, jboolean lim) {
     (void)env; (void)thiz;
@@ -865,29 +817,6 @@ Java_app_prj007_player_NativeAudio_stats(JNIEnv *env, jobject thiz, jlongArray o
     v[18] = (jlong)(g_src ? g_src : g_rate);   /* the rate the tone filters work at (the song's), for the Treble graph */
     jsize n = (*env)->GetArrayLength(env, out);
     (*env)->SetLongArrayRegion(env, out, 0, n < 19 ? n : 19, v);
-}
-
-/* Picture hue/saturation, live (libVLC "adjust" filter). Returns 0 when applied. */
-typedef void (*f_adj_int)(void *, unsigned, int);
-typedef void (*f_adj_float)(void *, unsigned, float);
-JNIEXPORT jint JNICALL
-Java_app_prj007_player_NativeAudio_adjust(JNIEnv *env, jobject thiz, jlong libObj, jlong mpObj, jboolean enable, jfloat hue, jfloat sat,
-                                                jfloat contrast, jfloat brightness, jfloat gamma) {
-    (void)env; (void)thiz;
-    static f_adj_int p_int; static f_adj_float p_float;
-    if (!p_int) p_int = (f_adj_int)find("libvlc_video_set_adjust_int");
-    if (!p_float) p_float = (f_adj_float)find("libvlc_video_set_adjust_float");
-    if (!p_int || !p_float) return -1;
-    void *mp = resolve_player(libObj, mpObj);
-    if (!mp) return -2;
-    /* libvlc_adjust_Enable 0, Contrast 1, Brightness 2, Hue 3, Saturation 4, Gamma 5 */
-    p_float(mp, 1, contrast);
-    p_float(mp, 2, brightness);
-    p_float(mp, 3, hue);
-    p_float(mp, 4, sat);
-    p_float(mp, 5, gamma);
-    p_int(mp, 0, enable ? 1 : 0);
-    return 0;
 }
 
 /* The phone's output changed (e.g. speaker → Bluetooth chosen in Android's output switcher): Android doesn't

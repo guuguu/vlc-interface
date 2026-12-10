@@ -12,8 +12,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-import org.videolan.libvlc.interfaces.IMedia
-import org.videolan.libvlc.util.MediaBrowser
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
@@ -154,96 +152,6 @@ object Urls {
     fun parent(uri: String): String = uri.trimEnd('/').substringBeforeLast('/', uri) + "/"
 }
 
-/** Browsing through libVLC itself: SMB, NFS, FTP(S), SFTP and UPnP/DLNA. */
-object VlcBrowse {
-    private val main = Handler(Looper.getMainLooper())
-    /**
-     * Browsers given up on (no answer in time), held here until libVLC says it has finished with them (2026-12-06
-     * 16:29, Android 17: the 1.148 fix left them referenced only by themselves — Java's garbage collector freed them
-     * while libVLC still worked on them, and libVLC's next event crashed the app). Released at their end, or after
-     * 10 minutes at the latest.
-     */
-    private val abandonedBrowsers: MutableSet<MediaBrowser> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    suspend fun browse(uri: String, user: String = "", pass: String = "", timeoutMs: Long = 25_000): Result<List<Entry>> {
-        App.instance.player.setCredentials(user, pass)
-        val result = withTimeoutOrNull(timeoutMs) {
-            suspendCancellableCoroutine<List<Entry>> { cont ->
-                val out = ArrayList<Entry>()
-                main.post {
-                    val holder = arrayOfNulls<MediaBrowser>(1)
-                    // 2026-12-06 16:00 (Android 17, native crash 15:43:57 in libVLC's event thread, 1 s after a listing ran
-                    // out of time on an unanswering NAS): the browser was released while libVLC was still busy with it, and
-                    // its next event called into the freed object. Given up on, it's now only marked; it is released when
-                    // libVLC itself says it has finished (its events meanwhile are ignored).
-                    val abandoned = java.util.concurrent.atomic.AtomicBoolean(false)
-                    val browser = MediaBrowser(App.instance.player.libVlc, object : MediaBrowser.EventListener {
-                        override fun onMediaAdded(index: Int, media: IMedia) {
-                            if (abandoned.get()) return
-                            val u = VpnLink.unroute(media.uri?.toString() ?: return)
-                            val title = media.getMeta(IMedia.Meta.Title)?.takeIf { it.isNotBlank() } ?: Urls.nameOf(u)
-                            out += Entry(title, u, media.type == IMedia.Type.Directory)
-                        }
-                        override fun onMediaRemoved(index: Int, media: IMedia) {}
-                        override fun onBrowseEnd() {
-                            val b = holder[0]
-                            holder[0] = null
-                            main.post { if (b != null) { abandonedBrowsers.remove(b); try { b.release() } catch (_: Throwable) {} } }
-                            if (cont.isActive) cont.resume(out.toList())
-                        }
-                    }, main)
-                    holder[0] = browser
-                    // libVLC hides srt/sub/idx/ssa/cue/txt/images by default ("ignore-filetypes"), so a NAS folder's subtitles never
-                    // showed (14:11, "No folders or subtitle files here" next to Episode 15.en.srt). The app filters its own lists.
-                    browser.setIgnoreFileTypes("db,ini,sfv,lnk,url")
-                    browser.browse(Uri.parse(VpnLink.route(uri)), MediaBrowser.Flag.Interact or MediaBrowser.Flag.NoSlavesAutodetect)
-                    cont.invokeOnCancellation {
-                        abandoned.set(true)
-                        holder[0]?.let { b ->
-                            abandonedBrowsers.add(b)
-                            main.postDelayed({ if (abandonedBrowsers.remove(b)) { holder[0] = null; try { b.release() } catch (_: Throwable) {} } }, 600_000L)
-                        }
-                    }
-                }
-            }
-        }
-        return if (result == null) Result.failure(Exception("No answer from the server")) else Result.success(
-            result.sortedWith(compareBy<Entry>({ !it.isDir }, { it.name.lowercase() }))
-        )
-    }
-
-    /** Servers announced on the LAN (SMB, UPnP/DLNA, ...). Collects for a few seconds. */
-    /** Servers already logged as found during this app run (logged once, not on every LAN tab visit). */
-    private val announced = java.util.Collections.synchronizedSet(HashSet<String>())
-
-    suspend fun discover(seconds: Long = 6): List<Entry> {
-        val out = ArrayList<Entry>()
-        // 2026-12-10 (0.8.0 error log, 09:33:13 / 09:36:38 / 09:36:45): starting and releasing libVLC's network discovery
-        // stopped the screen 0.7–1.2 s each time the LAN tab looked for servers. Now on a thread of its own (its events
-        // too), started for the search and ended after it; the screen's thread isn't touched.
-        val ht = android.os.HandlerThread("prj007-discover").apply { start() }
-        val h = android.os.Handler(ht.looper)
-        val browser = withContext(Dispatchers.IO) {
-            MediaBrowser(App.instance.player.libVlc, object : MediaBrowser.EventListener {
-                override fun onMediaAdded(index: Int, media: IMedia) {
-                    val u = media.uri?.toString() ?: return
-                    val title = media.getMeta(IMedia.Meta.Title)?.takeIf { it.isNotBlank() } ?: Urls.nameOf(u)
-                    synchronized(out) { out += Entry(title, u, true, meta = u.substringBefore("://").uppercase()) }
-                    // Servers that only announce themselves still get a log page.
-                    if (announced.add(u)) ServerLog.log(u, "discover", u.substringBefore("://").uppercase(), "", true, "Announced itself on the LAN as '$title' ($u)")
-                }
-                override fun onMediaRemoved(index: Int, media: IMedia) {}
-                override fun onBrowseEnd() {}
-            }, h).also { it.discoverNetworkShares() }
-        }
-        try { kotlinx.coroutines.delay(seconds * 1000) } finally {
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { try { browser.release() } catch (_: Throwable) {} }
-            ht.quitSafely()
-        }
-        return synchronized(out) { out.distinctBy { it.uri } }
-    }
-}
-
 /**
  * Never shown, played, indexed or added: names starting with a dot (hidden files and folders, e.g. macOS "._song.flac")
  * and anything the user took out with "Remove from lists" (blacklist kept in the settings; the files themselves stay).
@@ -325,15 +233,10 @@ object Browse {
             "webdav" -> WebDav.list(uri, s.user, s.password)
             "http" -> HttpIndex.list(uri, s.user, s.password)
             "sftp" -> Sftp.list(uri, s.user, s.password)      // the app's own SFTP client (modern SSH)
-            else -> VlcBrowse.browse(uri, s.user, s.password)
+            // SMB (jcifs-ng), FTP / FTPS (Commons Net), DLNA — the app's own clients (2026-12-10, was libVLC).
+            else -> NetBrowse.browse(s, uri)
         }
-        val r = if (first.isSuccess || s.proto != "smb") first else {
-            // libVLC couldn't open it (e.g. SMB1-only): list through jcifs-ng instead.
-            val e = first.exceptionOrNull()!!
-            ServerLog.log(s.host, action, "$proto (libVLC)", s.user, false,
-                "libVLC could not list $what (${e.message ?: "no reason given"}) — trying the app's SMB client", SmbErrors.ntStatus(e), started)
-            SmbProbe.list(Urls.hostOnly(s.host), what.takeIf { it != "/" } ?: "", s.smbVersion, s.user, s.password, s.domain)
-        }
+        val r = first
         r.onSuccess { l ->
             ServerLog.log(s.host, action, proto, s.user, true, "Listed $what: ${l.size} entries", startedAt = started)
         }.onFailure { e ->

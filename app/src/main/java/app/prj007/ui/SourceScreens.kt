@@ -50,7 +50,7 @@ import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import kotlinx.coroutines.launch
 
-private val lanPresets = listOf("smb" to "SMB", "nfs" to "NFS", "sftp" to "SFTP", "ftp" to "FTP", "upnp" to "DLNA")
+private val lanPresets = listOf("smb" to "SMB", "sftp" to "SFTP", "ftp" to "FTP", "upnp" to "DLNA")
 private val netPresets = listOf("sftp" to "SFTP", "webdav" to "WebDAV", "ftp" to "FTP", "ftps" to "FTPS", "http" to "HTTP")
 
 @Composable
@@ -184,7 +184,7 @@ fun SmbDetectScreen(nav: Navigator, d: Screen.SmbDetect) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(2.dp, if (r.works) accent() else C.bad, RoundedCornerShape(14.dp)).padding(14.dp)) {
                     Text(if (r.works) "BEST WORKING SETUP" else "NOT WORKING YET", color = if (r.works) accent() else C.bad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text(r.summary, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    if (r.works && r.bestVersion == "SMB1") Text("This server only speaks SMB1. Browsing works; playback depends on libVLC's older SMB1 support.", color = C.bad, fontSize = 12.sp)
+                    if (r.works && r.bestVersion == "SMB1") Text("This server only speaks SMB1. Browsing and playback go through the app's own SMB client.", color = C.bad, fontSize = 12.sp)
                 }
             }
             Box(Modifier.height(8.dp))

@@ -19,8 +19,6 @@ import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.interfaces.IMedia
 import app.prj007.sources.Browse
 import app.prj007.sources.Entry
 import app.prj007.sources.Net
@@ -184,40 +182,38 @@ object MusicLibrary {
         track = t.track, disc = t.disc, durationMs = if (t.durationMs > 0) t.durationMs else durationMs, artwork = t.artwork,
     )
 
-    /** Reads tags of the audio files in a listing with libVLC (only on a manual Rescan) and caches them. */
     /**
      * Reads the tags of the audio files in [list] (kept in the tag cache, so only new / changed files are read).
      * [sem]: when given, files are read in parallel, as many at once as it allows (LAN indexing uses 8).
      */
     suspend fun scanTags(src: Source, list: List<Entry>, force: Boolean, sem: kotlinx.coroutines.sync.Semaphore? = null): List<Entry> = withContext(Dispatchers.IO) {
-        val player = App.instance.player
-        player.setCredentials(src.user, src.password)
         fun tagOne(e: Entry): Entry {
             if (!e.isAudio) return e
             val cached = TagCache.get(e.uri)
             if (cached != null && !force && (cached.size < 0 || cached.size == e.size)) return e.applyTags(cached)
             return try {
-                val url = if (src.smbVersion == "SMB1" && e.uri.startsWith("smb://"))
-                    SmbBridge.urlFor(e.uri, "SMB1", src.user, src.password, src.domain)
-                    else if (e.uri.startsWith("sftp://")) Sftp.urlFor(e.uri, src.user, src.password) else VpnLink.route(e.uri)
-                val m = Media(player.libVlc, Uri.parse(url))
-                // Not finished (the NAS didn't answer in time): nothing kept, the Media released later (see VlcRelease).
-                if (!app.prj007.player.VlcRelease.parse(m)) { app.prj007.player.VlcRelease.release(m, false); return e }
-                fun meta(id: Int) = m.getMeta(id)?.trim().orEmpty()
+                // engine007's FFmpeg reads the tags (2026-12-10, was libVLC), through the app's own SMB / SFTP bridges.
+                val url = when {
+                    e.uri.startsWith("sftp://") -> Sftp.urlFor(e.uri, src.user, src.password)
+                    e.uri.startsWith("smb://") -> SmbBridge.urlFor(VpnLink.route(e.uri), src.smbVersion.ifEmpty { "SMB2" }, src.user, src.password, src.domain)
+                    else -> VpnLink.route(e.uri)
+                }
+                val art = java.io.File(java.io.File(App.instance.cacheDir, "tagart").apply { mkdirs() },
+                    java.security.MessageDigest.getInstance("SHA-1").digest(e.uri.toByteArray()).joinToString("") { "%02x".format(it) }.take(20) + ".img")
+                val info = app.prj007.player.FfProbe.readUrl(url, art) ?: return e
                 val name = e.name.substringBeforeLast('.')
                 val t = Tags(
-                    title = meta(IMedia.Meta.Title).let { if (it == name || it == e.name) "" else it },
-                    artist = meta(IMedia.Meta.Artist),
-                    albumArtist = meta(IMedia.Meta.AlbumArtist),
-                    album = meta(IMedia.Meta.Album),
-                    year = meta(IMedia.Meta.Date).take(4).toIntOrNull() ?: 0,
-                    track = meta(IMedia.Meta.TrackNumber).substringBefore('/').toIntOrNull() ?: 0,
-                    disc = meta(IMedia.Meta.DiscNumber).substringBefore('/').toIntOrNull() ?: 0,
-                    durationMs = m.duration.coerceAtLeast(0),
-                    artwork = meta(IMedia.Meta.ArtworkURL),
+                    title = info.tag("title").let { if (it == name || it == e.name) "" else it },
+                    artist = info.tag("artist"),
+                    albumArtist = info.tag("album_artist", "albumartist", "album artist"),
+                    album = info.tag("album"),
+                    year = info.tag("date", "year", "originaldate").take(4).toIntOrNull() ?: 0,
+                    track = info.tag("track", "tracknumber").substringBefore('/').trim().toIntOrNull() ?: 0,
+                    disc = info.tag("disc", "discnumber").substringBefore('/').trim().toIntOrNull() ?: 0,
+                    durationMs = info.durationMs.coerceAtLeast(0),
+                    artwork = if (info.hasCover) art.absolutePath else "",
                     size = e.size,
                 )
-                m.release()
                 if (sem != null) IndexPace.pass()           // indexing (the only caller with a semaphore): its share of the NAS
                 TagCache.put(e.uri, t)
                 e.applyTags(t)

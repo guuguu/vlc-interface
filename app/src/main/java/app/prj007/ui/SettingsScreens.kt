@@ -69,7 +69,7 @@ val SETTINGS_GROUPS: List<Pair<String, String>> = listOf("audio" to "Audio", "pl
     "helpers" to "Helpers", "perms" to "Android permissions")
 
 private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, ReplayGain, sound engine", "playback" to "Gestures, resume, background playback",
-    "video" to "Decoding, deinterlacing, subtitles", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
+    "video" to "Decoding, subtitles", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
     "library" to "Scanning, album pictures, deleting files", "network" to "Your shares, VPN to the home NAS, SMB1, song links",
     "alarm" to "Alarms, ringing, wake check, clock aspect", "vis" to "Patterns, colours, frequencies", "backup" to "Your whole setup in one file",
     "logs" to "Errors, servers, indexing, crashes, caches", "folders" to "Search the phone, SD card and Downloads for music and videos",
@@ -167,7 +167,7 @@ fun SettingsScreen(nav: Navigator) {
             CardBox {
                 ValueRow("prj007", "Version ${App.VERSION}", "") {}
                 Divider()
-                ValueRow("Playback", "libVLC — LGPL", "") {}
+                ValueRow("Playback", "Media3 — Apache 2.0 · FFmpeg — LGPL", "") {}
                 Divider()
                 ValueRow("MP3 encoder", "LAME ${app.prj007.sources.radio.Mp3Encoder.version} — LGPL, bundled unchanged as libmp3lame.so (lame.sourceforge.io); saves radio songs as MP3", "") {}
             }
@@ -345,11 +345,9 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 // A video is playing: the choice is for that video file only (kept with it); otherwise it's the default for all.
                 val vItem = App.instance.player.state.value.item?.takeIf { !it.isMusic && !it.isRadio }
                 val fileDec = vItem?.let { app.prj007.player.VideoAuto.manualDecoder(it.uri) }.orEmpty()
-                val fileDi = vItem?.let { app.prj007.player.VideoAuto.manualDeinterlace(it.uri) }.orEmpty()
                 val decSel = fileDec.ifEmpty { s.videoDecoder }
-                val diSel = fileDi.ifEmpty { s.videoDeinterlace }
                 var refresh by remember { mutableStateOf(0) }; refresh
-                fun named(v: String) = when (v) { "hw" -> "Hardware"; "sw" -> "Software"; "on" -> "On"; "off" -> "Off"; else -> "Automatic" }
+                fun named(v: String) = when (v) { "hw" -> "Phone's decoder"; "sw" -> "FFmpeg"; else -> "Automatic" }
                 fun pick(k: String, v: String, helpKey: String) {
                     if (vItem != null) {
                         app.prj007.player.VideoAuto.setStr(vItem.uri, k, v)
@@ -358,7 +356,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             val n = app.prj007.player.VideoAuto.files().count { app.prj007.player.VideoAuto.manualDecoder(it) == v }
                             if (n > 5) { set(s.copy(videoDecoder = v)); ShortNote.show("${named(v)} chosen for $n videos: now the default for new videos") }
                         }
-                    } else set(if (k == "dec") s.copy(videoDecoder = v) else s.copy(videoDeinterlace = v))
+                    } else set(s.copy(videoDecoder = v))
                     refresh++
                     App.instance.player.reloadVideo()       // the playing video (if any) reopens at the same spot with it
                     if (AutoHelp.ok("video", helpKey)) vHelp = helpKey
@@ -367,28 +365,15 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 CardBox {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
                         Text("Video decoding", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Video decoding").explain("Video decoding"))
-                        Text("$forWhat · Automatic: chosen from the video's encoding", color = C.muted, fontSize = 13.sp)
+                        Text("$forWhat · Automatic: the phone's decoder, FFmpeg when the phone can't (and for this video from then on)", color = C.muted, fontSize = 13.sp)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                            listOf("auto" to "Automatic", "hw" to "Hardware", "sw" to "Software").forEach { (m, l) ->
+                            listOf("auto" to "Automatic", "hw" to "Phone's decoder", "sw" to "FFmpeg").forEach { (m, l) ->
                                 Pill(l, selected = decSel == m, filled = decSel == m) { if (decSel != m || (vItem != null && fileDec.isEmpty())) pick("dec", m, "Video decoding") }
                             }
                         }
-                        NowLine(if (now == null) "Now: no video playing" else "Now: " + (if (now.software) "Software" else "Hardware") +
+                        NowLine(if (now == null) "Now: no video playing" else "Now: " + (if (now.software) "FFmpeg" else "the phone's decoder") +
                             (if (decSel == "auto") " (chosen automatically)" else "") + (if (enc.isNotEmpty()) " · $enc" else ""))
                         if (vItem != null) Text("Default for other videos: " + named(s.videoDecoder), color = C.muted, fontSize = 12.sp)
-                    }
-                    Divider()
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                        Text("Deinterlacing", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Deinterlacing").explain("Deinterlacing"))
-                        Text("$forWhat · Automatic: on for TV recordings and DVDs", color = C.muted, fontSize = 13.sp)
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                            listOf("auto" to "Automatic", "on" to "On", "off" to "Off").forEach { (m, l) ->
-                                Pill(l, selected = diSel == m, filled = diSel == m) { if (diSel != m || (vItem != null && fileDi.isEmpty())) pick("di", m, "Deinterlacing") }
-                            }
-                        }
-                        NowLine(if (now == null) "Now: no video playing" else "Now: " + (if (now.deinterlace) "On" else "Off") +
-                            (if (diSel == "auto") " (chosen automatically)" else "") + (if (enc.isNotEmpty()) " · $enc" else ""))
-                        if (vItem != null) Text("Default for other videos: " + named(s.videoDeinterlace), color = C.muted, fontSize = 12.sp)
                     }
                 }
             }
@@ -1249,7 +1234,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     CardBox {
                         Column(Modifier.explain("Sound check")) {
                             ValueRow("Sound check", if (scStep.isNotEmpty()) scStep else
-                                "While a song, video or radio station plays: 10 s of what the decoder gives the app's sound processing (engine007, or libVLC and the app's " +
+                                "While a song, video or radio station plays: 10 s of what the decoder gives the app's sound processing (engine007's " +
                                 "output) and what goes to Android are compared with the same passage decoded by Android's own decoder — decoding, processing, rate conversion, output, Bluetooth",
                                 if (scStep.isNotEmpty()) "…" else "Start") {
                                 if (scStep.isEmpty()) scopeL.launch {

@@ -37,7 +37,7 @@ object SoundCheck {
         if (item == null) return@withContext fail("Play something first: a song, a video or a radio station (the check listens to what plays).")
         // engine007 plays it (prj007): the same check, through engine007's own processing (2026-12-08 17:40).
         if (player.m3Active) return@withContext runM3(ctx, item, progress)
-        if (!NativeAudio.active) return@withContext fail("The app's own sound output isn't in use (Settings → Audio → sound engine is libVLC's), so there is nothing of the app's to check.")
+        if (!NativeAudio.active) return@withContext fail("Nothing is playing on engine007 yet: start the check again in a moment.")
         if (!player.state.value.isPlaying) return@withContext fail("It's paused: press play, then start the check.")
         val seconds = 10
         val posMs = player.state.value.time

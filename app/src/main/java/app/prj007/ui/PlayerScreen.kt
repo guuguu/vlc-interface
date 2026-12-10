@@ -100,8 +100,8 @@ import app.prj007.sources.media.guessTitle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.util.VLCVideoLayout
+import app.prj007.player.ScaleType
+import app.prj007.player.VideoView007
 import androidx.compose.ui.layout.onSizeChanged
 import app.prj007.util.fmtTime
 import app.prj007.player.setAppVolume
@@ -131,9 +131,9 @@ fun Context.findActivity(): Activity? {
 }
 
 private val scales = listOf(
-    MediaPlayer.ScaleType.SURFACE_BEST_FIT to "Fit", MediaPlayer.ScaleType.SURFACE_FILL to "Fill",
-    MediaPlayer.ScaleType.SURFACE_FIT_SCREEN to "Crop", MediaPlayer.ScaleType.SURFACE_16_9 to "16:9",
-    MediaPlayer.ScaleType.SURFACE_4_3 to "4:3", MediaPlayer.ScaleType.SURFACE_ORIGINAL to "1:1",
+    ScaleType.SURFACE_BEST_FIT to "Fit", ScaleType.SURFACE_FILL to "Fill",
+    ScaleType.SURFACE_FIT_SCREEN to "Crop", ScaleType.SURFACE_16_9 to "16:9",
+    ScaleType.SURFACE_4_3 to "4:3", ScaleType.SURFACE_ORIGINAL to "1:1",
 )
 
 @Composable
@@ -156,15 +156,15 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     // One video view for the whole player screen: it moves between the portrait and landscape layouts
     // instead of being recreated, and the picture is re-fitted every time its area changes size.
     val videoView = remember {
-        // Its orientation follows its own shape (wider → landscape), so libVLC sizes the picture right upright too (21:39).
+        // Its orientation follows its own shape (wider → landscape), so the player sizes the picture right upright too (21:39).
         val octx = app.prj007.player.AreaOrientationContext(ctx)
-        VLCVideoLayout(octx).also { v ->
+        VideoView007(octx).also { v ->
             v.keepScreenOn = true
             v.addOnLayoutChangeListener { view, l, t, r, b, ol, ot, orr, ob ->
                 val wide = (r - l) > (b - t)
                 if (r - l > 0 && b - t > 0 && wide != octx.wide) { octx.wide = wide; view.post { player.refreshSurface() } }
             }
-            // If Android ever takes the view off screen and puts it back (PiP, multi-window), give libVLC a fresh surface.
+            // If Android ever takes the view off screen and puts it back (PiP, multi-window), give the player a fresh surface.
             var wasDetached = false
             v.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
                 override fun onViewDetachedFromWindow(view: android.view.View) { wasDetached = true }
@@ -193,7 +193,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     val lowBat by app.prj007.player.BatteryGuard.low.collectAsState()
     LaunchedEffect(lowBat) { videoView.keepScreenOn = !lowBat }
     LaunchedEffect(landscape, p.videoW, p.videoH) { kotlinx.coroutines.delay(150); player.refreshSurface() }
-    // Entering/leaving picture-in-picture: Android swaps the window surface, so hand libVLC a fresh one
+    // Entering/leaving picture-in-picture: Android swaps the window surface, so hand the player a fresh one
     // (the picture stayed black on the first minimise until going back and forth).
     LaunchedEffect(inPip) { kotlinx.coroutines.delay(250); player.reattach(videoView) }
     var toast by remember { mutableStateOf("") }
@@ -282,8 +282,8 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
         Box(m.background(Color.Black)) {
             // The picture is made as large as the chosen format allows: it grows (small videos too) until it reaches
             // the edges of the area — Fit / 1:1: the video's own shape; 16:9, 4:3: that shape; Fill: the whole area
-            // (stretched); Crop: the whole area, zoomed in by libVLC.
-            // The video view always covers the whole area; libVLC fits the picture in it by the chosen format
+            // (stretched); Crop: the whole area, zoomed in by the player.
+            // The video view always covers the whole area; the player fits the picture in it by the chosen format
             // with the picture's real proportions (see PlayerController.vlcScale).
             val viewMod = Modifier.fillMaxSize()
             AndroidView(factory = { _ ->
@@ -349,11 +349,11 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     val headerDp = if (headerOn) with(dens) { headerHpx.toDp() } else 0.dp
     // Upright: the picture's place under the header, measured from the layout below, so the video fills exactly it.
     // Worked out directly (18:24: the picture stayed small when it was measured — the view started at 0 height and
-    // libVLC kept that first size): as tall as the video's Fit shape across the width, at most 2/3 of the screen.
+    // the player kept that first size): as tall as the video's Fit shape across the width, at most 2/3 of the screen.
     val confP = LocalConfiguration.current
     val realAspect0 = if (p.videoW > 0 && p.videoH > 0) p.videoW.toFloat() / p.videoH else 16f / 9f
     val videoDp = minOf(confP.screenHeightDp * 2f / 3f, confP.screenWidthDp / realAspect0).dp
-    // Each time that size changes (video shape known, phone turned), libVLC is told again.
+    // Each time that size changes (video shape known, phone turned), the player is told again.
     LaunchedEffect(videoDp, landscape) { delay(120); player.refreshSurface(); delay(500); player.refreshSurface() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         video(if (fullscreen && !headerOn) Modifier.fillMaxSize()
@@ -1888,7 +1888,7 @@ private fun VideoClock(set: app.prj007.data.Settings, modifier: Modifier) {
 
 /**
  * Holds the video view turned by the Rotate button (2026-11-29 19:07): turned 90° / 270°, the view is laid out with
- * width and height swapped (libVLC fits the picture to it as recorded), then turned about its centre to fill this frame.
+ * width and height swapped (the player fits the picture to it as recorded), then turned about its centre to fill this frame.
  */
 class RotatingFrame(ctx: android.content.Context) : android.widget.FrameLayout(ctx) {
     var rot = 0

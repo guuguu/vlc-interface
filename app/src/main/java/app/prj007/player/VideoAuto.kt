@@ -3,9 +3,6 @@ package app.prj007.player
 import app.prj007.data.CrashLog
 
 import android.content.Context
-import android.media.MediaCodecList
-import android.os.Build
-import org.videolan.libvlc.interfaces.IMedia
 import kotlinx.coroutines.launch
 
 /**
@@ -77,51 +74,8 @@ object VideoAuto {
     /** Re-open allowed once per file and run. */
     fun mayReopen(uri: String): Boolean = reopened.add(uri)
 
-    private fun mimeOf(fourcc: String): String? = when (fourcc.trim().lowercase()) {
-        "h264", "avc1", "x264" -> "video/avc"
-        "hevc", "h265", "hvc1", "hev1" -> "video/hevc"
-        "vp90", "vp9" -> "video/x-vnd.on2.vp9"
-        "vp80", "vp8" -> "video/x-vnd.on2.vp8"
-        "av01", "av1" -> "video/av01"
-        "mp4v", "xvid", "divx", "dx50", "fmp4" -> "video/mp4v-es"
-        "mpgv", "mp2v", "mpg2" -> "video/mpeg2"
-        "h263", "s263" -> "video/3gpp"
-        else -> null
-    }
-
-    /** Can the phone's hardware decode this codec at this size? Unknown codecs: let libVLC decide (true). */
-    private fun hardwareCan(fourcc: String, w: Int, h: Int): Boolean {
-        val mime = mimeOf(fourcc) ?: return true
-        return try {
-            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { ci ->
-                !ci.isEncoder && ci.supportedTypes.any { it.equals(mime, true) } &&
-                    (Build.VERSION.SDK_INT < 29 || ci.isHardwareAccelerated) &&
-                    try { ci.getCapabilitiesForType(mime).videoCapabilities?.let { vc -> w <= 0 || h <= 0 || vc.isSizeSupported(w, h) || vc.isSizeSupported(h, w) } ?: true }
-                    catch (_: Exception) { true }
-            }
-        } catch (_: Exception) { true }
-    }
-
-    private fun interlacedLike(fourcc: String, w: Int, h: Int): Boolean {
-        val c = fourcc.trim().lowercase()
-        val tvSize = h in listOf(480, 486, 576, 1080, 1088) || (w == 720 && h in 470..580)
-        return (c in setOf("mpgv", "mp2v", "mpg2", "dvsd", "dv25", "dv50", "dvh1") && tvSize)
-    }
-
-    /**
-     * Called when the playing video's track is known. Returns true when the file should be re-opened with what was
-     * learnt (software decoder, or deinterlacing on / off) — at most once per file and run.
-     */
-    fun learn(uri: String, vt: IMedia.VideoTrack, decoderAuto: Boolean, deintAuto: Boolean, deintNow: Boolean): Boolean {
-        var reopen = false
-        if (decoderAuto && !software(uri) && !hardwareCan(vt.codec ?: "", vt.width, vt.height)) { markSoftware(uri); reopen = true }
-        if (deintAuto) {
-            val want = interlacedLike(vt.codec ?: "", vt.width, vt.height) || (deintNow && ext(uri) in TV_EXT && vt.height in 400..1100)
-            setInt(uri, "diA", if (want) 1 else 0)
-            if (want != deintNow) reopen = true
-        }
-        return reopen && mayReopen(uri)
-    }
+    // (2026-12-10, libVLC removed) What the phone can't decode goes to engine007's FFmpeg by itself; a video whose
+    // phone decoder fails while playing is marked "software" (markSoftware) and opened again with FFmpeg first.
 }
 
 /**

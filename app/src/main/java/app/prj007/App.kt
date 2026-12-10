@@ -95,7 +95,7 @@ class App : Application() {
         app.prj007.data.CrashLog.state = {
             val s = player.state.value
             "Playing: ${s.item?.title ?: "nothing"} (${s.item?.uri ?: ""})\nOutput: " +
-                (if (app.prj007.player.NativeAudio.active) "app output" else "libVLC (" + app.prj007.player.NativeAudio.reason + ")") +
+                "engine007" +
                 "\nApp version: $VERSION"
         }
         TagCache.init(this)
@@ -139,15 +139,6 @@ class App : Application() {
             pendingWhy = "restarted after a short hiccup"
         }
         vk.edit().putBoolean("cleanExit", false).apply()
-        // libVLC's subtitle text engine (fontconfig) scanned every font of the phone each time a video's picture output was
-        // made — no place to keep its font list — seconds of work with libVLC's player lock held (15:41 "not responding").
-        // A cache folder of the app's own, so the list is made once and read back after.
-        try {
-            val fc = java.io.File(cacheDir, "fontconfig").apply { mkdirs() }
-            android.system.Os.setenv("XDG_CACHE_HOME", cacheDir.absolutePath, true)
-            android.system.Os.setenv("FONTCONFIG_CACHE", fc.absolutePath, true)
-            if (android.system.Os.getenv("HOME").isNullOrEmpty()) android.system.Os.setenv("HOME", filesDir.absolutePath, true)
-        } catch (_: Throwable) {}
         player = PlayerController(this, store)
         app.prj007.phone.PowerProfile.start(this)          // Phone capabilities: use measured while something plays / the app is shown
         app.prj007.sources.plex.Plex.init(this)             // Plex sign-in and server kept (request 243); nothing runs by itself

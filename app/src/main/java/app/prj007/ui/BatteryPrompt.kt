@@ -539,7 +539,7 @@ fun NasUseQuestionHost() {
         dismissButton = { STextButton({ v.askUse.value = false }) { Text("Not now") } })
 }
 
-/** The sound output stayed on libVLC after the app tried twice to bring its own output back. */
+/** A sound output notice (kept for engine007; it has no other output to fall back to). */
 @Composable
 fun OutputFallbackHost() {
     val player = App.instance.player
@@ -547,7 +547,7 @@ fun OutputFallbackHost() {
     if (why.isEmpty()) return
     AutoInfoDialog(onDismissRequest = { player.fallbackNotice.value = "" }, containerColor = C.panel,
         title = { Text("Sound output", color = C.text) },
-        text = { Text("The output is set on libVLC because: $why", color = C.text) },
+        text = { Text(why, color = C.text) },
         confirmButton = { STextButton({ player.fallbackNotice.value = "" }) { Text("OK", color = accent()) } },
     )
 }

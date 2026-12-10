@@ -32,8 +32,9 @@ object HelpGuide {
 
     val chapters: List<Chapter> = listOf(
         Chapter("start", "Getting started", listOf(
-            "What the app does" to "prj007 plays your music and radio on engine007, its own engine (on Android's Media3), and videos on libVLC, the engine of VLC — which also takes over a song or station engine007 can't play. It reads songs from the phone, " +
-                "from your NAS at home (SMB, NFS, SFTP, WebDAV, UPnP…) and from Internet sources, keeps playlists, records radio songs, wakes you " +
+            "What the app does" to "prj007 plays your music, radio and videos on engine007, its own engine (on Android's Media3, with FFmpeg inside it for " +
+                "every format Android can't decode). It reads songs from the phone, " +
+                "from your NAS at home (SMB, SFTP, FTP, WebDAV, DLNA…) and from Internet sources, keeps playlists, records radio songs, wakes you " +
                 "with alarms and shows a clock and visualisations while music plays.\n\nEverything can be set later in Settings: the setup wizard only " +
                 "gathers the important choices in one walk-through.",
             "Moving around" to "The bottom bar has Library, Playlists and Settings. Every page has a back arrow, a home button and a settings symbol (⚙) " +

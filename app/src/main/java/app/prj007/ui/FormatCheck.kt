@@ -15,7 +15,7 @@ import android.view.View
 import app.prj007.App
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.videolan.libvlc.MediaPlayer
+import app.prj007.player.ScaleType
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -51,7 +51,7 @@ object FormatCheck {
      * upright and sideways, photographed and measured. [formats]: the player's formats in button order; [setFormat]
      * switches the player screen to one (index) so its own label follows. Returns where the zip was saved, or null.
      */
-    suspend fun run(activity: Activity, formats: List<Pair<MediaPlayer.ScaleType, String>>, setFormat: (Int) -> Unit, currentIndex: Int): String? {
+    suspend fun run(activity: Activity, formats: List<Pair<ScaleType, String>>, setFormat: (Int) -> Unit, currentIndex: Int): String? {
         val player = App.instance.player
         val wasOrientation = activity.requestedOrientation
         // Put back at the end (2026-11-21 03:05): the first video, at the spot it was, playing or paused as it was.
@@ -91,7 +91,7 @@ object FormatCheck {
                     formats.forEachIndexed { i, (_, label) ->
                         running.value = "Analysis: video $v/$VIDEOS · ${pass * formats.size + i + 1}/$perVideo · $side · $label"
                         setFormat(i)
-                        delay(2600)                                  // libVLC re-fits the picture (and the size self-check has run)
+                        delay(2600)                                  // the player re-fits the picture (and the size self-check has run)
                         running.value = ""                           // the note itself stays out of the photo
                         delay(250)
                         val shot = try { capture(activity) } catch (_: Throwable) { null }

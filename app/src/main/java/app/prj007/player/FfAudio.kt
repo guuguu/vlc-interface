@@ -173,15 +173,20 @@ class FfWavDataSource(private val ctx: Context) : BaseDataSource(false) {
     }
 }
 
-/** engine007's sources: a ffwav:// address goes to FFmpeg ([FfWavDataSource]), everything else to [up]. */
+/** engine007's sources: ffwav:// to FFmpeg ([FfWavDataSource]), ffdemux:// to FFmpeg's demuxer, everything else to [up]. */
 class FfRouteDataSource(private val ctx: Context, private val up: DataSource) : DataSource {
     private var cur: DataSource? = null
     private var ff: FfWavDataSource? = null
     private val listeners = ArrayList<TransferListener>()
     override fun addTransferListener(transferListener: TransferListener) { listeners += transferListener; up.addTransferListener(transferListener) }
+    private var dmx: app.prj007.player.ff.FfDemux.Source? = null
     override fun open(dataSpec: DataSpec): Long {
-        val d: DataSource = if (dataSpec.uri.scheme == "ffwav")
-            (ff ?: FfWavDataSource(ctx).also { s -> ff = s; listeners.forEach { s.addTransferListener(it) } }) else up
+        val d: DataSource = when (dataSpec.uri.scheme) {
+            "ffwav" -> (ff ?: FfWavDataSource(ctx).also { s -> ff = s; listeners.forEach { s.addTransferListener(it) } })
+            // Containers only FFmpeg reads (2026-12-10): FfDemux's extractor opens the source itself.
+            app.prj007.player.ff.FfDemux.SCHEME -> (dmx ?: app.prj007.player.ff.FfDemux.Source().also { s -> dmx = s; listeners.forEach { s.addTransferListener(it) } })
+            else -> up
+        }
         cur = d
         return d.open(dataSpec)
     }

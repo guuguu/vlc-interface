@@ -23,12 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.videolan.libvlc.Dialog
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.interfaces.IMedia
-import org.videolan.libvlc.util.VLCVideoLayout
 import kotlin.math.log10
 import kotlin.math.pow
 
@@ -76,7 +70,6 @@ internal fun PlayerController.radioFresh(): Boolean {
     val began = radioPauseBegan
     if (!item.isRadio || began <= 0L || System.currentTimeMillis() - began < 15_000L || s.index < 0) return false
     radioPauseBegan = 0L
-    NativeAudio.clear()
     ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" played again after ${(System.currentTimeMillis() - began) / 1000} s of pause: buffer cleared, started live")
     startItem(s.index, 0L)
     return true
@@ -90,7 +83,7 @@ internal fun PlayerController.parkRadio() {
     if (s.item?.isRadio == true && !s.isPlaying) { if (radioPauseBegan == 0L) radioPauseBegan = System.currentTimeMillis() } else radioPauseBegan = 0L
     val item = s.item
     if (item != null && !item.isRadio && internetItem(item) && !s.isPlaying && parkedAt < 0 && s.time > 0) {
-        if (try { eState == IMedia.State.Paused } catch (_: Throwable) { false }) {
+        if (try { eState == STATE_PAUSED } catch (_: Throwable) { false }) {
             if (radioPausedAt == 0L) { radioPausedAt = System.currentTimeMillis(); return }
             if (System.currentTimeMillis() - radioPausedAt > 1_000L) {
                 parkedAt = s.time; radioPausedAt = -1L
@@ -108,7 +101,7 @@ internal fun PlayerController.parkRadio() {
     // On mobile data the stream is let go at once (2026-12-06: no traffic while nothing plays); on Wi-Fi after a minute.
     if (radioPausedAt > 0 && now - radioPausedAt > 1_000L) {     // 02:14: at once, on any connection
         radioPausedAt = -1L                                       // once per pause
-        try { if (eState == IMedia.State.Paused) { stopping = true; eStop(); main.postDelayed({ stopping = false }, 500) } } catch (_: Throwable) {}
+        try { if (eState == STATE_PAUSED) { stopping = true; eStop(); main.postDelayed({ stopping = false }, 500) } } catch (_: Throwable) {}
         ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" paused: its stream is closed (no internet while paused); play starts it again")
     }
 }
@@ -133,7 +126,7 @@ internal fun PlayerController.checkRadioSound() {
     // through the app's engine (libVLC's own output, e.g. after a fallback) — they stood still, read as "no sound".
     // Now: sound = the stream moving (libVLC's clock) or the engine's output moving; silence only when the engine is
     // the output and has measured the level, and it stayed under −66 dBFS for more than 5 s.
-    val st = if (NativeAudio.active) NativeAudio.stats() else null
+    val st: NativeAudio.Stats? = null      // engine007: the play clock below tells whether the station moves
     val heardMoving = st != null && st.stream == radioStream && st.heard > radioHeard
     if (st != null) { radioHeard = st.heard; radioStream = st.stream }
     // The play clock: libVLC's time events, or its time read directly (some streams send few events).

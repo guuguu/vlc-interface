@@ -1,13 +1,11 @@
 package app.prj007.player
 
 import android.util.Log
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.MediaPlayer
 
 /**
- * App-owned audio output (native, AAudio). libVLC gives us the decoded stereo sound;
- * we apply balance + preamp ourselves and measure real left/right levels for the VU meters.
- * If it cannot attach on this phone/libVLC build, [active] stays false and libVLC plays as before.
+ * The app's native sound side (prj007audio). Since 2026-12-10 (libVLC removed) engine007 plays everything and does its
+ * own processing, so the native output is never attached ([active] stays false); what is used here is the
+ * visualisation feed (engine007's samples → bands, spectrum, projectM rings) and the output device / rate settings.
  */
 object NativeAudio {
     private val loaded: Boolean = try { System.loadLibrary("prj007audio"); true } catch (t: Throwable) { Log.w("NativeAudio", "load failed", t); false }
@@ -18,8 +16,6 @@ object NativeAudio {
     @Volatile var reason: String = ""
         private set
 
-    private external fun attach(libObj: Long, mpObj: Long): Int
-    private external fun detach()
     private external fun setGains(left: Float, right: Float, limiter: Boolean)
     private external fun setGainsEq(left: Float, right: Float, limiter: Boolean, eq: FloatArray)
     private external fun readPeaks(out: FloatArray)
@@ -85,12 +81,6 @@ object NativeAudio {
 
     /** Output device changed: reopen the sound stream on the new device. */
     fun outputChanged() { if (active) try { reroute() } catch (_: Throwable) {} }
-    private external fun adjust(libObj: Long, mpObj: Long, enable: Boolean, hue: Float, sat: Float, contrast: Float, brightness: Float, gamma: Float): Int
-
-    /** Live picture hue (−180…180°) / saturation (0…3); false if this libVLC build can't do it live. */
-    fun picture(lib: LibVLC, mp: MediaPlayer, enable: Boolean, hue: Float, sat: Float, contrast: Float = 1f, brightness: Float = 1f, gamma: Float = 1f): Boolean =
-        loaded && try { adjust(handle(lib), handle(mp), enable, hue, sat, contrast, brightness, gamma) == 0 } catch (_: Throwable) { false }
-
     /** Turned off for this app run after the watchdog saw no sound come out. */
     @Volatile var failed: Boolean = false
         private set
@@ -122,30 +112,6 @@ object NativeAudio {
     fun markFailed(why: String) { failed = true; reason = why }
     /** Lets the app output be tried again (chosen again in Settings). */
     fun resetFailed() { failed = false; reason = "" }
-
-    private fun handle(o: Any): Long {
-        var c: Class<*>? = o.javaClass
-        while (c != null) {
-            try {
-                val f = c.getDeclaredField("mInstance"); f.isAccessible = true
-                return f.getLong(o)
-            } catch (_: NoSuchFieldException) { c = c.superclass }
-        }
-        return 0
-    }
-
-    fun attachTo(lib: LibVLC, mp: MediaPlayer, wanted: Boolean): Boolean {
-        active = false
-        if (!wanted) { reason = "chosen in Settings"; return false }
-        if (failed) return false
-        if (!loaded) { reason = "native library missing"; return false }
-        val r = try { attach(handle(lib), handle(mp)) } catch (t: Throwable) { -9 }
-        active = r == 0
-        reason = when (r) { 0 -> ""; -1 -> "libVLC audio callbacks not found"; -2 -> "libVLC player not recognised"; else -> "error $r" }
-        return active
-    }
-
-    fun release() { if (active) try { detach() } catch (_: Throwable) {}; active = false }
 
     fun gains(left: Float, right: Float, limiter: Boolean) { if (active) setGains(left, right, limiter) }
     /** Level and tone (10 band gains, dB) in one go: they change together, gliding, in the app's own output. */

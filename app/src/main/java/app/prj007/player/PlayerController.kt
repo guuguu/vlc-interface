@@ -9,7 +9,6 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.audiofx.DynamicsProcessing
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -25,12 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.videolan.libvlc.Dialog
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.interfaces.IMedia
-import org.videolan.libvlc.util.VLCVideoLayout
 import kotlin.math.log10
 import kotlin.math.pow
 
@@ -136,29 +129,19 @@ data class PlayerState(
     val upNext: List<PlayItem> get() = if (index >= 0) queue.drop(index + 1).take(2) else emptyList()
 }
 
-/** One libVLC instance + one MediaPlayer for the whole app (video, music and radio), with a play queue. */
+/**
+ * The app's player for songs, radio and videos, with a play queue — all on engine007 (Media3 with the app's sound
+ * processing and FFmpeg for what Android can't do; libVLC removed 2026-12-10).
+ */
 class PlayerController(internal val context: Context, internal val store: Store) {
     internal val main = Handler(Looper.getMainLooper())
     internal val am = context.getSystemService(AudioManager::class.java)
-    private val sessionId: Int = am.generateAudioSessionId()
-    lateinit var libVlc: LibVLC
-        private set
-    private lateinit var mp: MediaPlayer
-    private var attachedLayout: VLCVideoLayout? = null
-    private var styleInUse: SubStyle? = null
-    private var rgInUse: String = ""
+    private var attachedLayout: VideoView007? = null
     private var pendingSeek: Long = -1
     private var offsetsApplied = false
-    private var currentPfd: android.os.ParcelFileDescriptor? = null
-    private var triedBridge = false
     /** Network hiccup retries of the item playing (request 35): reopened at its place, silently, before any skip. */
     private var netRetries = 0
     private var netRetryUri: String? = null
-    /** Phone file: retried once the other way (path ↔ file handle) after libVLC couldn't open it. */
-    private var triedOtherWay = false
-    private var phoneByPath = true
-    private var dp: DynamicsProcessing? = null
-    private var eq: MediaPlayer.Equalizer? = null
     /** The queue in its original order while it is shown/played in random order (null = queue is in order). */
     internal var orderedQueue: List<PlayItem>? = null
     /** The list as loaded (NAS songs included), in its order: brought back when the NAS is usable again. */
@@ -169,39 +152,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     /** Name of the current audio output, used for per-device offsets, preamp and balance. */
     var currentOutputName: String = ""
-        set(v) { field = v; if (::mp.isInitialized) applySoundChain() }
-
-    init {
-        createEngine(store.current.subStyle)
-    }
-
-    private fun createEngine(style: SubStyle) {
-        // Never closing the app over an engine option (1.66.0): if libVLC refuses the options, it's started again with
-        // the subtitle look left out, and the reason is written to the Logs.
-        libVlc = try { LibVLC(context, buildOptions(style)) } catch (e: Throwable) {
-            try { app.prj007.data.ServerLog.log("player", "error", "libVLC", "", false, "Engine options refused: ${e.message ?: e.javaClass.simpleName} — started without the subtitle look", "", System.currentTimeMillis()) } catch (_: Throwable) {}
-            LibVLC(context, ArrayList(buildOptions(style).filterNot { it.startsWith("--freetype-") || it.startsWith("--sub-") || it.startsWith("--no-sub") || it.startsWith("--audio-resampler") }))
-        }
-        styleInUse = style
-        rgInUse = rgSignature()
-        mp = MediaPlayer(libVlc)
-        // Our own audio output: real balance/preamp and stereo levels. Falls back to libVLC's output.
-        // One more try before giving up on the app's own output (a first attach can fail right after a release).
-        if (!NativeAudio.attachTo(libVlc, mp, appOutputWanted()) && appOutputWanted() && !NativeAudio.attachTo(libVlc, mp, true)) {
-            // Could not attach: build the engine again with libVLC doing ReplayGain itself.
-            NativeAudio.markFailed(NativeAudio.reason.ifEmpty { "could not attach" })
-            mp.release(); libVlc.release()
-            libVlc = LibVLC(context, buildOptions(style))
-            mp = MediaPlayer(libVlc)
-            val why = NativeAudio.reason
-            main.post { outputFellBack(why) }
-        }
-        mp.setEventListener { ev -> onEvent(ev) }
-        installDialogs()
-        setupSoundChain()
-    }
-
-    private fun appOutputWanted() = store.current.settings.soundEngine != "libvlc" && !NativeAudio.failed
+        set(v) { field = v; if (m3Made) applySoundChain() }
 
     // ---------- ReplayGain (app output) ----------
 
@@ -350,106 +301,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         }
     }
 
-    /**
-     * What libVLC itself must know about ReplayGain (a change means a new libVLC instance). With the app's own output the app
-     * applies ReplayGain live, so a change never rebuilds the engine — rebuilding is what made the output fail and
-     * drop to libVLC's output when the RGain button was pressed.
-     */
-    private fun rgSignature(): String {
-        if (appOutputWanted()) return "app"
-        val s = store.current.settings
-        return "${s.rgMode}|${s.rgPreampDb}|${s.rgClipProtect}|${s.noRgDb}"
-    }
-
-    private fun buildOptions(style: SubStyle): ArrayList<String> {
-        val s = store.current.settings
-        val o = arrayListOf(
-            "--audio-time-stretch",
-            // Any rate conversion libVLC does (its own output, or a stream it must convert): soxr at high quality, as VLC's
-            // own Android app does. libVLC never picks soxr by itself (priority 0) and fell back to its old "bandlimited" /
-            // "ugly" resamplers (aliasing hiss). ",any" keeps the engine starting if soxr were missing (2026-11-21 22:12).
-            "--audio-resampler=soxr,any",
-            // Any rate conversion libVLC does (its own output, or a stream it must convert): soxr at high quality, as VLC's
-            // own Android app does. libVLC never picks soxr by itself (priority 0) and fell back to its old "bandlimited" /
-            // "ugly" resamplers (aliasing hiss). ",any" keeps the engine starting if soxr were missing (2026-11-21 22:12).
-            "--audio-resampler=soxr,any",
-            "--network-caching=1500",
-            "--http-reconnect",
-            // Video picture quality:
-            // - full deblocking: skipping the loop filter (the old "1") left square blocks / smearing on every video
-            //   decoded in software (codecs or files the phone's hardware decoder refuses, and the fallback after a
-            //   hardware error); today's phones decode 1080p with it at full speed.
-            "--avcodec-skiploopfilter=0",
-            // - pictures shown in full 32-bit colour (no 16-bit colour banding on skies / dark scenes) when frames
-            //   go through the app's display path (software decoding, colour filters).
-            "--android-display-chroma=RV32",
-            // - quality first: never skip decoding steps (frames, inverse transform) to save time.
-            "--avcodec-skip-frame=0",
-            "--avcodec-skip-idct=0",
-            // A fixed Android audio session, so preamp + balance effects can be attached to it.
-            "--audiotrack-session-id=$sessionId",
-            // Fallback output (when our own output cannot attach): AudioTrack, so the session id above is used.
-            "--aout=audiotrack",
-        )
-        // ReplayGain: only tagged files change; untagged ones get 0 dB.
-        // With the app's own output the app reads the tags and applies the gain itself (libVLC's RG is off then,
-        // so it's never applied twice); libVLC does it only when its own output is used.
-        val mode = if (appOutputWanted()) "none" else when (s.rgMode) { "track" -> "track"; "album", "auto" -> "album"; else -> "none" }
-        o += "--audio-replay-gain-mode=$mode"
-        o += "--audio-replay-gain-preamp=${s.rgPreampDb}"
-        o += "--audio-replay-gain-default=${s.noRgDb}"    // songs without ReplayGain: the setting (as with the app's output)
-        o += if (s.rgClipProtect) "--audio-replay-gain-peak-protection" else "--no-audio-replay-gain-peak-protection"
-        // libVLC never fetches album art from the internet itself (pictures are handled by the app, saved only in album folders).
-        o += "--no-metadata-network-access"
-        // Subtitle look (text subtitles rendered by freetype).
-        o += "--freetype-font=${style.font}"
-        o += "--freetype-color=${style.color}"
-        val rel = (16f * 100f / style.sizePct.coerceIn(50, 200)).toInt().coerceIn(4, 40)
-        o += "--freetype-rel-fontsize=$rel"
-        if (style.bold) o += "--freetype-bold"
-        // (1.66.0 had "--no-subsdec-formatting" here: libVLC 3 has no such option, so the engine refused to start and the
-        // app closed at once. Removed in 1.67.0; subtitle tracks inside a video keep their own colours.)
-        // Border, shadow and box, each set on its own (2026-11-21 16:05).
-        o += "--freetype-outline-thickness=${style.outlineWidth.coerceIn(0, 10)}"
-        o += "--freetype-outline-color=${style.outlineColor}"
-        o += "--freetype-outline-opacity=255"
-        if (style.shadowWidth > 0) {
-            o += "--freetype-shadow-color=${style.shadowColor}"
-            o += "--freetype-shadow-opacity=${(255 * (100 - style.shadowTransp.coerceIn(0, 100)) / 100)}"
-            // libVLC: angle in degrees (0 = right, counter-clockwise), distance as a part of the font size.
-            o += "--freetype-shadow-angle=${style.shadowAngle.toFloat()}"
-            o += "--freetype-shadow-distance=${String.format(java.util.Locale.US, "%.2f", style.shadowWidth.coerceIn(0, 10) * 0.02f)}"
-        } else o += "--freetype-shadow-opacity=0"
-        if (style.box) { o += "--freetype-background-opacity=160"; o += "--freetype-background-color=0" }
-        else o += "--freetype-background-opacity=0"
-        // Height in 10 steps: 1 = bottom … 10 = about 81 % up the picture. Long lines are wrapped by libVLC to the
-        // picture's width and the whole block (all its lines) is kept inside the picture.
-        val dm = context.resources.displayMetrics
-        val h = dm.heightPixels.coerceAtMost(dm.widthPixels)
-        val margin = (h * 0.02f + h * 0.09f * (style.posStep.coerceIn(1, 10) - 1)).toInt()
-        o += "--sub-margin=$margin"
-        return o
-    }
-
-    // ---------- sound chain: general preamp + per-device preamp + per-device balance ----------
-
-    private fun setupSoundChain() {
-        if (NativeAudio.active || m3Active) { dp?.release(); dp = null; applySoundChain(); return }
-        try {
-            dp?.release()
-            val cfg = DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
-                false, 0, false, 0, false, 0, true
-            ).build()
-            dp = DynamicsProcessing(0, sessionId, cfg).also { it.enabled = true }
-        } catch (e: Exception) {
-            dp = null
-        }
-        applySoundChain()
-    }
-
-    // ---------- prj007 engine, step 1: music on Media3 (2026-12-06 22:52) ----------
-    /** engine007 (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
+    // ---------- engine007: songs (step 1, 2026-12-06), radio (step 2), videos (step 3, 2026-12-10 — libVLC removed) ----------
     // Two players since 2026-12-08 22:29 (crossfade): the one heard now ([m3]) and a spare that starts the next song while
     // the first fades out; they swap at each crossfade. Only the player heard now reports to the app.
     internal var m3Cur: Engine007? = null
@@ -478,6 +330,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         override fun m3Buffering(pct: Float) { if (on()) m3cb.m3Buffering(pct) }
         override fun m3Note(msg: String, ok: Boolean) { m3cb.m3Note(msg, ok) }
         override fun m3Advanced() { if (on()) m3cb.m3Advanced() }
+        override fun m3Video(w: Int, h: Int, pixelRatio: Float) { if (on()) m3cb.m3Video(w, h, pixelRatio) }
+        override fun m3FirstFrame() { if (on()) m3cb.m3FirstFrame() }
+        override fun m3Tracks() { if (on()) m3cb.m3Tracks() }
+        override fun m3Cues(text: String) { if (on()) m3cb.m3Cues(text) }
     }
     /** The output picked in the app (device id), kept for engine007 even before it exists (2026-12-08 17:37). */
     @Volatile private var m3DevId = 0
@@ -485,25 +341,32 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** The item playing now is on engine007. */
     @Volatile var m3Active = false
         private set
-    /** Songs engine007 couldn't play this run: libVLC plays them. */
-    private val m3Failed = java.util.Collections.synchronizedSet(HashSet<String>())
-    /** The app's own processing acts on the sound (the native output on libVLC, or engine007). */
-    internal fun appDsp(): Boolean = NativeAudio.active || m3Active
+    /** The app's own processing acts on the sound (engine007 plays everything since 2026-12-10). */
+    internal fun appDsp(): Boolean = m3Active
 
-    internal fun useM3(item: PlayItem): Boolean = item.uri !in m3Failed && (
-        item.isMusic && store.current.settings.m3Music && item.startMs <= 0 && item.endMs <= 0 ||
-        // Engine step 2 (2026-12-07 00:50): radio on engine007; libVLC keeps a station engine007 can't play.
-        item.isRadio && store.current.settings.m3Radio)
+    /** Everything plays on engine007 (libVLC removed 2026-12-10); kept for the callers that ask. */
+    @Suppress("UNUSED_PARAMETER")
+    internal fun useM3(item: PlayItem): Boolean = true
 
-    /** Songs Media3 failed on that FFmpeg (inside engine007) tries before libVLC (engine step 3, 2026-12-10). */
+    /** Videos whose container only FFmpeg reads (or Media3 couldn't): opened through FfDemux. */
+    private val ffDemuxed = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val DEMUX_EXT = setOf("wmv", "asf", "wma", "rm", "rmvb", "ra", "ogv", "ogm", "nut", "wtv", "dv", "dvr-ms", "divx", "xvid", "mxf", "nsv", "vivo", "amv", "smk", "bik", "roq", "vqf")
+    private fun useDemux(item: PlayItem): Boolean = !item.isMusic && !item.isRadio && app.prj007.player.ff.FfNative.available() &&
+        (item.ext in DEMUX_EXT || item.uri in ffDemuxed || item.uri.startsWith("ftp://"))
+
+    /** Songs Media3 failed on that FFmpeg (inside engine007) tries next (engine step 3, 2026-12-10). */
     private val ffTried = java.util.Collections.synchronizedSet(HashSet<String>())
     /** engine007 decodes it with FFmpeg: a format the phone / Media3 can't, or one Media3 failed on this run. */
-    internal fun useFf(item: PlayItem): Boolean = item.isMusic && FfAudio.available && (FfAudio.wants(item) || item.uri in ffTried)
+    internal fun useFf(item: PlayItem): Boolean = item.isMusic && FfAudio.available && (FfAudio.wants(item) || item.uri in ffTried || item.uri.startsWith("ftp://"))
 
-    /** What engine007 plays: the song's address, through FFmpeg when [useFf]. */
+    /** What engine007 plays: the item's address, through FFmpeg when [useFf] (songs) or [useDemux] (videos). */
     internal fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
         val src = m3SourceFor(item, noCache)
-        return if (useFf(item)) FfAudio.urlFor(src) else src
+        return when {
+            useFf(item) -> FfAudio.urlFor(src)
+            useDemux(item) -> app.prj007.player.ff.FfDemux.urlFor(src)
+            else -> src
+        }
     }
 
     /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
@@ -521,30 +384,33 @@ class PlayerController(internal val context: Context, internal val store: Store)
             cached != null -> cached.absolutePath
             item.uri.startsWith("smb://") -> SmbBridge.urlFor(app.prj007.sources.net.VpnLink.route(item.uri), item.smbVersion.ifEmpty { "SMB2" }, item.user, item.password, item.domain)
             item.uri.startsWith("sftp://") -> app.prj007.sources.net.Sftp.urlFor(item)
+            // FTP (2026-12-10): read by engine007's FFmpeg, with the log-in in the address.
+            item.uri.startsWith("ftp://") -> FfProbe.ftpUrl(item)
             item.uri.startsWith("/") || item.uri.startsWith("file://") -> item.uri.removePrefix("file://")
             else -> app.prj007.sources.net.VpnLink.route(item.uri)
         }
     }
 
-    internal val eIsPlaying: Boolean get() = if (m3Active) m3.isPlaying else mp.isPlaying
-    internal val eTime: Long get() = if (m3Active) m3.time else mp.time
-    private val eLength: Long get() = if (m3Active) m3.length else mp.length
-    private val eRate: Float get() = if (m3Active) m3.rate else mp.rate
-    internal val eState: Int get() = if (m3Active) (when { m3.isPlaying -> IMedia.State.Playing; m3.paused -> IMedia.State.Paused; else -> IMedia.State.Stopped }) else mp.playerState
-    private fun ePlay() { if (m3Active) m3.play() else mp.play() }
-    internal fun ePause() { finishFade(); if (m3Active) m3.pause() else mp.pause() }
-    internal fun eStop() { cancelJoin(); mp.stop(); if (m3Made) m3.stop() }
-    private fun eSetTime(t: Long) { finishFade(); cancelPlan(); if (m3Active) m3.seek(t) else mp.setTime(t) }
-    internal fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) }; mp.setVolume(v) }
-    private fun eSetRate(r: Float) { if (m3Active) m3.setRate(r) else mp.setRate(r) }
-    private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
-    internal fun appVolOut(v: Float) { NativeAudio.appVolume(v); m3Each { it.appVol = v } }
+    internal val eIsPlaying: Boolean get() = m3Active && m3.isPlaying
+    internal val eTime: Long get() = if (m3Active) m3.time else 0L
+    private val eLength: Long get() = if (m3Active) m3.length else -1L
+    private val eRate: Float get() = if (m3Made) m3.rate else 1f
+    /** Playing / paused / ended-or-stopped (end watch). */
+    internal val eState: Int get() = if (!m3Active) STATE_STOPPED else when { m3.isPlaying -> STATE_PLAYING; m3.paused -> STATE_PAUSED; else -> STATE_STOPPED }
+    private fun ePlay() { m3.play() }
+    internal fun ePause() { finishFade(); if (m3Made) m3.pause() }
+    internal fun eStop() { cancelJoin(); if (m3Made) m3.stop() }
+    private fun eSetTime(t: Long) { finishFade(); cancelPlan(); m3.seek(t) }
+    internal fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) } }
+    private fun eSetRate(r: Float) { m3.setRate(r) }
+    private fun eSetPosition(frac: Float) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) }
+    internal fun appVolOut(v: Float) { m3Each { it.appVol = v } }
     /** The output picked in the app (OutputRouter): engine007 plays there too. */
     fun m3Device(id: Int) { m3DevId = id; m3Each { it.preferDevice(id) } }
-    /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or engine007). */
-    val metersOn: Boolean get() = NativeAudio.active || m3Active
-    /** Stereo peaks for the meters: from engine007 (matched to what is heard) or the native output. */
-    fun meterPeaks(out: FloatArray) { if (m3Active) m3.peaks(out) else NativeAudio.peaks(out) }
+    /** Stereo meters on: engine007 plays. */
+    val metersOn: Boolean get() = m3Active
+    /** Stereo peaks for the meters, matched to what is heard. */
+    fun meterPeaks(out: FloatArray) { if (m3Active) m3.peaks(out) else { out[0] = 0f; out[1] = 0f } }
     /** engine007 output bits (16 / 24): applied at once, the song carries on at the same place. */
     fun m3Bits(b: Int) { m3Each { it.setBits(b) } }
     /** What engine007 sends to the output now ("24-bit (float) · 44100 Hz · 2 ch"), empty when it isn't playing. */
@@ -569,8 +435,20 @@ class PlayerController(internal val context: Context, internal val store: Store)
             applySoundChain()
             if (!offsetsApplied) {
                 offsetsApplied = true
+                applyStoredOffsets()
+                readMeta()
                 s.item?.takeIf { !it.isRadio && it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") }?.let { item ->
                     ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true, "Playing ${item.title} (engine007)")
+                }
+                // A video: what engine007 decodes it with (the phone's decoder or FFmpeg), in the Sound engine log.
+                s.item?.takeIf { !it.isMusic && !it.isRadio }?.let { v ->
+                    main.postDelayed({
+                        if (_state.value.item !== v) return@postDelayed
+                        val f = m3.videoFormat()
+                        ServerLog.log("sound-engine", "engine007", "video", "", true, "Video \"${v.title}\" on engine007: " +
+                            listOfNotNull(f?.sampleMimeType?.substringAfter('/'), f?.codecs, f?.let { "${it.width}×${it.height}" }).joinToString(" · ") +
+                            " · decoder " + m3.videoDecoderName().ifEmpty { "?" } + (if (useDemux(v)) " · read by FFmpeg" else "") + " · sound " + m3.streamInfo(), v.uri)
+                    }, 1_500)
                 }
                 // The station's stream as the engine got it (codec, rate, channels, bitrate — the station's icy-br when the
                 // stream doesn't say) and what goes to the output; and whether the recording shares the connection.
@@ -644,10 +522,64 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at0) }
                 return
             }
-            m3Failed += item.uri
-            ServerLog.log("sound-engine", "engine007", if (useFf(item)) "FFmpeg" else "Media3", "", false, "engine007 couldn't play ${item.title} ($msg) — played with libVLC", item.uri)
-            val at = s.time.coerceAtLeast(0)
-            main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at) }
+            // Videos (2026-12-10): a container Media3 can't read → FFmpeg's demuxer; the phone's decoder failing on it →
+            // FFmpeg decodes the picture (kept for this video); both at the same place.
+            if (!item.isMusic && !item.isRadio && !io && app.prj007.player.ff.FfNative.available()) {
+                val container = "UNRECOGNIZED" in msg.uppercase() || "PARSING_CONTAINER" in msg.uppercase() || "CONTAINER_UNSUPPORTED" in msg.uppercase()
+                if (container && item.uri !in ffDemuxed) {
+                    ffDemuxed += item.uri
+                    ServerLog.log("sound-engine", "engine007", "Media3", "", false, "Media3 couldn't read ${item.title} ($msg) — engine007 opens it with FFmpeg", item.uri)
+                    main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at0) }
+                    return
+                }
+                if (!container && !VideoAuto.software(item.uri) && VideoAuto.mayReopen(item.uri)) {
+                    VideoAuto.markSoftware(item.uri)
+                    ServerLog.log("sound-engine", "engine007", "Media3", "", false, "The phone's decoder failed on ${item.title} ($msg) — FFmpeg decodes it (kept for this video)", item.uri)
+                    main.post { if (_state.value.item?.uri == item.uri) startItem(_state.value.index, at0) }
+                    return
+                }
+            }
+            // A network hiccup (NAS busy, Wi-Fi blip, 2026-11-28 request 35): the item is reopened silently at its place
+            // after 2 s, then 5 s, before it counts as failed and the queue moves on.
+            if (io && !item.isRadio && (item.uri.contains("://") && !item.uri.startsWith("content://") && !item.uri.startsWith("file://")) && netRetries < 2 && !stopping) {
+                netRetries++; netRetryUri = item.uri
+                stopping = true                     // the engine standing still meanwhile isn't the end of the item
+                ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, false,
+                    "${item.title}: read failed ($msg) — trying again at ${at0 / 1000} s ($netRetries of 2, nothing shown)")
+                main.postDelayed({ if (_state.value.item?.uri == item.uri && !endHandled) startItem(_state.value.index, at0) else stopping = false }, if (netRetries == 1) 2_000L else 5_000L)
+                return
+            }
+            ServerLog.log("sound-engine", "engine007", if (useFf(item) || useDemux(item)) "FFmpeg" else "Media3", "", false, "engine007 couldn't play ${item.title} ($msg)", item.uri)
+            if (item.uri.startsWith("content://")) {
+                ServerLog.log("phone", "play", "FILE", "", false, "Could not play ${item.title}" + if (cardMissing(item)) ": SD card not available" else ": $msg",
+                    app.prj007.sources.library.PhysicalPath.of(context, item))
+                // A phone file that can't be played (card present): unreadable — hidden from now on (01:08).
+                if (!cardMissing(item) && !io) { app.prj007.sources.Ignore.markUnreadable(item.uri); encryptedNote() }
+            } else ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, false, "Could not play ${item.title}: $msg")
+            _state.value = _state.value.copy(isPlaying = false, error = "Could not play this item")
+            // A failing item doesn't halt the queue; several failures in a row stop instead of racing through the list.
+            if (!endHandled && !stopping) {
+                failsInRow++
+                if (failsInRow < 5) main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 1_000)
+                else askAfterFails(item)
+            }
+        }
+        // ---- videos (engine step 3, 2026-12-10) ----
+        override fun m3Video(w: Int, h: Int, pixelRatio: Float) {
+            if (!m3Active) return
+            videoPar = pixelRatio
+            rawVideoW = w; rawVideoH = h
+            attachedLayout?.setVideoSize(w, h, pixelRatio)
+            refreshTracks()
+        }
+        override fun m3FirstFrame() { if (m3Active) refreshSurface() }
+        override fun m3Tracks() { if (m3Active) refreshTracks() }
+        override fun m3Cues(text: String) {
+            if (!m3Active) return
+            embeddedCue = text
+            // Subtitles inside the video, shown later by the subtitle delay (a negative delay can't show them earlier).
+            val d = _state.value.spuDelayMs
+            if (d > 0) main.postDelayed({ if (embeddedCue == text) showSubs() }, d) else showSubs()
         }
     }
 
@@ -670,56 +602,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
         val right = total + if (bal < 0) att(1f + bal / 100f) else 0f
-        if (m3Active) {
+        if (m3Made) {
             fun lin(db: Float) = if (db <= -60f) 0f else 10f.pow(db / 20f)
             // engine007's own processing: level, balance, loudness bands and treble in one update.
             m3.dsp.set(lin(left), lin(right), total > 0f, currentToneGains())
-            return
-        }
-        if (NativeAudio.active) {
-            fun lin(db: Float) = if (db <= -60f) 0f else 10f.pow(db / 20f)
-            // Tone in the app's own output, together with the level (one update: no jump between them).
-            try { mp.setEqualizer(null) } catch (_: Exception) {}
-            NativeAudio.gainsEq(lin(left), lin(right), total > 0f, currentToneGains())
-            return
-        }
-        val d = dp
-        if (d != null) {
-            try {
-                d.setInputGainbyChannel(0, left)
-                d.setInputGainbyChannel(1, right)
-                d.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, total > 0f, 0, 1f, 60f, 10f, -1f, 0f))
-                applyTone(0f)
-                return
-            } catch (_: Exception) {
-            }
-        }
-        // Fallback without balance: libVLC's equalizer pre-amplifier.
-        applyTone(total.coerceIn(-20f, 20f))
-    }
-
-    /**
-     * Loudness and treble through libVLC's 10-band equalizer (60 Hz … 16 kHz), cutting only — nothing is ever
-     * amplified, and the top frequencies stay at their starting level:
-     *  - loudness: the ISO 226:2003 equal-loudness compensation (see [Iso226]), applied as cuts;
-     *  - treble (8 → 16 kHz S-curve whose steepness grows with the setting): treble down lowers the top by the curve; treble up lowers everything else by the
- *    complement of the curve (the top stays).
-     * Both at 0 (and no pre-amp needed): no equalizer at all.
-     */
-    private fun applyTone(preamp: Float) {
-        val s = _state.value
-        // Sliders switched off in Settings: no loudness / treble at all (values stay saved for when they're back).
-        val on = store.current.settings.toneSliders
-        val l = if (on) autoLoudness(s.loudDb) else 0f; val t = if (on) s.trebleDb else 0f
-        if (l != s.loudEffDb) _state.value = _state.value.copy(loudEffDb = l)
-        try {
-            if (l == 0f && t == 0f && preamp == 0f) { mp.setEqualizer(null); return }
-            val e = eq ?: MediaPlayer.Equalizer.create().also { eq = it }
-            val g = toneGains(l, t)
-            for (b in 0 until 10) e.setAmp(b, g[b])
-            e.setPreAmp(preamp.coerceIn(-20f, 20f))
-            mp.setEqualizer(e)
-        } catch (_: Exception) {
         }
     }
 
@@ -739,7 +625,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val l = autoLoudness(((if (on) s.loudDb else 0f) + deviceLoudNow()).coerceIn(0f, 30f)); val t = if (on) s.trebleDb else 0f
         val bands = if (l == 0f) FloatArray(10) else toneGains(l, 0f)
         val set = store.current.settings
-        NativeAudio.trebleBand(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope)
         m3Each { e -> e.dsp.treble(set.trebleType == "peak", set.trebleHz.toFloat(), if (set.trebleType == "peak") set.trebleQ else set.trebleSlope) }
         // The output device's own Treble (Settings → Audio → Per output device, 11:38): added to the song's / station's
         // Treble in the sound only — the players' Treble slider keeps showing the item's own value. Applied to every
@@ -776,7 +661,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         clipCheckAt = now
         val item = _state.value.item ?: return
         // The over count of whichever does the sound: engine007's own processing, or the app's native output.
-        val (overF, overP) = if (m3Active) m3.dsp.overFrames to m3.dsp.overPeak else (NativeAudio.stats() ?: return).let { it.overFrames to it.overPeak }
+        if (!m3Active) return
+        val (overF, overP) = m3.dsp.overFrames to m3.dsp.overPeak
         if (clipItem !== item) { clipItem = item; clipBase = overF; clipFrames = 0L; clipPeak = 0f; clipLogged = false; return }
         if (clipBase < 0L || overF < clipBase) { clipBase = overF; return }        // the engine's counts restarted
         val n = overF - clipBase
@@ -797,7 +683,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val set = st.settings
         val dev = currentOutputName
         fun db(v: Float) = (if (v > 0f) "+" else if (v < 0f) "−" else "") + "%.1f".format(java.util.Locale.US, kotlin.math.abs(v)) + " dB"
-        val rate = (if (m3Active) m3.dsp.rate.toLong() else NativeAudio.stats()?.rate ?: 0L).coerceAtLeast(1L)
+        val rate = (if (m3Made) m3.dsp.rate.toLong() else 0L).coerceAtLeast(1L)
         val peakDb = if (clipPeak > 0f) 20f * log10(clipPeak) else 0f
         val kind = when { item.isRadio -> "station"; item.isMusic -> "song"; else -> "video" }
         val msg = "$what — $kind \"${item.title}\"" + (if (item.artist.isNotEmpty()) " · ${item.artist}" else "") +
@@ -944,16 +830,15 @@ class PlayerController(internal val context: Context, internal val store: Store)
             ", ±${"%.0f".format(set.trebleMaxDb)} dB at ±5" + (if (set.trebleHz < 3000 && set.trebleType == "shelf") " — a shelf this low also moves the upper mids (sound can turn dull / bright)" else "")
         // Volumes and format chosen by the app.
         r += "Phone volume / app volume" to "${volumeNowPct().toInt()} % / ${"%.0f".format(appVolume * 100)} %"
-        r += "Sound engine" to if (m3Active) "engine007 (Media3) — " + m3.outInfo() else if (NativeAudio.active) "app output" else "libVLC output (${NativeAudio.reason})"
-        r += "libVLC → app" to "16-bit PCM (libVLC's output for apps; files with more bits are cut to 16 before the engine)"
-        r += "Network buffer" to (if (radio) "5 s" else if (music) "8 s" else "4 s") + " (libVLC network caching)"
+        r += "Sound engine" to if (m3Active) "engine007 (Media3) — " + m3.outInfo() else "engine007 (nothing playing)"
+        r += "Network buffer" to "1.5 s to start, up to 50 s ahead (engine007)"
         return r
     }
 
     /** Phone volume changed (buttons, speaker): Auto loudness follows at once. */
     private val volumeRx = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: android.content.Intent) {
-            if ((store.current.settings.autoLoud || store.current.settings.trebleFlatPct > 0) && ::mp.isInitialized) main.post { applySoundChain() }
+            if ((store.current.settings.autoLoud || store.current.settings.trebleFlatPct > 0) && m3Made) main.post { applySoundChain() }
         }
     }
 
@@ -1059,105 +944,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         return if (v != null) Triple(v.first, v.second, true) else Triple(set.toneLoud, set.toneTreble, false)
     }
 
-    /**
-     * Watchdog for the app's own output: if no sound reaches the device within a few seconds of playing,
-     * switch to libVLC's output for this run and restart the item at the same position.
-     */
-    /**
-     * Checks that our own output really plays. Judged only once the song is actually moving (play position
-     * advancing, not buffering): with the bigger read-ahead a network song can take a few seconds before any sound
-     * arrives, and that wait was wrongly taken as a failure — the app then switched to libVLC's output for the rest
-     * of the run ("RG … (libVLC)"). Not ready yet → looked at again a little later (up to ~20 s).
-     */
-    /** A video's first "no sound" verdict: checked once more before giving up the app's output (see below). */
-    private var videoDoubt: PlayItem? = null
-
-    internal fun watchSound(tries: Int = 0) {
-        if (!NativeAudio.active || m3Active) return
-        val s0 = _state.value
-        val moving = s0.isPlaying && s0.buffering >= 100f && lastTick > 0 && s0.time > 500 &&
-            System.currentTimeMillis() - lastTick < 1_500
-        // Still not moving after ~20 s: checked anyway (a silent output can also stop the position from moving).
-        if (!moving && tries < 20) { main.postDelayed({ watchSound(tries + 1) }, 1_000); return }
-        val before = NativeAudio.stats() ?: return
-        val timeBefore = eTime
-        main.postDelayed({
-            val s = _state.value
-            if (!NativeAudio.active || !s.isPlaying || s.item == null || s.item !== s0.item) return@postDelayed
-            if (tries < 20 && (s.buffering < 100f || System.currentTimeMillis() - lastTick > 1_500)) { watchSound(tries + 1); return@postDelayed }
-            if (mp.audioTracksCount <= 0) return@postDelayed      // video without sound: nothing to check
-            val now = NativeAudio.stats() ?: return@postDelayed
-            // Still starting (state 3): Bluetooth in particular can take several seconds to begin taking sound —
-            // not a failure yet, look again shortly (your log: "state 3, heard 0" was exactly this).
-            if (now.state == 3L && tries < 20) { main.postDelayed({ watchSound(tries + 1) }, 1_000); return@postDelayed }
-            // Not a failure, look again: the sound stream was opened anew meanwhile (new song format, output
-            // changed, Bluetooth reconnected — its "frames heard" start again from 0, which looked like "nothing
-            // played"), libVLC is between two sound outputs (no stream open for a moment: track change, end of a
-            // video), or the song itself didn't move (paused, seeking, network wait) — then no sound is expected.
-            // These were the false alarms in the logs that switched the app to libVLC's output for nothing.
-            val moved = eTime - timeBefore
-            val unclear = now.stream != before.stream || now.setups != before.setups || now.state == -1L || moved < 2_000
-            if (unclear && now.setupResult == 0L) {
-                if (tries < 20) { watchSound(tries + 1); return@postDelayed }
-                // Last look: judged only if the song really moved on the same stream.
-                if (moved < 2_000 || now.stream != before.stream) return@postDelayed
-            }
-            val problem = when {
-                now.setupResult != 0L -> "the phone refused the audio stream (open ${now.openResult})"
-                now.plays == before.plays -> "libVLC delivered no sound to the app"
-                now.heard <= before.heard -> "the phone did not play the sound (state ${now.state}, start ${now.startResult})"
-                else -> null
-            }
-            // A video starting (11:47: the output picked jumped to Bluetooth when a new episode began): its sound can
-            // take a while longer to start than a song's — and falling back to libVLC's output sends the sound where
-            // Android routes it, away from the device picked in the app. A video's first verdict is checked once more.
-            if (problem != null && s.item?.isMusic == false && videoDoubt !== s.item) {
-                videoDoubt = s.item
-                ServerLog.log("sound-engine", "sound", "AAudio", "", true, "Video sound not heard yet ($problem) — checked again before switching")
-                watchSound(tries); return@postDelayed
-            }
-            if (problem != null) {
-                val detail = now.toString()
-                android.util.Log.w("PlayerController", "app sound output failed: $problem — $detail")
-                ServerLog.log("sound-engine", "sound", "AAudio", "", false, "App output gave no sound: $problem — switched to libVLC output", detail)
-                NativeAudio.markFailed("$problem — switched to libVLC output for now")
-                val pos = eTime
-                recreateEngine(store.current.subStyle)
-                startItem(s.index, pos)
-                outputFellBack(problem)
-            } else appRetries = 0                                  // the app's own output plays fine
-        }, 2000)
-    }
-
-    // ---------- fallback to libVLC's output: tried back twice, then left with a pop-up ----------
-    private var appRetries = 0
-    /** Reason shown in the pop-up when the output stays on libVLC ("" = nothing to show). */
+    /** A pop-up reason when the sound output had to change (kept for the pop-up; engine007 has no other output). */
     val fallbackNotice = kotlinx.coroutines.flow.MutableStateFlow("")
-
-    /**
-     * The app's own output just failed and libVLC's took over: wait 1 s, then rebuild the sound stack with the app's
-     * output again (the song goes on from where it is). Twice; if it still fails, it stays on libVLC and a pop-up
-     * says why.
-     */
-    private fun outputFellBack(reason: String) {
-        if (store.current.settings.soundEngine == "libvlc") return       // libVLC chosen on purpose: nothing to undo
-        if (appRetries >= 2) {
-            appRetries = 0
-            fallbackNotice.value = reason
-            ServerLog.log("sound-engine", "sound", "AAudio", "", false, "Output left on libVLC after 2 retries: $reason")
-            return
-        }
-        appRetries++
-        // When and on what it happened: the song, the device, the phone's state — to find the pattern later.
-        val st = _state.value
-        val where = "Song: ${st.item?.title ?: "-"} (${st.item?.uri ?: ""})\nDevice: $currentOutputName\nPosition: ${app.prj007.util.fmtTime(st.time)}" +
-            "\nBattery: ${BatteryGuard.level} % · screen ${if ((context.getSystemService(android.os.PowerManager::class.java))?.isInteractive == true) "on" else "off"}" +
-            "\nNative stats: ${NativeAudio.stats() ?: "-"}"
-        ServerLog.log("sound-engine", "sound", "AAudio", "", true, "Bringing the app output back (try $appRetries of 2) after: $reason", where)
-        main.postDelayed({
-            if (store.current.settings.soundEngine != "libvlc" && !NativeAudio.active) applySoundEngine()
-        }, 300)
-    }
 
     // ---------- picture colour ----------
 
@@ -1189,9 +977,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (item.isMusic || item.isRadio) return
         val (c, b, g) = highlightTone(hl)
         // While dragging: live preview when possible.
-        if (!commit) { if (pictureFilterOn) NativeAudio.picture(libVlc, mp, true, hue, sat, c, b, g); return }
-        // Slider released / Reset: the video is reloaded at the same spot so the setting is applied fully (user rule).
-        reloadVideo()
+        // engine007: the colour is a matrix on the video view, applied live while dragging and on release.
+        val on = !pictureNeutral(hue, sat) || hl > 0.01f
+        pictureFilterOn = on
+        attachedLayout?.let { v ->
+            if (on && !v.textureMode) { v.useTexture(true); m3.setVideoOut(v.active) }
+            v.setColour(on, hue, sat, c, b, g)
+        }
     }
 
     /**
@@ -1239,11 +1031,9 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /**
      * The phone's sound output changed (Android's output switcher, Bluetooth connected, headphones…).
      * Switching back from the speaker to Bluetooth didn't move the sound: the open stream stayed where it was.
-     * Now the stream is reopened on the device in use: our own output reopens its stream; libVLC's output is restarted.
      */
     fun outputChanged() {
-        if (NativeAudio.active) NativeAudio.outputChanged()
-        else main.post { try { mp.setAudioOutput("audiotrack") } catch (_: Throwable) {} }
+        // engine007's output follows the device Android uses (or the one picked in the app) by itself.
         applySoundChain()
     }
 
@@ -1268,7 +1058,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val s = _state.value
         if (s.item == null) return
         if (s.item.isRadio) { noRgChanged(); return }
-        if (NativeAudio.active) {
+        if (m3Active) {
             loadReplayGain(s.item, s)
             if (next == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
             return
@@ -1286,8 +1076,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val s = _state.value
         if (s.item == null) return
         if (s.item.isRadio) { noRgChanged(); return }
-        // App output: on / off applied at once on the playing song, no reload, no new libVLC instance.
-        if (NativeAudio.active) {
+        // engine007: on / off applied at once on the playing song, no reload.
+        if (m3Active) {
             loadReplayGain(s.item, s)
             if (store.current.settings.rgMode == "off") { _state.value = _state.value.copy(rgInfo = ""); applySoundChain() }
             return
@@ -1400,17 +1190,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
      * Reloads the playing video with the current video settings and goes on from the same spot (paused stays paused).
      * Used whenever a video setting is changed in the player.
      */
-    /** Closes the playing video away from the screen's thread (reopen at the same spot). */
-    private val closer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "video-close").apply { isDaemon = true } }
     private var reloadGen = 0
     private var nasSeenAt = 0L
 
     /**
-     * The video reopened at the same spot (picture colour, decoder, subtitle format, picture check).
-     * 2026-11-22: the old video used to be closed on the screen's thread (libVLC's setMedia waits for it); a network video
-     * stuck in a read kept that thread waiting >10 s — "app not responding" after a Hue/Sat change. Now the old video is
-     * closed first on its own thread; the reopen follows on the screen's thread when that's done (nothing left to wait for).
-     * A newer reopen or another item chosen meanwhile → this one is dropped.
+     * The video reopened at the same spot (decoder chosen in the player). engine007 stops without waiting on a network
+     * read (its loading runs on its own thread), so this all happens on the screen's thread. A newer reopen or another
+     * item chosen meanwhile → this one is dropped.
      */
     fun reloadVideo() {
         val s = _state.value
@@ -1419,13 +1205,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val pos = eTime; val playing = eIsPlaying
         val gen = ++reloadGen
         stopping = true; endHandled = true              // this stop isn't the end of the video
-        closer.execute {
-            try { eStop() } catch (_: Throwable) {}
-            main.post {
-                if (gen != reloadGen || _state.value.item?.uri != item.uri) { stopping = false; return@post }
-                startItem(s.index, pos.coerceAtLeast(0))
-                if (!playing) main.postDelayed({ pause() }, 400)
-            }
+        try { eStop() } catch (_: Throwable) {}
+        main.post {
+            if (gen != reloadGen || _state.value.item?.uri != item.uri) { stopping = false; return@post }
+            startItem(s.index, pos.coerceAtLeast(0))
+            if (!playing) main.postDelayed({ pause() }, 400)
         }
     }
 
@@ -1464,22 +1248,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
      */
     fun syncPicture() { _state.value.item?.let { loadPictureForFile(it) } }
 
-    /** Settings → Sound engine changed: rebuild the engine and continue where it was. */
-    /**
-     * Switches the sound output to the one chosen in Settings: the app output gets a fresh try (an earlier failure is
-     * forgotten), the engine is rebuilt, and the current item goes on from the same place, playing or paused as it was.
-     */
-    fun applySoundEngine() {
-        if (store.current.settings.soundEngine != "libvlc") NativeAudio.resetFailed()
-        val s = _state.value
-        val pos = if (s.item != null) eTime else -1
-        val playing = s.item != null && eIsPlaying
-        recreateEngine(store.current.subStyle)
-        if (s.item != null) {
-            startItem(s.index, pos)
-            if (!playing) main.postDelayed({ pause() }, 400)
-        }
-    }
+    /** Settings → Sound engine (old choice app / libVLC): engine007 is the only engine now; the sound settings again. */
+    fun applySoundEngine() { applySoundChain() }
 
     // ---------- audio focus + "headphones unplugged" ----------
 
@@ -1540,55 +1310,9 @@ class PlayerController(internal val context: Context, internal val store: Store)
         main.postDelayed(callWatch, 1500)
     }
 
-    // ---------- login prompts from libVLC (SMB, FTP, SFTP, HTTP auth) ----------
-    @Volatile private var pendingUser = ""
-    @Volatile private var pendingPass = ""
-
-    /** The address libVLC names is the item playing (any form: routed through the VPN or not, encoded or not). */
-    private fun isCurrentMrl(mrl: String): Boolean {
-        val cur = _state.value.item?.uri ?: return false
-        // 2026-11-29 00:37: an SFTP song plays from the app's local bridge (http://127.0.0.1:…/token/…): its error was
-        // taken for another file's and went to the Indexing log. The bridge address is turned back into the song's.
-        @Suppress("NAME_SHADOWING") val mrl = app.prj007.sources.net.Sftp.originOf(mrl) ?: app.prj007.sources.net.SmbBridge.originOf(mrl) ?: mrl
-        fun n(u: String) = android.net.Uri.decode(app.prj007.sources.net.VpnLink.unroute(u)).substringAfter("://").substringAfter('@').trimEnd('/').lowercase()
-        val a = n(mrl); val b = n(cur)
-        return a == b || a.substringAfter('/') == b.substringAfter('/')
-    }
-
-    private fun installDialogs() {
-        Dialog.setCallbacks(libVlc, object : Dialog.Callbacks {
-            override fun onDisplay(dialog: Dialog.ErrorMessage) {
-                val text = dialog.text ?: "Playback error"
-                // libVLC shows one message for everything it opens — also files read in the background (indexing,
-                // tags, covers). 08:57: a NAS file the indexing couldn't open was shown under the song playing as if
-                // that song had failed. A message naming another file goes to the Indexing log instead.
-                val mrl = Regex("""MRL '([^']+)'""").find(text)?.groupValues?.get(1)
-                if (mrl != null && !isCurrentMrl(mrl)) {
-                    try { app.prj007.data.ServerLog.log(app.prj007.data.ServerLog.keyOf(android.net.Uri.parse(mrl).host ?: "index"), "index", "libVLC", "", false,
-                        "Could not open (background read): " + android.net.Uri.decode(mrl).substringAfterLast('/'), android.net.Uri.decode(mrl)) } catch (_: Exception) {}
-                    return
-                }
-                main.post { _state.value = _state.value.copy(error = text) }
-            }
-
-            override fun onDisplay(dialog: Dialog.LoginDialog) {
-                if (pendingUser.isNotEmpty()) dialog.postLogin(pendingUser, pendingPass, false) else dialog.dismiss()
-            }
-
-            override fun onDisplay(dialog: Dialog.QuestionDialog) {
-                // e.g. unknown SFTP host key or self-signed certificate: accept for this session.
-                dialog.postAction(1)
-            }
-
-            override fun onDisplay(dialog: Dialog.ProgressDialog) {}
-            override fun onCanceled(dialog: Dialog?) {}
-            override fun onProgressUpdate(dialog: Dialog.ProgressDialog) {}
-        })
-    }
-
-    fun setCredentials(user: String, pass: String) {
-        pendingUser = user; pendingPass = pass
-    }
+    /** Kept for its callers: engine007 logs in through the app's own SMB / SFTP clients (no engine log-in pop-ups). */
+    @Suppress("UNUSED_PARAMETER")
+    fun setCredentials(user: String, pass: String) {}
 
     // ---------- queue ----------
 
@@ -1763,33 +1487,22 @@ class PlayerController(internal val context: Context, internal val store: Store)
      */
     fun streamInfo(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
-        val m = try { mp.media } catch (_: Exception) { null } ?: return out
-        try {
-            fun meta(k: Int, label: String) { m.getMeta(k, true)?.trim()?.takeIf { it.isNotEmpty() }?.let { out += label to it } }
-            meta(IMedia.Meta.Title, "Stream name")
-            meta(IMedia.Meta.NowPlaying, "Playing now")
-            meta(IMedia.Meta.Genre, "Stream genre")
-            meta(IMedia.Meta.Description, "Stream description")
-            meta(IMedia.Meta.Publisher, "Publisher")
-            meta(IMedia.Meta.URL, "Stream link")
-            meta(IMedia.Meta.Language, "Stream language")
-            meta(IMedia.Meta.EncodedBy, "Encoded by")
-            for (i in 0 until m.trackCount) {
-                val t = m.getTrack(i) as? IMedia.AudioTrack ?: continue
-                t.codec?.takeIf { it.isNotBlank() }?.let { out += "Decoded codec" to it.trim() }
-                if (t.rate > 0) out += "Sample rate" to "${t.rate} Hz"
-                if (t.channels > 0) out += "Channels" to when (t.channels) { 1 -> "1 (mono)"; 2 -> "2 (stereo)"; else -> "${t.channels}" }
-                if (t.bitrate > 0) out += "Stream bitrate" to "${t.bitrate / 1000} kbps"
-                t.description?.takeIf { it.isNotBlank() }?.let { out += "Track" to it }
-                break
-            }
-            m.stats?.let { s ->
-                if (s.inputBitrate > 0) out += "Measured bitrate" to "${Math.round(s.inputBitrate * 8000)} kbps"
-                if (s.readBytes > 0) out += "Data read" to app.prj007.player.NetGuard.fmt(s.readBytes.toLong())
-                if (s.lostAbuffers > 0) out += "Lost audio buffers" to "${s.lostAbuffers}"
-            }
-        } catch (_: Exception) {
-        } finally { m.release() }
+        if (!m3Active) return out
+        val s = _state.value
+        val h = RadioTap.headers
+        fun hd(k: String, label: String) { h[k]?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }?.let { out += label to it } }
+        if (s.stationName.isNotEmpty()) out += "Stream name" to s.stationName else hd("icy-name", "Stream name")
+        if (s.nowPlaying.isNotEmpty()) out += "Playing now" to s.nowPlaying
+        hd("icy-genre", "Stream genre"); hd("icy-description", "Stream description"); hd("icy-url", "Stream link")
+        val f = m3.audioFormat()
+        if (f != null) {
+            (f.codecs ?: f.sampleMimeType)?.takeIf { it.isNotBlank() }?.let { out += "Decoded codec" to it }
+            if (f.sampleRate > 0) out += "Sample rate" to "${f.sampleRate} Hz"
+            if (f.channelCount > 0) out += "Channels" to when (f.channelCount) { 1 -> "1 (mono)"; 2 -> "2 (stereo)"; else -> "${f.channelCount}" }
+            val br = if (f.bitrate > 0) f.bitrate else f.averageBitrate
+            if (br > 0) out += "Stream bitrate" to "${br / 1000} kbps" else hd("icy-br", "Stream bitrate")
+        }
+        out += "Output" to m3.outInfo()
         return out
     }
 
@@ -1821,7 +1534,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
         } catch (_: Exception) {}
         if (name.isEmpty()) name = Uri.decode(uri.substringBefore('?').substringAfterLast('/'))
         val ext = name.substringAfterLast('.', "").lowercase()
-        val m = try { mp.media } catch (_: Exception) { null }
         try {
             sec("File") {
                 add("Name" to name)
@@ -1833,6 +1545,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 add("Duration" to ms(if (s.length > 0) s.length else item.durationMs))
                 add("Folder" to Uri.decode(shown.substringBeforeLast('/')))
                 if (uri.startsWith("content://")) add("Place on the phone" to (try { app.prj007.sources.library.PhysicalPath.of(context, item) } catch (_: Exception) { "" }))
+                if (useDemux(item)) add("Read by" to "FFmpeg (a container Android can't read)")
             }
             sec("Source") {
                 val src = store.current.sources.firstOrNull { it.id == item.sourceId }
@@ -1841,6 +1554,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                     uri.startsWith("content://") || uri.startsWith("file://") || uri.startsWith("/") -> "On the phone"
                     uri.startsWith("smb://") -> "Network share (SMB" + (item.smbVersion.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: "") + ")"
                     uri.startsWith("sftp://") -> "SFTP server"
+                    uri.startsWith("plex://") -> "Plex server"
                     uri.startsWith("http") -> "Web (HTTP)"
                     else -> uri.substringBefore(':').uppercase()
                 })
@@ -1848,86 +1562,67 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 if (shown != uri.replace(Regex("//[^/@]*@"), "//")) add("Reached through" to "VPN")
                 add("User" to item.user)
             }
-            val tracks = (0 until (m?.trackCount ?: 0)).mapNotNull { m?.getTrack(it) }
-            val vt = try { mp.currentVideoTrack } catch (_: Throwable) { null } ?: tracks.filterIsInstance<IMedia.VideoTrack>().firstOrNull()
+            val vf = if (m3Active) m3.videoFormat() else null
             sec("Video") {
-                if (vt != null) {
-                    val w = vt.width; val h = vt.height
-                    val c = vt.codec?.trim().orEmpty()
-                    add("Codec" to listOf(codecName(c), c.uppercase()).filter { it.isNotEmpty() }.distinct().joinToString(" · "))
+                if (vf != null) {
+                    val w = vf.width; val h = vf.height
+                    val c = (vf.codecs ?: vf.sampleMimeType?.substringAfter('/')).orEmpty()
+                    add("Codec" to listOf(codecName(c.substringBefore('.')), c).filter { it.isNotEmpty() }.distinct().joinToString(" · "))
                     add("Resolution" to if (w > 0) "$w × $h" + resName(w, h).let { if (it.isEmpty()) "" else "  ($it)" } else "")
-                    if (vt.sarNum > 0 && vt.sarDen > 0 && vt.sarNum != vt.sarDen) add("Pixel aspect" to "${vt.sarNum}:${vt.sarDen} → shown ${s.videoW} × ${s.videoH}")
+                    if (vf.pixelWidthHeightRatio > 0f && kotlin.math.abs(vf.pixelWidthHeightRatio - 1f) > 0.01f) add("Pixel aspect" to "%.3f".format(java.util.Locale.US, vf.pixelWidthHeightRatio) + " → shown ${s.videoW} × ${s.videoH}")
                     if (w > 0 && h > 0) add("Picture format" to ratioName(s.videoW.takeIf { it > 0 } ?: w, s.videoH.takeIf { it > 0 } ?: h))
-                    if (vt.frameRateNum > 0 && vt.frameRateDen > 0) add("Frame rate" to "%.3f".format(java.util.Locale.US, vt.frameRateNum.toDouble() / vt.frameRateDen).trimEnd('0').trimEnd('.') + " fps")
-                    if (vt.bitrate > 0) add("Bitrate" to "${vt.bitrate / 1000} kbps")
-                    if (vt.profile > 0) add("Profile / level" to "${vt.profile} / ${vt.level}")
-                    // Original orientation: how the video was recorded (stored size + the rotation flag in the file).
-                    if (w > 0 && h > 0) {
-                        val turned = vt.orientation >= 4
-                        val tall = if (turned) w > h else h > w
-                        val shape = if (w == h) "Square" else if (tall) "Portrait (upright, tall)" else "Landscape (wide)"
-                        val rot = when (vt.orientation) {
-                            // libVLC order: top-left, top-right, bottom-left, bottom-right, left-top, left-bottom, right-top, right-bottom.
-                            0 -> "stored as recorded"; 1 -> "stored mirrored"; 2 -> "stored flipped upside down"; 3 -> "stored turned 180°"
-                            4 -> "stored turned 90° and mirrored"; 5 -> "stored turned 90°"; 6 -> "stored turned 270°"
-                            7 -> "stored turned 270° and mirrored"; else -> "rotation flag ${vt.orientation}"
-                        }
-                        add("Original orientation" to "$shape · $rot")
-                        if (videoRot != 0) add("Turned with Rotate" to "$videoRot° (kept for this video)")
-                    }
-                    add("Language" to vt.language.orEmpty())
+                    if (vf.frameRate > 0f) add("Frame rate" to "%.3f".format(java.util.Locale.US, vf.frameRate).trimEnd('0').trimEnd('.') + " fps")
+                    val br = if (vf.bitrate > 0) vf.bitrate else vf.averageBitrate
+                    if (br > 0) add("Bitrate" to "${br / 1000} kbps")
+                    if (vf.rotationDegrees != 0) add("Original orientation" to "stored turned ${vf.rotationDegrees}°")
+                    if (videoRot != 0) add("Turned with Rotate" to "$videoRot° (kept for this video)")
+                    add("Language" to vf.language.orEmpty().takeIf { it != "und" }.orEmpty())
                 }
                 val n = videoNow()
                 if (n != null) {
-                    val decM = VideoAuto.manualDecoder(item.uri); val diM = VideoAuto.manualDeinterlace(item.uri)
+                    val decM = VideoAuto.manualDecoder(item.uri)
                     fun how(m: String, def: String) = if (m.ifEmpty { def } == "auto") " (automatic)" else if (m.isNotEmpty()) " (chosen for this video)" else " (default)"
-                    add("Decoder" to (if (n.software) "Software" else "Hardware") + how(decM, store.current.settings.videoDecoder))
-                    add("Deinterlacing" to (if (n.deinterlace) "On" else "Off") + how(diM, store.current.settings.videoDeinterlace))
+                    add("Decoder" to (if (n.software) "FFmpeg (software)" else "The phone's decoder") + how(decM, store.current.settings.videoDecoder) +
+                        m3.videoDecoderName().takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty())
                 }
                 if (pictureFilterOn) add("Colour filter" to "Hue / saturation / bright areas on")
             }
-            val auds = tracks.filterIsInstance<IMedia.AudioTrack>()
+            val auds = if (m3Active) m3.audioTracks() else emptyList()
             auds.forEachIndexed { i, t ->
-                sec(if (auds.size > 1) "Audio track ${i + 1}" + (if (t.id == s.audioTrack) " (playing)" else "") else "Audio") {
-                    add("Codec" to listOf(codecName(t.codec?.trim().orEmpty()), t.codec?.trim()?.uppercase().orEmpty()).filter { it.isNotEmpty() }.distinct().joinToString(" · "))
-                    add("Language" to t.language.orEmpty())
-                    add("Name" to t.description.orEmpty())
-                    if (t.channels > 0) add("Channels" to when (t.channels) { 1 -> "1 (mono)"; 2 -> "2 (stereo)"; 6 -> "6 (5.1)"; 8 -> "8 (7.1)"; else -> "${t.channels}" })
-                    if (t.rate > 0) add("Sample rate" to "${t.rate} Hz")
-                    if (t.bitrate > 0) add("Bitrate" to "${t.bitrate / 1000} kbps")
+                val f = t.format
+                sec(if (auds.size > 1) "Audio track ${i + 1}" + (if (t.selected) " (playing)" else "") else "Audio") {
+                    val c = (f.codecs ?: f.sampleMimeType?.substringAfter('/')).orEmpty()
+                    add("Codec" to listOf(codecName(c.substringBefore('.')), c).filter { it.isNotEmpty() }.distinct().joinToString(" · "))
+                    add("Language" to t.language)
+                    add("Name" to f.label.orEmpty())
+                    if (f.channelCount > 0) add("Channels" to when (f.channelCount) { 1 -> "1 (mono)"; 2 -> "2 (stereo)"; 6 -> "6 (5.1)"; 8 -> "8 (7.1)"; else -> "${f.channelCount}" })
+                    if (f.sampleRate > 0) add("Sample rate" to "${f.sampleRate} Hz")
+                    val br = if (f.bitrate > 0) f.bitrate else f.averageBitrate
+                    if (br > 0) add("Bitrate" to "${br / 1000} kbps")
                 }
             }
-            val subs = tracks.filterIsInstance<IMedia.SubtitleTrack>()
+            val subs = if (m3Active) m3.textTracks() else emptyList()
             sec("Subtitles") {
                 if (subs.isEmpty() && s.spuTracks.none { it.id >= 0 }) add("Subtitles" to "None")
                 subs.forEachIndexed { i, t ->
-                    add("Track ${i + 1}" + (if (t.id == s.spuTrack) " (shown)" else "") to listOf(t.language.orEmpty(), t.description.orEmpty(), t.codec?.trim()?.uppercase().orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "—" })
+                    add("Track ${i + 1}" + (if (t.id == s.spuTrack) " (shown)" else "") to t.name.ifEmpty { "—" })
                 }
-                s.spuTracks.filter { it.id >= 0 && subs.none { t -> t.id == it.id } }.forEach { add("Added" + (if (it.id == s.spuTrack) " (shown)" else "") to it.name) }
+                s.spuTracks.filter { it.id >= SUB_FILE_ID }.forEach { add("Added" + (if (it.id == s.spuTrack) " (shown)" else "") to it.name) }
                 if (s.spuDelayMs != 0L) add("Subtitle delay" to "${s.spuDelayMs} ms")
-            }
-            if (m != null) sec("Tags") {
-                fun meta(k: Int, l: String) { try { m.getMeta(k)?.trim()?.let { add(l to it) } } catch (_: Exception) {} }
-                meta(IMedia.Meta.Title, "Title"); meta(IMedia.Meta.Artist, "Artist"); meta(IMedia.Meta.Album, "Album")
-                meta(IMedia.Meta.Date, "Date"); meta(IMedia.Meta.Genre, "Genre"); meta(IMedia.Meta.Description, "Description")
-                meta(IMedia.Meta.EncodedBy, "Encoded by"); meta(IMedia.Meta.Copyright, "Copyright"); meta(IMedia.Meta.Language, "Language")
             }
             sec("Playback") {
                 add("Position" to hms(s.time) + (if (s.length > 0) " of " + hms(s.length) else ""))
                 if (kotlin.math.abs(s.rate - 1f) > 0.01f) add("Speed" to "%.2f×".format(java.util.Locale.US, s.rate))
                 add("Sound output" to currentOutputName)
                 if (s.audioDelayMs != 0L) add("Audio delay" to "${s.audioDelayMs} ms")
-                m?.stats?.let { st ->
-                    if (st.inputBitrate > 0) add("Data rate now" to "${Math.round(st.inputBitrate * 8000)} kbps")
-                    if (st.readBytes > 0) add("Data read" to app.prj007.player.NetGuard.fmt(st.readBytes.toLong()))
-                    if (st.decodedVideo > 0) add("Frames decoded" to "${st.decodedVideo}")
-                    if (st.displayedPictures > 0) add("Frames shown" to "${st.displayedPictures}")
-                    add("Frames lost" to "${st.lostPictures}")
-                    if (st.demuxCorrupted > 0) add("Damaged data blocks" to "${st.demuxCorrupted}")
+                if (m3Active) {
+                    val shownF = m3.shownFrames(); val lost = m3.droppedFrames()
+                    if (shownF > 0) add("Frames shown" to "$shownF")
+                    add("Frames lost" to "$lost")
                 }
             }
         } catch (_: Exception) {
-        } finally { m?.release() }
+        }
         return out
     }
 
@@ -1940,6 +1635,12 @@ class PlayerController(internal val context: Context, internal val store: Store)
         "mpga", "mp3 ", "mp3" -> "MPEG audio (MP3)"; "opus" -> "Opus"; "vorb" -> "Vorbis"; "flac" -> "FLAC"; "truehd", "mlp " -> "Dolby TrueHD"
         "araw", "s16l", "s24l", "lpcm" -> "PCM (uncompressed)"; "alac" -> "ALAC"; "wma2", "wmap" -> "Windows Media Audio"
         "subt" -> "Text (SRT)"; "ssa " , "ssa" -> "SSA / ASS"; "spu " , "spu" -> "DVD"; "pgs " -> "Blu-ray (PGS)"; "tx3g" -> "MP4 text"
+        // Media3 / FFmpeg names (engine007, 2026-12-10)
+        "avc", "hevc" -> codecName(if (c.lowercase() == "avc") "h264" else "hevc"); "mp4v-es", "mpeg4" -> "MPEG-4 Part 2 (Xvid / DivX)"
+        "mpeg2", "mpeg2video" -> "MPEG-2"; "mpeg1video" -> "MPEG-1"; "x-vnd.on2.vp9" -> "VP9"; "x-vnd.on2.vp8" -> "VP8"; "vc1" -> "VC-1"
+        "wmv1", "wmv2" -> "Windows Media Video"; "theora" -> "Theora"; "rv10", "rv20", "rv30", "rv40" -> "RealVideo"; "mjpeg" -> "Motion JPEG"
+        "ac3" -> "Dolby Digital (AC-3)"; "dca", "vnd.dts" -> "DTS"; "true-hd" -> "Dolby TrueHD"; "mpeg", "mp3float" -> "MPEG audio (MP3)"
+        "wmav1", "wmav2", "wmapro", "wmalossless" -> "Windows Media Audio"; "cook", "ralf", "sipr" -> "RealAudio"; "vorbis" -> "Vorbis"
         else -> ""
     }
 
@@ -2666,19 +2367,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         }
         val s0 = _state.value
         val item = s0.queue.getOrNull(i) ?: return
-        if (pictureRecovered != item.uri) pictureRecovered = null      // a different video may be re-opened once again
-        voutNow = 0                                                     // picture outputs are counted per item
         session(item, emptyList())
         loadPictureForFile(item)
         try { fillSeries(item, s0.origin) } catch (_: Throwable) {}            // an episode alone: its series around it (15:52)
-        val wanted = store.current.subStyle
-        if (wanted != styleInUse || rgSignature() != rgInUse) recreateEngine(wanted)
-        setCredentials(item.user, item.password)
-        triedBridge = false
         if (netRetryUri != item.uri) netRetries = 0
-        triedOtherWay = false; phoneByPath = true
-        val oldPfd = currentPfd
-        currentPfd = null
         // No Wi-Fi and mobile data not allowed yet: what needs internet waits for "Use NAS" on the player.
         if (item.isRadio) NetGuard.radioStarted(item)
         // Radio isn't NAS: it never waits for "Use NAS" (mobile data for radio follows its own Wi-Fi / mobile rules).
@@ -2702,12 +2394,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
             main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 200)
             return
         }
-        // prj007 step 1: music on engine007 (its address only — no libVLC media made); else libVLC as before.
-        val m3Url: String? = if (useM3(item)) try { m3UrlFor(item) } catch (_: Exception) { null } else null
-        val media = if (m3Url != null) null else try { makeMedia(item, s0, useBridge = item.smbVersion == "SMB1") } catch (e: Exception) {
+        // Everything on engine007 (2026-12-10): the item's address (phone file, the app's SMB / SFTP bridges, Plex …).
+        val m3Url: String = try { m3UrlFor(item) } catch (e: Exception) {
             // The file can't be opened at all (gone, moved, phone permission lost…): say so and go on with the next one,
             // instead of the queue silently stopping on the song before.
-            try { oldPfd?.close() } catch (_: Exception) {}
             stopping = true; eStop(); main.postDelayed({ stopping = false }, 500)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
@@ -2740,30 +2430,20 @@ class PlayerController(internal val context: Context, internal val store: Store)
             else askAfterFails(item)
         }
         // Already sounding on engine007 (gapless hand-over, crossfade under way): not opened again.
-        val joined = ho != null && m3Url != null && !item.isRadio && ho.uri == item.uri && startAt < 0 && m3Active
+        val joined = ho != null && !item.isRadio && ho.uri == item.uri && startAt < 0 && m3Active
         if (ho != null && !joined) { finishFade(); cancelPlan() }
         stopping = true                      // the "stopped" of the old media isn't the end of a song
         // (2026-11-28 09:39: closing the old network item on another thread first — 1.96–1.98 — is taken back: the error
         // log showed the app's own sound output losing the sound after song changes since then ("libVLC delivered no
         // sound to the app" → switched to libVLC's output). The old item is closed by setMedia here again, as before.)
-        if (m3Url != null) {
-            mp.stop()                                   // libVLC silent while engine007 plays
-            m3Active = true
-        } else {
-            if (m3Made) m3.stop()
-            m3Active = false
-            mp.setMedia(media!!)
-            media.release()
-        }
-        try { oldPfd?.close() } catch (_: Exception) {}
+        m3Active = true
         offsetsApplied = false
         // Resume where you left off: videos only. Songs always start from the beginning (user rule),
         // also when they come round again in the queue.
         val resume = if (startAt >= 0) startAt else if (!item.isRadio && !item.isMusic && store.current.settings.resume && item.startMs < 0)
             store.current.recent.firstOrNull { it.uri == item.uri }?.position ?: -1 else -1
         pendingSeek = resume
-        // Every item starts at normal speed: libVLC keeps the player's speed from one item to the next, so a video
-        // watched at 1.5× made the next song play fast (time-stretched, with its warble) while 1× was shown.
+        // Every item starts at normal speed (a video watched at 1.5× must not make the next song play fast).
         try { if (kotlin.math.abs(eRate - 1f) > 0.001f) eSetRate(1f) } catch (_: Throwable) {}
         _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, videoW = 0, videoH = 0,
             audioTracks = emptyList(), spuTracks = emptyList(), audioDelayMs = 0, spuDelayMs = 0, rate = 1f, nowPlaying = "",
@@ -2788,7 +2468,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
             val r = try { app.prj007.sources.media.CoverArt.forPlayer(context, item, item.artist, item.album, store.current.settings.coverDownload) } catch (_: Exception) { null }
             if (r?.bitmap != null) useDownloadedArtwork(item, "mem:" + item.uri)
         }
-        NativeAudio.deepBuffer(item.isMusic || item.isRadio)
         // The sound is taken first (another app playing is paused by Android), then the volume reset — so the other app's
         // last moment isn't played at the start volume (2026-11-23 01:04).
         // A queue brought back paused ("Load", the app opened): no sound now — so no audio focus taken from other apps and
@@ -2804,15 +2483,17 @@ class PlayerController(internal val context: Context, internal val store: Store)
             m3cb.m3Time(m3.time)
             if (m3.isPlaying) m3cb.m3Playing()
             pendingSeek = -1
-        } else if (m3Url != null) {
+        } else {
             m3.setBits(store.current.settings.m3Bits)
-            // Loaded paused: engine007 opens it without playing — not a moment of sound (libVLC has to start and
-            // pause, behind the app's volume at 0).
+            val video = !item.isMusic && !item.isRadio
+            if (video) prepareVideo(item) else { videoOutTo(null); subTrack = null; embeddedCue = ""; showSubs() }
+            // Loaded paused: engine007 opens it without playing — not a moment of sound.
             val play = !startPaused
-            if (item.isRadio) m3.openRadio(m3Url, play) else m3.open(m3Url, pendingSeek.coerceAtLeast(0), play)
+            if (item.isRadio) m3.openRadio(m3Url, play)
+            else m3.open(m3Url, pendingSeek.coerceAtLeast(0), play, video, item.startMs, item.endMs)
             pendingSeek = -1
             if (!play) { startPaused = false; appVolOut(if (sleepClosing) 0f else appVolume * fadeK) }
-        } else ePlay()
+        }
         main.postDelayed({ stopping = false }, 500)
         applySoundChain()
         startService()
@@ -2866,153 +2547,74 @@ class PlayerController(internal val context: Context, internal val store: Store)
         return !mounted
     }
 
-    private fun makeMedia(item: PlayItem, s: PlayerState, useBridge: Boolean): Media {
-        // Looked up once: the cache may drop the file between two lookups.
-        val cached = app.prj007.sources.net.Prefetch.localFor(item.uri)
-        val media = when {
-            // Phone / SD card files: by their real path (like VLC's own app); the file handle only as the fallback.
-            item.uri.startsWith("content://") -> {
-                if (cardMissing(item)) throw java.io.IOException("SD card not available")
-                val path = if (phoneByPath) phonePath(item) else null
-                if (path != null) Media(libVlc, path) else {
-                    val pfd = try { context.contentResolver.openFileDescriptor(Uri.parse(item.uri), "r") } catch (e: SecurityException) {
-                        throw java.io.IOException("No access to this folder any more (SD card changed?): pick the folder again")
+    /**
+     * A video about to open on engine007 (2026-12-10, replaces libVLC's media options): its decoder (FFmpeg first when
+     * chosen or learnt for it), its rotation and colour (the video view), its picture format, and the subtitle files
+     * next to it / in subfolders (added as choices, the preferred language switched on).
+     */
+    private fun prepareVideo(item: PlayItem) {
+        val ps = store.current.settings
+        // Settings → Video → Decoding: automatic (the phone's decoder, FFmpeg when it can't), hardware only, software only.
+        val decSet = VideoAuto.manualDecoder(item.uri).ifEmpty { ps.videoDecoder }
+        val sw = decSet == "sw" || (decSet == "auto" && VideoAuto.software(item.uri))
+        decoderNow = if (sw) "sw" else "hw"
+        m3.setSoftwareVideo(sw)
+        readFileRotation(item)
+        // Every video starts in Fit (2026-11-21 16:25) unless a format was kept for it; a reopen keeps the one chosen.
+        if (item.uri != scaleFor) {
+            scale = VideoAuto.str(item.uri, "scale").takeIf { it.isNotEmpty() }?.let { n -> ScaleType.entries.firstOrNull { it.name == n } } ?: ScaleType.SURFACE_BEST_FIT
+        }
+        scaleFor = item.uri
+        tracksRestored = false; audioRestored = false; spuRestored = false
+        rawVideoW = 0; rawVideoH = 0; videoPar = 1f
+        subFiles.clear(); subTrack = null; embeddedCue = ""
+        // Hue / saturation / bright areas and the Rotate button: the TextureView (turnable, colourable) when needed.
+        pictureFilterOn = !pictureNeutral(ps.pictureHue, ps.pictureSat) || ps.pictureHighlights > 0.01f
+        videoRot = (VideoAuto.int(item.uri, "rot") ?: 0).let { ((it % 360) + 360) % 360 }
+        rotNow.value = videoRot
+        attachedLayout?.let { v ->
+            v.scale = scale
+            v.useTexture(videoRot != 0 || pictureFilterOn)
+            val (c, b, g) = highlightTone(ps.pictureHighlights)
+            v.setColour(pictureFilterOn, ps.pictureHue, ps.pictureSat, c, b, g)
+            v.subs.style = store.current.subStyle
+        }
+        videoOutTo(attachedLayout?.active)
+        showSubs()
+        // Subtitle files named after the video (network videos: copied by the app; Plex: from the server), the preferred
+        // language switched on, the rest as choices.
+        val netVideo = item.uri.startsWith("smb://") || item.uri.startsWith("http") || item.uri.startsWith("plex://") || item.uri.startsWith("sftp://")
+        bg.launch {
+            val refs = try { app.prj007.sources.media.SubtitleFiles.findSidecars(context, item) } catch (_: Exception) { emptyList() }
+            refs.forEachIndexed { i, r -> if (_state.value.item?.uri == item.uri) addSubtitleFile(Uri.fromFile(r.local), select = i == 0) }
+            // Phone videos: the same-name subtitle next to the file.
+            if (!netVideo && refs.isEmpty()) {
+                val pp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { phonePath(item) }
+                if (pp != null) {
+                    val base = pp.substringBeforeLast('.')
+                    val same = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        listOf("srt", "vtt", "ass", "ssa", "sub").map { java.io.File("$base.$it") }.filter { it.isFile && it.canRead() }
                     }
-                    currentPfd = pfd
-                    if (pfd != null) Media(libVlc, pfd.fileDescriptor) else Media(libVlc, Uri.parse(item.uri))
+                    same.forEachIndexed { i, f -> if (_state.value.item?.uri == item.uri) addSubtitleFile(Uri.fromFile(f), select = i == 0) }
                 }
             }
-            // A Samba share read through SFTP now (Access SFTP, or Auto over the VPN — 2026-11-29 13:29).
-            item.uri.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
-                val src = app.prj007.sources.net.SftpAccess.viaSftp(item)!!
-                val sa = app.prj007.sources.net.SftpAccess
-                Media(libVlc, Uri.parse(app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)))
-            }
-            useBridge && item.uri.startsWith("smb://") ->
-                Media(libVlc, Uri.parse(SmbBridge.urlFor(item.uri, item.smbVersion.ifEmpty { "SMB1" }, item.user, item.password, item.domain)))
-            item.uri.startsWith("plex://") -> Media(libVlc, Uri.parse(app.prj007.sources.plex.Plex.streamUrl(item.uri)
-                ?: throw java.io.IOException("Plex server not found yet")))
-            // A network song cached ahead (the next one while the last played): played from the phone.
-            cached != null -> Media(libVlc, cached.absolutePath)
-            // SFTP: streamed by the app's own SFTP client (libVLC's SSH library is too old for many servers).
-            item.uri.startsWith("sftp://") -> {
-                Media(libVlc, Uri.parse(app.prj007.sources.net.Sftp.urlFor(item)))
-            }
-            // LAN servers: their VPN address while away from home with the VPN on.
-            else -> Media(libVlc, Uri.parse(app.prj007.sources.net.VpnLink.route(item.uri)))
         }
-        val ps = store.current.settings
-        // Settings → Video → Decoding: automatic (hardware, software when it can't), hardware only, software only.
-        val isVideo = !item.isMusic && !item.isRadio
-        // Automatic: chosen per file from its encoding (VideoAuto): software only for files the phone's hardware can't decode.
-        // A choice made by hand for this file wins; then the general setting; Automatic uses what was learnt for the file.
-        val decSet = if (!isVideo) "auto" else VideoAuto.manualDecoder(item.uri).ifEmpty { ps.videoDecoder }
-        val dec = if (decSet == "auto" && isVideo && VideoAuto.software(item.uri)) "sw" else decSet
-        if (isVideo) decoderNow = if (dec == "sw") "sw" else "hw"
-        when (dec) {
-            "hw" -> media.setHWDecoderEnabled(true, true)
-            "sw" -> media.setHWDecoderEnabled(false, false)
-            else -> media.setHWDecoderEnabled(true, false)
-        }
-        // Settings → Video → Deinterlacing: Automatic = by the video's encoding (TV recordings / MPEG-2 / DV), On, Off.
-        // The filter treats only fields marked interlaced and needs frames it can touch (no direct rendering).
-        readFileRotation(item)
-        val diSet = if (!isVideo) "off" else VideoAuto.manualDeinterlace(item.uri).ifEmpty { ps.videoDeinterlace }
-        deintOn = isVideo && (diSet == "on" || (diSet == "auto" && VideoAuto.deinterlace(item.uri)))
-        // The picture format chosen for this file (Fit when none).
-        // Every video starts in Fit (2026-11-21 16:25); a reopen of the same video at the same spot (format check,
-        // decoder, subtitle format…) keeps the format chosen meanwhile.
-        if (isVideo) { if (item.uri != scaleFor) scale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; scaleFor = item.uri }
-        tracksRestored = !isVideo; audioRestored = !isVideo; spuRestored = !isVideo
-        // Network videos (2026-11-21 16:09): the same-name subtitle next to the video is loaded by the app instead of
-        // libVLC, as a copy with its colour codes taken out (so the chosen subtitle colours apply).
-        // Plex videos too (2026-12-10 11:52): their separate subtitle files come from the Plex server.
-        val netVideo = isVideo && (item.uri.startsWith("smb://") || item.uri.startsWith("http") || item.uri.startsWith("plex://"))
-        if (netVideo) {
-            media.addOption(":no-sub-autodetect-file")
-            bg.launch {
-                // Every file named after the video ("…en.srt", "…en.2.srt" too): the preferred language switched on, the rest as choices.
-                val refs = try { app.prj007.sources.media.SubtitleFiles.findSidecars(context, item) } catch (_: Exception) { emptyList() }
-                refs.forEachIndexed { i, r -> if (_state.value.item?.uri == item.uri) addSubtitleFile(Uri.fromFile(r.local), select = i == 0) }
-            }
-        }
-        // Subtitles one subfolder level down (2026-11-21 21:11, e.g. "Movie/Subs/2_English.srt"): added as choices in the
-        // subtitle pop-up and Subs/Change (not switched on by themselves). Network videos and phone videos with a path.
-        if (isVideo) bg.launch {
+        // Subtitles one subfolder level down (2026-11-21 21:11, e.g. "Movie/Subs/2_English.srt"): choices, not switched on.
+        bg.launch {
             val pp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (netVideo) null else phonePath(item) }
             val found = try { app.prj007.sources.media.SubtitleFiles.findInSubfolders(context, item, pp) } catch (_: Exception) { emptyList() }
             for (r in found) { if (_state.value.item?.uri != item.uri) break; addSubtitleFile(Uri.fromFile(r.local), select = false) }
-            if (found.isNotEmpty()) android.util.Log.i("PlayerController", "${found.size} subtitle file(s) in subfolders of ${item.title}: " + found.joinToString { it.remoteName })
         }
-        if (deintOn) {
-            media.addOption(":deinterlace=-1"); media.addOption(":deinterlace-mode=yadif2x")   // full motion (every field), best quality
-            media.addOption(":no-mediacodec-dr")
-        } else if (isVideo) media.addOption(":deinterlace=0")
-        // Hue/saturation need decoded frames the filter can touch: hardware decoding without direct rendering.
-        pictureFilterOn = !item.isMusic && !item.isRadio && (!pictureNeutral(ps.pictureHue, ps.pictureSat) || ps.pictureHighlights > 0.01f)
-        // Rotate button: the picture itself turned (90° steps) for a video filmed / stored the wrong way, kept per file.
-        videoRot = if (isVideo) (VideoAuto.int(item.uri, "rot") ?: 0).let { ((it % 360) + 360) % 360 } else 0
-        // 2026-11-29 19:07 (a phone video: Rotate did nothing): libVLC's own turning filter isn't used any more — the video
-        // view itself is turned (drawn in a TextureView, which can be turned; the normal SurfaceView can't).
-        rotNow.value = videoRot
-        attachedLayout?.let { l -> if (textureMode != (videoRot != 0)) attachMode(l) }
-        val filters = buildList { if (pictureFilterOn) add("adjust") }
-        if (filters.isNotEmpty()) {
-            media.addOption(":no-mediacodec-dr")
-            media.addOption(":video-filter=" + filters.joinToString(":"))
-        }
-        if (pictureFilterOn) {
-            val (c, b, g) = highlightTone(ps.pictureHighlights)
-            media.addOption(":hue=${ps.pictureHue}")
-            media.addOption(":saturation=${ps.pictureSat}")
-            media.addOption(":contrast=$c")
-            media.addOption(":brightness=$b")
-            media.addOption(":gamma=$g")
-        }
-        // Bigger read-ahead so a busy phone or network never runs the decoder dry (smooth playback). 2026-11-28 request 35:
-        // songs keep 8 s from the network (was 3 s), radio 5 s, the phone 1.5 s; videos 4 s / 1 s (seeking stays quick).
-        when {
-            // Radio as an alarm: live, no network buffer.
-            item.isRadio -> media.addOption(if (alarmLive) ":network-caching=0" else ":network-caching=5000")   // radio 5 s: a station still starts quickly
-            item.isMusic -> { media.addOption(":network-caching=8000"); media.addOption(":file-caching=1500") }
-            else -> { media.addOption(":network-caching=4000"); media.addOption(":file-caching=1000") }
-        }
-        if (item.startMs >= 0) media.addOption(":start-time=${item.startMs / 1000.0}")
-        if (item.endMs > 0) media.addOption(":stop-time=${item.endMs / 1000.0}")
-        if (item.isMusic) {
-            // libVLC's own ReplayGain only with libVLC's output; the app's output applies it itself (never twice).
-            if (store.current.settings.rgMode != "off" && !appOutputWanted()) media.addOption(":audio-replay-gain-mode=${rgModeFor(s)}")
-            else media.addOption(":audio-replay-gain-mode=none")
-        } else {
-            media.addOption(":audio-replay-gain-mode=none")
-        }
-        return media
     }
 
-    private fun recreateEngine(style: SubStyle) {
-        val layout = attachedLayout
-        if (layout != null) mp.detachViews()
-        mp.setEventListener(null)
-        cancelJoin()
-        m3Each { try { it.release() } catch (_: Throwable) {} }
-        NativeAudio.release()
-        mp.release()
-        libVlc.release()
-        createEngine(style)
-        if (layout != null) { mp.attachViews(layout, null, true, false); refreshSurface() }
-    }
+    /** Where engine007 draws the picture (null: nowhere — songs, radio, the video screen closed). */
+    private fun videoOutTo(v: android.view.View?) { if (m3Made) m3.setVideoOut(v) }
 
-    /** Applies a new subtitle style / ReplayGain setting; restarts the current item at the same position. */
-    /** The subtitle format in Settings differs from the one the engine runs with. */
-    fun styleChanged(): Boolean = styleInUse != null && store.current.subStyle != styleInUse
+    /** The subtitle look in Settings changed: the video view shows it at once (engine007 draws subtitles itself). */
+    fun styleChanged(): Boolean = attachedLayout?.subs?.style?.let { it != store.current.subStyle } ?: false
 
     fun applyStyle() {
-        val s = _state.value
-        if (s.item == null) { recreateEngine(store.current.subStyle); return }
-        val pos = eTime
-        val playing = eIsPlaying
-        startItem(s.index, pos)
-        if (!playing) main.postDelayed({ pause() }, 400)
+        attachedLayout?.subs?.style = store.current.subStyle
     }
 
     fun togglePause() {
@@ -3059,7 +2661,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         saveProgress()
         syncPicture()
         eStop()
-        currentPfd?.close(); currentPfd = null
+        videoOutTo(null)
         am.abandonAudioFocusRequest(focusRequest)
         _state.value = PlayerState()
         context.stopService(Intent(context, PlaybackService::class.java))
@@ -3088,27 +2690,27 @@ class PlayerController(internal val context: Context, internal val store: Store)
     fun seekBy(ms: Long) { eSetTime((eTime + ms).coerceIn(0, if (eLength > 0) eLength else Long.MAX_VALUE)) }
     fun setRate(r: Float) { eSetRate(r); _state.value = _state.value.copy(rate = r) }
 
-    /**
-     * Track switches go to libVLC from their own thread: libVLC waits for the opening file (a slow network read can
-     * take many seconds) and, done from a tap, that wait froze the screen until Android said "not responding".
-     * The choice shows at once; the real list is read back when libVLC is done.
-     */
-    private val ops by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vlc-ops").apply { isDaemon = true } } }
-    private fun trackOp(block: () -> Unit) {
-        ops.execute {
-            try { block() } catch (_: Throwable) {}
-            main.post { try { refreshTracks() } catch (_: Throwable) {} }
-        }
-    }
+    // ---------- sound and subtitle tracks (engine007, 2026-12-10) ----------
+    // Sound: the tracks engine007 lists (id = place among them), -1 = no sound. Subtitles: -1 = off, the text tracks
+    // inside the video (id = place among them), then the subtitle files added (id = SUB_FILE_ID + their place).
+
     fun selectAudio(id: Int) {
         _state.value = _state.value.copy(audioTrack = id)
         keepTrack("a", id, _state.value.audioTracks)
-        trackOp { mp.setAudioTrack(id) }
+        if (m3Active) m3.selectAudio(id)
+        main.postDelayed({ refreshTracks() }, 300)
     }
     fun selectSpu(id: Int) {
         _state.value = _state.value.copy(spuTrack = id)
         keepTrack("s", id, _state.value.spuTracks)
-        trackOp { mp.setSpuTrack(id) }
+        applySpu(id)
+        main.postDelayed({ refreshTracks() }, 300)
+    }
+    private fun applySpu(id: Int) {
+        subTrack = if (id >= SUB_FILE_ID) subFiles.getOrNull(id - SUB_FILE_ID) else null
+        if (m3Active) m3.selectText(if (id in 0 until SUB_FILE_ID) id else -1)
+        if (id !in 0 until SUB_FILE_ID) embeddedCue = ""
+        showSubs()
     }
 
     /** The audio / subtitle track chosen by hand is kept for this video file. */
@@ -3131,28 +2733,57 @@ class PlayerController(internal val context: Context, internal val store: Store)
             val name = VideoAuto.str(item.uri, "${k}Name")
             return list.firstOrNull { name.isNotEmpty() && it.name == name }?.id ?: list.firstOrNull { it.id == id }?.id ?: if (id < 0) id else null
         }
-        // Each kind once its tracks are listed (they arrive one by one while the file opens).
-        if (!audioRestored && s.audioTracks.isNotEmpty()) { audioRestored = true; pick("a", s.audioTracks)?.let { if (it != s.audioTrack) { val t = it; trackOp { mp.setAudioTrack(t) } } } }
-        if (!spuRestored && s.spuTracks.any { it.id >= 0 }) { spuRestored = true; pick("s", s.spuTracks)?.let { if (it != s.spuTrack) { val t = it; trackOp { mp.setSpuTrack(t) } } } }
+        // Each kind once its tracks are listed (subtitle files arrive a moment after the video opens).
+        if (!audioRestored && s.audioTracks.any { it.id >= 0 }) { audioRestored = true; pick("a", s.audioTracks)?.let { if (it != s.audioTrack) { _state.value = _state.value.copy(audioTrack = it); m3.selectAudio(it) } } }
+        if (!spuRestored && s.spuTracks.any { it.id >= 0 }) {
+            val p = pick("s", s.spuTracks)
+            if (p != null) { spuRestored = true; if (p != s.spuTrack) { _state.value = _state.value.copy(spuTrack = p); applySpu(p) } }
+            else if (VideoAuto.int(item.uri, "sId") == null) spuRestored = true
+        }
         if (audioRestored && spuRestored) tracksRestored = true
     }
+
+    /** Subtitle files added to the playing video, and the one shown (null: none, or a track inside the video). */
+    private val subFiles = ArrayList<Subs007.Track>()
+    private var subTrack: Subs007.Track? = null
+    /** The text of the subtitle track inside the video showing now. */
+    private var embeddedCue = ""
 
     /** [select] false: only added as a choice (subtitles found in subfolders), not switched on. */
     fun addSubtitleFile(uri: Uri, keep: Boolean = false, select: Boolean = true) {
         // Colour codes taken out (a cleaned copy; the original file is never changed); the original if it can't be read.
         val st = store.current.subStyle
-        val before = _state.value.spuTracks.map { it.id }.toSet()
+        val item = _state.value.item ?: return
+        val fps = (if (m3Active) m3.videoFormat()?.frameRate else null)?.takeIf { it > 0f } ?: 25f
         bg.launch {
-            val use = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                app.prj007.sources.media.SubColors.cleanedCopy(context, uri, st.color, st.outlineColor)
-            } ?: uri
-            ops.execute {
-                try { mp.addSlave(IMedia.Slave.Type.Subtitle, use, select || keep) } catch (_: Throwable) {}
-                main.postDelayed({
-                    refreshTracks()
-                    // [keep]: the new track is shown and saved silently as this video's subtitles.
-                    if (keep) _state.value.spuTracks.filter { it.id >= 0 && it.id !in before }.maxByOrNull { it.id }?.let { selectSpu(it.id) }
-                }, 800)
+            val track = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val use = app.prj007.sources.media.SubColors.cleanedCopy(context, uri, st.color, st.outlineColor) ?: uri
+                Subs007.read(context, use, fps)?.let { t -> Subs007.Track(Uri.decode(uri.lastPathSegment ?: t.name).substringAfterLast('/'), uri.toString(), t.cues) }
+            }
+            if (track == null || _state.value.item?.uri != item.uri) return@launch
+            // The same file again (synced, undone): its new timing replaces the old, in the same place.
+            val at = subFiles.indexOfFirst { it.uri == track.uri }
+            val id = if (at >= 0) { subFiles[at] = track; SUB_FILE_ID + at } else { subFiles += track; SUB_FILE_ID + subFiles.size - 1 }
+            refreshTracks()
+            if (keep) selectSpu(id)
+            else if (at >= 0 && _state.value.spuTrack == id) applySpu(id)
+            else if (select && (_state.value.spuTrack < 0 || at >= 0)) { _state.value = _state.value.copy(spuTrack = id); applySpu(id) }
+        }
+    }
+
+    /** The subtitle line for the playing time (+ delay), drawn by the video view; checked every 100 ms while a video plays. */
+    private fun showSubs() {
+        val v = attachedLayout?.subs ?: return
+        val f = subTrack
+        val text = if (f != null) f.at(eTime - _state.value.spuDelayMs) else embeddedCue
+        v.show(text)
+    }
+    private val subTick = object : Runnable {
+        override fun run() {
+            val it0 = _state.value.item
+            if (attachedLayout != null && it0 != null && !it0.isMusic && !it0.isRadio) {
+                if (subTrack != null) showSubs()
+                main.postDelayed(this, 100)
             }
         }
     }
@@ -3160,141 +2791,41 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** The video [scale] belongs to (a new video starts in Fit). */
     private var scaleFor = ""
 
-    /** Zoom mode chosen in the player (kept across items, rotation and engine restarts). */
-    var scale: MediaPlayer.ScaleType = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+    /** Picture format chosen in the player (kept per video). */
+    var scale: ScaleType = ScaleType.SURFACE_BEST_FIT
         private set
 
-    /**
-     * The player sizes the video view itself to the chosen format, as large as the area allows (small videos are
-     * enlarged until an edge is reached); libVLC then only stretches the picture over its whole view.
-     * Crop is the exception: the view keeps the whole area and libVLC zooms in.
-     */
-    // libVLC sizes the picture itself in every format (as Crop always did): it knows the picture's real shape after
-    // its own rotation and pixel aspect, and fits it to the video view's size at that moment. The app only stretching
-    // a box of its own computed shape (Fill inside it) gave wrong proportions whenever the two disagreed — in
-    // landscape for every format but Crop. 1:1 grows to the edges like Fit (libVLC's "original size" would leave
-    // small videos small).
-    private val vlcScale: MediaPlayer.ScaleType
-        get() = if (scale == MediaPlayer.ScaleType.SURFACE_ORIGINAL) MediaPlayer.ScaleType.SURFACE_BEST_FIT else scale
-
-    fun setScale(s: MediaPlayer.ScaleType) {
-        // While the picture output is being made, only kept — applied when it's there (refreshSurface at Vout), 15:41.
+    fun setScale(s: ScaleType) {
         scale = s
-        val it0 = _state.value.item
-        if (!(it0 != null && !it0.isMusic && !it0.isRadio && voutNow <= 0)) mp.setVideoScale(vlcScale)
-        refreshSurface()
+        attachedLayout?.scale = s
         // Kept for this video file (Fit, the default, isn't stored).
-        _state.value.item?.takeIf { !it.isMusic && !it.isRadio }?.let { VideoAuto.setStr(it.uri, "scale", if (s == MediaPlayer.ScaleType.SURFACE_BEST_FIT) "" else s.name) }
+        _state.value.item?.takeIf { !it.isMusic && !it.isRadio }?.let { VideoAuto.setStr(it.uri, "scale", if (s == ScaleType.SURFACE_BEST_FIT) "" else s.name) }
     }
 
     /** Re-fits the picture to the current size of the video area (rotation, split screen, PiP, new video size). */
     fun refreshSurface() {
-        if (attachedLayout == null) return
-        main.post {
-            // 15:41 "not responding" (video, sideways): while a video's picture output is still being made, libVLC holds
-            // its player lock (making the subtitle text engine can take seconds) — these calls waited on the screen's
-            // thread for over 10 s. Until the picture output exists they're skipped; its arrival (Vout) calls this again.
-            val it0 = _state.value.item
-            if (it0 != null && !it0.isMusic && !it0.isRadio && voutNow <= 0) return@post
-            try { mp.updateVideoSurfaces() } catch (_: Throwable) {}
-            try { mp.setVideoScale(vlcScale) } catch (_: Throwable) {}
-        }
-        verifyGen++
-        val gen = verifyGen
-        main.postDelayed({ verifySurface(gen, 0) }, 300)
+        val v = attachedLayout ?: return
+        main.post { v.scale = scale; v.setVideoSize(rawVideoW, rawVideoH, videoPar); v.requestLayout() }
     }
 
-    // ---------- picture size self-check ----------
-    // The format analysis (21 Nov 03:18, 60 photos) showed libVLC sizes the picture right, but now and then a new
-    // size was never applied: libVLC sets it while Android is already laying the screen out, and that request can be
-    // dropped, so the picture kept the previous format's / orientation's size (8 of 60 photos; 1–2 % off or the
-    // wrong format entirely). Now the video surface is measured after every change and, while it doesn't have the
-    // size the format calls for, the sizing is applied again and a fresh layout requested (up to 6 times).
-    private var verifyGen = 0
-
-    /** The video surface inside libVLC's view: the biggest visible SurfaceView (the other one carries subtitles). */
-    fun videoSurfaceView(): android.view.SurfaceView? {
-        val found = ArrayList<android.view.SurfaceView>()
-        fun walk(v: android.view.View) {
-            if (v is android.view.SurfaceView && v.visibility == android.view.View.VISIBLE) found += v
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        attachedLayout?.let { walk(it) }
-        return found.maxByOrNull { it.width.toLong() * it.height }
-    }
+    /** The video surface in the video view (format check): the SurfaceView, when it is the one in use. */
+    fun videoSurfaceView(): android.view.SurfaceView? = attachedLayout?.takeIf { !it.textureMode }?.surface
 
     /** Size the video surface should have in a W × H video view for the chosen format; null when unknown. */
-    fun expectedSurface(w: Int, h: Int): Pair<Int, Int>? {
-        val s = _state.value
-        if (w <= 0 || h <= 0 || s.videoW <= 0 || s.videoH <= 0) return null
-        val a = s.videoW.toDouble() / s.videoH
-        fun fit(ar: Double) = if (w.toDouble() / h > ar) Pair((h * ar).toInt(), h) else Pair(w, (w / ar).toInt())
-        return when (vlcScale) {
-            MediaPlayer.ScaleType.SURFACE_FILL -> Pair(w, h)
-            MediaPlayer.ScaleType.SURFACE_FIT_SCREEN -> if (w.toDouble() / h > a) Pair(w, (w / a).toInt()) else Pair((h * a).toInt(), h)
-            MediaPlayer.ScaleType.SURFACE_16_9 -> fit(16.0 / 9)
-            MediaPlayer.ScaleType.SURFACE_4_3 -> fit(4.0 / 3)
-            else -> fit(a)
-        }
-    }
-
-    private fun verifySurface(gen: Int, tries: Int) {
-        if (gen != verifyGen) return                                   // a newer change is being checked
-        val layout = attachedLayout ?: return
-        val it0 = _state.value.item ?: return
-        if (it0.isMusic || it0.isRadio || voutNow <= 0) return
-        val sv = videoSurfaceView() ?: return
-        val want = expectedSurface(layout.width, layout.height) ?: return
-        val okW = kotlin.math.abs(sv.width - want.first) <= maxOf(3, want.first / 100)
-        val okH = kotlin.math.abs(sv.height - want.second) <= maxOf(3, want.second / 100)
-        if (okW && okH) return
-        // Backstop (23:42): still not the size the format calls for after two re-applies → the surfaces are given that size
-        // here, centred in the video view. libVLC re-sizes only when its frame changes, and this doesn't change the frame,
-        // so there is no back-and-forth.
-        if (tries >= 2 && sv.width < want.first * 0.9 && sv.height < want.second * 0.9) {   // the "drawn small" case only
-            try {
-                // The surfaces' own frame back to the whole video view, if libVLC had shrunk it.
-                (sv.parent as? android.view.View)?.takeIf { it !== layout }?.let { f ->
-                    val flp = f.layoutParams
-                    if (flp != null && (flp.width != android.view.ViewGroup.LayoutParams.MATCH_PARENT || flp.height != android.view.ViewGroup.LayoutParams.MATCH_PARENT)) {
-                        flp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT; flp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT; f.layoutParams = flp
-                    }
-                }
-                val all = ArrayList<android.view.SurfaceView>()
-                fun walk(v: android.view.View) { if (v is android.view.SurfaceView) all += v; if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
-                walk(layout)
-                all.forEach { v ->
-                    val lp = v.layoutParams ?: return@forEach
-                    if (lp.width != want.first || lp.height != want.second) {
-                        lp.width = want.first; lp.height = want.second
-                        if (lp is android.widget.FrameLayout.LayoutParams) lp.gravity = android.view.Gravity.CENTER
-                        v.layoutParams = lp
-                    }
-                }
-                android.util.Log.i("PlayerController", "picture sized by the app: ${want.first}x${want.second} (libVLC gave ${sv.width}x${sv.height})")
-            } catch (_: Throwable) {}
-        }
-        if (tries >= 6) {
-            android.util.Log.w("PlayerController", "picture size still ${sv.width}x${sv.height}, wanted ${want.first}x${want.second} (${scale.name})")
-            return
-        }
-        try { mp.updateVideoSurfaces() } catch (_: Throwable) {}
-        try { mp.setVideoScale(vlcScale) } catch (_: Throwable) {}
-        // A fresh layout pass outside the current one, so the new size is really applied this time.
-        main.post { try { sv.requestLayout(); layout.requestLayout(); (layout.parent as? android.view.View)?.requestLayout() } catch (_: Throwable) {} }
-        main.postDelayed({ verifySurface(gen, tries + 1) }, 350)
-    }
+    fun expectedSurface(w: Int, h: Int): Pair<Int, Int>? = attachedLayout?.wanted(w, h)
 
     // ---------- sync offsets ----------
 
     fun setSpuDelay(ms: Long) {
         _state.value = _state.value.copy(spuDelayMs = ms)
-        ops.execute { try { mp.setSpuDelay(ms * 1000) } catch (_: Throwable) {} }
+        showSubs()
     }
 
     fun setAudioDelay(ms: Long) {
         _state.value = _state.value.copy(audioDelayMs = ms)
-        ops.execute { try { mp.setAudioDelay(ms * 1000) } catch (_: Throwable) {} }
+        // Videos only: the picture moved against the sound (engine007's sound clock, DspSink).
+        val it0 = _state.value.item
+        if (m3Made) m3.setAudioDelayUs(if (it0 != null && !it0.isMusic && !it0.isRadio) ms * 1000 else 0L)
     }
 
     /** scope: "file" or "folder" */
@@ -3387,77 +2918,38 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     /** How far the video view is turned now (Rotate button): the player screen turns its frame by it. */
     val rotNow = kotlinx.coroutines.flow.MutableStateFlow(0)
-    /** The video is drawn in a TextureView (only while turned with Rotate). */
-    private var textureMode = false
-    private fun attachMode(layout: VLCVideoLayout) {
-        try { mp.detachViews() } catch (_: Throwable) {}
-        textureMode = videoRot != 0
-        mp.attachViews(layout, null, true, textureMode)
-        showOnlyMode(layout)
-    }
 
-    /**
-     * 2026-11-29 20:49 (after Rotate a still picture stayed on screen until leaving the player): switching between the
-     * normal video surface and the turnable one left the other one showing its last frame. Only the one in use is shown.
-     */
-    private fun showOnlyMode(layout: VLCVideoLayout) {
-        fun v(name: String): android.view.View? = try {
-            val id = layout.resources.getIdentifier(name, "id", layout.context.packageName)
-            if (id != 0) layout.findViewById(id) else null
-        } catch (_: Throwable) { null }
-        val gone = android.view.View.GONE; val shown = android.view.View.VISIBLE
-        v("surface_video")?.visibility = if (textureMode) gone else shown
-        v("texture_video")?.visibility = if (textureMode) shown else gone
-        layout.requestLayout(); layout.invalidate()
-    }
-
-    fun attach(layout: VLCVideoLayout) {
+    fun attach(layout: VideoView007) {
         if (attachedLayout === layout) return
-        if (attachedLayout != null) mp.detachViews()
         attachedLayout = layout
-        textureMode = videoRot != 0
-        mp.attachViews(layout, null, true, textureMode)
-        showOnlyMode(layout)
+        val ps = store.current.settings
+        layout.scale = scale
+        layout.useTexture(videoRot != 0 || pictureFilterOn)
+        val (c, b, g) = highlightTone(ps.pictureHighlights)
+        layout.setColour(pictureFilterOn, ps.pictureHue, ps.pictureSat, c, b, g)
+        layout.subs.style = store.current.subStyle
+        layout.setVideoSize(rawVideoW, rawVideoH, videoPar)
+        val it0 = _state.value.item
+        if (it0 != null && !it0.isMusic && !it0.isRadio) videoOutTo(layout.active)
+        main.removeCallbacks(subTick); main.post(subTick)
         refreshSurface()
-        checkPicture("view attached")
     }
 
-    /** Fresh surfaces for the same view (after it was off screen). */
-    fun reattach(layout: VLCVideoLayout) {
+    /** The same view back on screen (PiP, multi-window): its surface given to engine007 again. */
+    fun reattach(layout: VideoView007) {
         if (attachedLayout !== layout) return
         main.post {
-            try { mp.detachViews(); mp.attachViews(layout, null, true, textureMode); showOnlyMode(layout) } catch (_: Throwable) {}
+            val it0 = _state.value.item
+            if (it0 != null && !it0.isMusic && !it0.isRadio) { videoOutTo(null); videoOutTo(layout.active) }
             refreshSurface()
-            checkPicture("view back on screen")
         }
     }
 
-    // ---------- picture recovery ----------
-    // libVLC makes the picture output once, when the video starts. If the video view isn't there at that moment
-    // (the video player screen still opening, e.g. after a song in the same list) or its surface is taken away while
-    // playing, libVLC logs "can't get Video Surface" and the video goes on with sound only. The picture is then
-    // brought back by re-opening the video at the same spot, once per video.
-    private var pictureRecovered: String? = null
-    private var voutNow = 0
-
-    private fun checkPicture(why: String, delayMs: Long = 700) {
-        main.postDelayed({
-            val s = _state.value; val item = s.item ?: return@postDelayed
-            if (item.isMusic || item.isRadio || attachedLayout == null || stopping || endHandled) return@postDelayed
-            val count = voutNow
-            if (count > 0 || !(eIsPlaying || s.buffering < 100f)) return@postDelayed
-            if (pictureRecovered == item.uri) return@postDelayed
-            pictureRecovered = item.uri
-            android.util.Log.w("PlayerController", "video without picture ($why): re-opening at the same spot")
-            ServerLog.log("video", "play", "VOUT", "", false, "Picture missing ($why) for ${item.title}: re-opened at the same spot")
-            reloadVideo()
-        }, delayMs)
-    }
-
-    fun detach(layout: VLCVideoLayout) {
+    fun detach(layout: VideoView007) {
         if (attachedLayout === layout) {
-            mp.detachViews()
+            videoOutTo(null)
             attachedLayout = null
+            main.removeCallbacks(subTick)
         }
     }
 
@@ -3558,7 +3050,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             // A pause is "paused", and a stop you asked for sets "stopping", so neither counts.
             if (!endHandled && !stopping && s.item != null && !s.item.isRadio && lastTick > 0) {
                 val ps = try { eState } catch (_: Throwable) { -1 }
-                if (ps == IMedia.State.Ended || ps == IMedia.State.Stopped) { handleEnd(_state.value); main.postDelayed(this, 1_000); return }
+                if (ps == STATE_STOPPED && !_state.value.isPlaying) { handleEnd(_state.value); main.postDelayed(this, 1_000); return }
             }
             try { netStallCheck(s) } catch (_: Exception) {}
             if (!endHandled && !stopping && s.isPlaying && s.item != null && !s.item.isRadio) {
@@ -3575,149 +3067,12 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     init { main.postDelayed(endWatch, 1_000) }
 
-    // ---------- events ----------
-
-    private fun onEvent(ev: MediaPlayer.Event) {
-        val s = _state.value
-        when (ev.type) {
-            MediaPlayer.Event.Playing -> {
-                app.prj007.App.everPlayed = true
-                _state.value = s.copy(isPlaying = true, error = "", ended = false, buffering = 100f, userPaused = false)
-                failsInRow = 0
-                // A video that started without its picture (no view / no surface at that moment) is re-opened once.
-                if (s.item != null && !s.item.isMusic && !s.item.isRadio) checkPicture("video started", 1_500)
-                if (startPaused) { startPaused = false; appVolOut(appVolume * fadeK); pause() }   // "Load": ready, not playing
-                // Every (re)start of playback — also resuming a paused video — re-applies the sound settings,
-                // so volume / preamp / balance always act at once, not only after some other action.
-                if (!ducked) eSetVolume((100 * fadeK).toInt())
-                appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
-                applySoundChain()
-                if (pendingSeek > 500) { eSetTime(pendingSeek) }   // continue exactly where it was (RG button, engine restarts…)
-                pendingSeek = -1
-                if (!offsetsApplied) {
-                    offsetsApplied = true; applyStoredOffsets()
-                    watchSound()
-                    // Successful opens are logged too, so each server page shows what worked, not only failures.
-                    s.item?.takeIf { !it.isRadio && it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") }?.let { item ->
-                        ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, true,
-                            "Playing ${item.title}" + if (triedBridge) " (through the app's SMB bridge)" else "")
-                    }
-                }
-                refreshTracks()
-                readMeta()
-            }
-            MediaPlayer.Event.Paused -> { _state.value = s.copy(isPlaying = false); saveProgress() }
-            MediaPlayer.Event.Stopped -> {
-                _state.value = s.copy(isPlaying = false)
-                // Some files end with "stopped" instead of "end reached" — also well before the length their header claims
-                // (VBR files, a damaged end). Nobody asked to stop (that sets "stopping"), so it is the end of the song:
-                // go on with the next one instead of halting the queue.
-                if (!endHandled && !stopping && s.item != null && !s.item.isRadio) handleEnd(s)
-            }
-            MediaPlayer.Event.EndReached -> { handleEnd(s) }
-            MediaPlayer.Event.TimeChanged -> {
-                lastTick = System.currentTimeMillis(); _state.value = s.copy(time = ev.timeChanged)
-                if (s.isPlaying) { toneTick(lastTick); if (NativeAudio.active || m3Active) clipTick(lastTick) }
-                // A NAS song playing on is proof its NAS answers (08:54): noted every 10 s, no network check needed.
-                val it0 = s.item
-                if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {
-                    nasSeenAt = lastTick; try { app.prj007.sources.library.NetIndex.sawWorking(it0) } catch (_: Exception) {}
-                }
-            }
-            MediaPlayer.Event.LengthChanged -> {
-                _state.value = s.copy(length = ev.lengthChanged)
-                s.item?.let { if (it.endMs <= 0) QueueLength.noteLength(it.uri, ev.lengthChanged) }
-            }
-            MediaPlayer.Event.Buffering -> _state.value = s.copy(buffering = ev.buffering)
-            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> refreshTracks()
-            MediaPlayer.Event.Vout -> {
-                val before = voutNow; voutNow = ev.voutCount
-                refreshTracks(); refreshSurface()
-                // The picture went away while the video plays on (surface lost): bring it back.
-                if (before > 0 && voutNow == 0) checkPicture("picture output lost", 1_500)
-            }
-            MediaPlayer.Event.EncounteredError -> {
-                val item = s.item
-                // libVLC can't open some SMB servers (SMB1-only): retry once through the in-app bridge.
-                if (item != null && item.uri.startsWith("smb://") && !triedBridge && store.current.settings.allowSmb1) {
-                    triedBridge = true
-                    ServerLog.log(item.uri, "play", "SMB", item.user, false, "libVLC could not open the file, retrying through the app's SMB bridge")
-                    main.post {
-                        stopping = true
-                        val m = makeMedia(item, _state.value, useBridge = true)
-                        mp.setMedia(m); m.release(); ePlay()
-                        main.postDelayed({ stopping = false }, 500)
-                    }
-                } else if (item != null && !item.isRadio && (item.uri.startsWith("smb://") || item.uri.startsWith("http")) && netRetries < 2 && !stopping) {
-                    // 2026-11-28 request 35: a network hiccup (NAS busy, Wi-Fi blip) is retried silently — the item is
-                    // reopened at its place after 2 s, then 5 s — before it counts as failed and the queue moves on.
-                    netRetries++; netRetryUri = item.uri
-                    val at = (_state.value.time).coerceAtLeast(0)
-                    ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, false,
-                        "${item.title}: read failed — trying again at ${at / 1000} s ($netRetries of 2, nothing shown)")
-                    main.postDelayed({
-                        if (_state.value.item?.uri == item.uri && !endHandled) startItem(_state.value.index, at)
-                    }, if (netRetries == 1) 2_000L else 5_000L)
-                } else if (item != null && item.uri.startsWith("content://") && !triedOtherWay) {
-                    // Phone / SD card file libVLC couldn't open: once more the other way (path ↔ file handle).
-                    triedOtherWay = true
-                    val way = if (phoneByPath) "its path" else "a file handle"
-                    phoneByPath = !phoneByPath
-                    ServerLog.log("phone", "play", "FILE", "", false, "libVLC could not open ${item.title} by $way, retrying the other way",
-                        app.prj007.sources.library.PhysicalPath.of(context, item))
-                    main.post {
-                        stopping = true
-                        val old = currentPfd; currentPfd = null
-                        try {
-                            val m = makeMedia(item, _state.value, useBridge = false)
-                            mp.setMedia(m); m.release(); ePlay()
-                        } catch (e: Exception) {
-                            _state.value = _state.value.copy(isPlaying = false, error = "Can't open ${item.title}: ${e.message ?: e.javaClass.simpleName}")
-                        }
-                        try { old?.close() } catch (_: Exception) {}
-                        main.postDelayed({ stopping = false }, 500)
-                    }
-                } else if (item != null && !item.isMusic && !item.isRadio && attachedLayout != null && VideoAuto.manualDecoder(item.uri).ifEmpty { store.current.settings.videoDecoder } == "auto" &&
-                    !VideoAuto.software(item.uri) && VideoAuto.mayReopen(item.uri)) {
-                    // Hardware decoder failed on this video: once more with the software decoder (kept for this file).
-                    VideoAuto.markSoftware(item.uri)
-                    val at = eTime.coerceAtLeast(0)
-                    main.post { startItem(_state.value.index, at) }
-                } else {
-                    if (item != null && item.uri.startsWith("content://")) ServerLog.log("phone", "play", "FILE", "", false,
-                        "libVLC could not open ${item.title} (by path and by file handle)" + if (cardMissing(item)) ": SD card not available" else "",
-                        app.prj007.sources.library.PhysicalPath.of(context, item))
-                    // A phone file that can't be opened either way (card present): unreadable — hidden from now on (01:08).
-                    if (item != null && item.uri.startsWith("content://") && !cardMissing(item)) {
-                        app.prj007.sources.Ignore.markUnreadable(item.uri)
-                        encryptedNote()
-                    }
-                    if (item != null && !item.uri.startsWith("content://")) ServerLog.log(item.uri, "play", item.uri.substringBefore("://").uppercase(), item.user, false, "Could not play ${item.title}")
-                    _state.value = s.copy(isPlaying = false, error = "Could not play this item")
-                    // A song that fails (can't open, or breaks near its end) doesn't halt the queue: go on with the next one.
-                    // Several failures in a row (server gone…) stop instead of racing through the whole list.
-                    if (item != null && !item.isRadio && !endHandled && !stopping) {
-                        failsInRow++
-                        if (failsInRow < 5) main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 1_000)
-                        else askAfterFails(item)
-                    }
-                }
-            }
-        }
-    }
-
+    /** Artist / album the file's own tags give (when the list didn't have them). */
     private fun readMeta() {
         try {
-            val m = mp.media ?: return
-            val artist = m.getMeta(IMedia.Meta.Artist, true)?.trim().orEmpty()
-            val album = m.getMeta(IMedia.Meta.Album, true)?.trim().orEmpty()
-            val art = m.getMeta(IMedia.Meta.ArtworkURL, true)?.trim().orEmpty()
-            m.release()
+            val (artist, album) = m3.tagsNow()
             val s = _state.value
-            _state.value = s.copy(
-                metaArtist = s.metaArtist.ifEmpty { artist }, metaAlbum = s.metaAlbum.ifEmpty { album },
-                artworkUrl = s.artworkUrl.ifEmpty { if (s.item?.let { artBanned(it, art) } == true) "" else art },
-            )
+            _state.value = s.copy(metaArtist = s.metaArtist.ifEmpty { artist }, metaAlbum = s.metaAlbum.ifEmpty { album })
         } catch (_: Exception) {
         }
     }
@@ -3732,7 +3087,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (item.isMusic || item.isRadio) return
         val next = (videoRot + 90) % 360
         if (next == 0) VideoAuto.edit0(item.uri, "rot") else VideoAuto.setInt(item.uri, "rot", next)
-        reloadVideo()
+        // engine007: the view itself is turned (TextureView), live — no reopen.
+        videoRot = next
+        rotNow.value = next
+        attachedLayout?.let { v -> v.useTexture(videoRot != 0 || pictureFilterOn); videoOutTo(v.active) }
+        refreshTracks()
     }
 
     /** Rotation stored in the playing phone video (0 / 90 / 180 / 270), read with Android's own reader; null = unknown. */
@@ -3755,40 +3114,35 @@ class PlayerController(internal val context: Context, internal val store: Store)
         }.start()
     }
 
-    /** Deinterlacing applied to the playing video. */
-    private var deintOn = false
-    /** Decoder used for the playing video: "hw" (hardware, software only if libVLC must) or "sw". */
+    /** Decoder used for the playing video: "hw" (the phone's decoder; FFmpeg when it can't) or "sw" (FFmpeg first). */
     private var decoderNow = "hw"
+    /** The picture as engine007 reports it: size in pixels and pixel shape. */
+    private var rawVideoW = 0
+    private var rawVideoH = 0
+    private var videoPar = 1f
 
-    /**
-     * What the playing video uses now (for Settings → Video): decoder, deinterlacing and its encoding, or null when
-     * no video is playing.
-     */
     /** Video format check: the video view in use (null when no video player is open). */
-    val videoLayout: VLCVideoLayout? get() = attachedLayout
+    val videoLayout: VideoView007? get() = attachedLayout
 
     /** Video format check: everything that decides the picture's size and shape, as label → value. */
     fun formatDiag(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         val s = _state.value
         out += "File" to (s.item?.title ?: "-")
-        val vt = try { mp.currentVideoTrack } catch (_: Throwable) { null }
-        if (vt != null) {
-            out += "libVLC track size" to "${vt.width} × ${vt.height}"
-            out += "Pixel aspect (SAR)" to "${vt.sarNum}:${vt.sarDen}"
-            out += "libVLC orientation flag" to "${vt.orientation} (0 TopLeft … 4 LeftTop, 5 LeftBottom, 6 RightTop, 7 RightBottom)"
-            val dw = if (vt.sarNum > 0 && vt.sarDen > 0) vt.width.toDouble() * vt.sarNum / vt.sarDen else vt.width.toDouble()
-            out += "Track aspect (SAR applied, not turned)" to (if (vt.height > 0) "%.4f".format(java.util.Locale.US, dw / vt.height) else "-")
-        } else out += "libVLC track" to "none"
+        val vf = if (m3Active) m3.videoFormat() else null
+        if (vf != null) {
+            out += "Stored size" to "${vf.width} × ${vf.height}"
+            out += "Pixel aspect" to "%.4f".format(java.util.Locale.US, vf.pixelWidthHeightRatio)
+            out += "Stored rotation" to "${vf.rotationDegrees}°"
+        } else out += "Video track" to "none"
+        out += "engine007 picture size" to "$rawVideoW × $rawVideoH (pixel aspect %.4f)".format(java.util.Locale.US, videoPar)
         out += "File rotation (Android reader)" to (fileRot?.toString() ?: "unknown")
         out += "Rotate button" to "$videoRot°"
         out += "App picture size (videoW × videoH)" to "${s.videoW} × ${s.videoH}" +
             if (s.videoW > 0 && s.videoH > 0) " (aspect %.4f)".format(java.util.Locale.US, s.videoW.toDouble() / s.videoH) else ""
         out += "Format chosen" to scale.name
-        out += "Format given to libVLC" to vlcScale.name
-        out += "libVLC aspect ratio" to (try { mp.aspectRatio ?: "(none)" } catch (_: Throwable) { "?" })
-        out += "libVLC scale" to (try { "%.4f".format(java.util.Locale.US, mp.scale) } catch (_: Throwable) { "?" })
-        out += "Decoder" to decoderNow
+        out += "Drawn on" to if (attachedLayout?.textureMode == true) "TextureView" else "SurfaceView"
+        out += "Decoder" to decoderNow + (if (m3Active) " · " + m3.videoDecoderName() else "")
         return out
     }
 
@@ -3796,65 +3150,49 @@ class PlayerController(internal val context: Context, internal val store: Store)
     fun videoNow(): VideoNow? {
         val it0 = _state.value.item ?: return null
         if (it0.isMusic || it0.isRadio) return null
-        val vt = try { mp.currentVideoTrack } catch (_: Throwable) { null }
-        return VideoNow(decoderNow == "sw", deintOn, vt?.codec?.trim().orEmpty(), vt?.width ?: 0, vt?.height ?: 0)
+        val vf = if (m3Active) m3.videoFormat() else null
+        val soft = m3Active && m3.videoDecoderName().startsWith("ffmpeg")
+        return VideoNow(soft || decoderNow == "sw", false, (vf?.codecs ?: vf?.sampleMimeType?.substringAfter('/')).orEmpty(), vf?.width ?: 0, vf?.height ?: 0)
     }
 
     private fun refreshTracks() {
-        val a = mp.audioTracks?.map { Track(it.id, it.name ?: "Track ${it.id}") } ?: emptyList()
-        val sp = mp.spuTracks?.map { Track(it.id, it.name ?: "Track ${it.id}") } ?: emptyList()
-        val vt = mp.currentVideoTrack
-        // Displayed size: pixel aspect (anamorphic DVDs/TV) and rotation (phone-shot videos) included.
+        val it0 = _state.value.item
+        val video = it0 != null && !it0.isMusic && !it0.isRadio
+        val at = if (m3Active && video) m3.audioTracks() else emptyList()
+        val tt = if (m3Active && video) m3.textTracks() else emptyList()
+        val a = if (at.isEmpty()) emptyList() else listOf(Track(-1, "Off")) + at.map { Track(it.id, it.name) }
+        val sp = if (!video) emptyList() else listOf(Track(-1, "Off")) + tt.map { Track(it.id, it.name) } +
+            subFiles.mapIndexed { i, f -> Track(SUB_FILE_ID + i, f.name) }
+        val selA = at.firstOrNull { it.selected }?.id ?: if (at.isEmpty()) -1 else _state.value.audioTrack
+        val selT = tt.firstOrNull { it.selected }?.id
+        val spu = when {
+            subTrack != null -> SUB_FILE_ID + (subTrack?.let { subFiles.indexOf(it) } ?: 0).coerceAtLeast(0)
+            selT != null -> selT
+            else -> -1
+        }
+        // Displayed size: pixel aspect (anamorphic DVDs / TV) and the Rotate button included (engine007 turns
+        // phone-shot videos by their stored rotation itself).
         var dw = _state.value.videoW; var dh = _state.value.videoH
-        if (vt != null && vt.width > 0 && vt.height > 0) {
-            dw = if (vt.sarNum > 0 && vt.sarDen > 0) (vt.width.toLong() * vt.sarNum / vt.sarDen).toInt() else vt.width
-            dh = vt.height
-            // Turned 90° / 270° when recorded (phone videos): the file's own rotation as Android reads it (phone
-            // files), else the rotation flag libVLC reports — LeftTop…RightBottom.
-            val turned = fileRot?.let { it == 90 || it == 270 } ?: (vt.orientation >= 4)
-            if (turned && dw > dh) { val t = dw; dw = dh; dh = t }
-            if (videoRot == 90 || videoRot == 270) { val t = dw; dw = dh; dh = t }   // turned with the Rotate button
+        if (rawVideoW > 0 && rawVideoH > 0) {
+            dw = (rawVideoW * videoPar).toInt(); dh = rawVideoH
+            if (videoRot == 90 || videoRot == 270) { val t = dw; dw = dh; dh = t }
         }
         val sizeChanged = dw != _state.value.videoW || dh != _state.value.videoH
         _state.value = _state.value.copy(
-            audioTracks = a, spuTracks = sp, audioTrack = mp.audioTrack, spuTrack = mp.spuTrack,
+            audioTracks = a, spuTracks = sp, audioTrack = selA, spuTrack = spu,
             videoW = dw, videoH = dh,
             length = if (eLength > 0) eLength else _state.value.length,
         )
         if (sizeChanged) refreshSurface()
         restoreTracks()
-        // Settings → Video "Automatic": learn from the video's encoding; re-open once the right way if needed.
-        val it0 = _state.value.item
-        if (vt != null && it0 != null && !it0.isMusic && !it0.isRadio) {
-            val ps = store.current.settings
-            val decA = VideoAuto.manualDecoder(it0.uri).ifEmpty { ps.videoDecoder } == "auto"
-            val diA = VideoAuto.manualDeinterlace(it0.uri).ifEmpty { ps.videoDeinterlace } == "auto"
-            if ((decA || diA) && VideoAuto.learn(it0.uri, vt, decA, diA, deintOn))
-                main.postDelayed({ if (_state.value.item?.uri == it0.uri) reloadVideo() }, 300)
-        }
     }
 
-    /** Radio "now playing" (ICY metadata) changes without any player event, so read it every few seconds. */
+    /** Every few seconds: the sleep timer's end (radio "now playing" comes from engine007's own callback). */
     private val metaPoller: Runnable = object : Runnable {
         override fun run() {
             try {
                 val s = _state.value
                 if (s.sleepUntil > 0 && System.currentTimeMillis() >= s.sleepUntil) sleepStop()
-                val item = s.item
-                if (item != null && item.isRadio && !m3Active) {     // engine007: its own callback (m3Meta)
-                    val m = mp.media
-                    // The song the station announces (stream tags), and the station's own announced name.
-                    // Some streams put the song into the title field instead: "Artist - Song" there counts as the song.
-                    val title = m?.getMeta(IMedia.Meta.Title, true)?.trim().orEmpty().takeIf { !it.contains("://") } ?: ""
-                    val np0 = m?.getMeta(IMedia.Meta.NowPlaying, true)?.trim().orEmpty()
-                    val np = np0.ifEmpty { if (splitNowPlaying(title).first.isNotEmpty()) title else "" }
-                    val sn = title.takeIf { it != np } ?: ""
-                    m?.release()
-                    if (np != s.nowPlaying || sn != s.stationName) {
-                        _state.value = _state.value.copy(nowPlaying = np, stationName = sn)
-                        if (np != s.nowPlaying) radioSongChanged(item, np)
-                    }
-                }
             } catch (_: Exception) {
             }
             main.postDelayed(this, Idle.period(main, this, 3000))
@@ -3964,6 +3302,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
     val position: Long get() = eTime
 }
 
+
+/** engine007's play states (the end watch, the players' callers). */
+internal const val STATE_PLAYING = 3
+internal const val STATE_PAUSED = 4
+internal const val STATE_STOPPED = 5
+/** Subtitle files added to a video get track ids from here on (below: the tracks inside the video). */
+internal const val SUB_FILE_ID = 1000
 
 /** "Artist - Title" as stations announce it → (artist, title); anything else → ("", whole text). */
 fun splitNowPlaying(np: String): Pair<String, String> {

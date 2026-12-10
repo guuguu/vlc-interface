@@ -23,12 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.videolan.libvlc.Dialog
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.interfaces.IMedia
-import org.videolan.libvlc.util.VLCVideoLayout
 import kotlin.math.log10
 import kotlin.math.pow
 
@@ -59,14 +53,9 @@ internal fun PlayerController.notePause() {
  */
 @Volatile internal var pausedSince = 0L
 internal fun PlayerController.freshOutputBeforePlay() {
-    val since = pausedSince
     pausedSince = 0L
     // engine007: its corrections put on again before the sound (this used to return before them).
-    if (m3Active) { applySoundChain(); return }
-    if (!NativeAudio.active) { if (store.current.settings.soundEngine != "libvlc") main.postDelayed({ if (!NativeAudio.active) applySoundEngine() }, 300); return }
-    if (since > 0L && System.currentTimeMillis() - since > 2_000) NativeAudio.outputChanged()
     applySoundChain()
-    main.postDelayed({ watchSound() }, 300)
 }
 
 internal fun PlayerController.restoreAfterNote() {

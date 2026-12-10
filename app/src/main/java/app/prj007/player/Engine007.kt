@@ -43,7 +43,10 @@ import kotlin.math.sqrt
  * MP3, AAC / M4A, Opus, Vorbis, WAV …); the app's sound processing — the same as in the app's native engine (prj007audio.c):
  * level and balance (Preamp, ReplayGain, per-output Preamp), the 10 Loudness bands, the Treble band (shelf / peak) and
  * a limiter on overs — runs on every buffer in [AppDsp]. NAS songs come through the app's own SMB / SFTP bridges
- * (local HTTP), phone songs by their content address. Radio and videos stay on libVLC until steps 2 and 3.
+ * (local HTTP), phone songs by their content address. Step 3 (2026-12-10, libVLC removed): videos too, and FFmpeg
+ * inside it for what Android can't do — containers (FfDemux), sound and picture codecs (FfAudio / FfVideo renderers,
+ * after Android's own), songs in formats only FFmpeg reads (ffwav). Subtitles: text tracks inside the video (Media3)
+ * and subtitle files (Subs007), drawn by the app's own view.
  */
 @UnstableApi
 class Engine007(private val ctx: Context, private val cb: Callbacks) {
@@ -62,6 +65,14 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         fun m3Note(msg: String, ok: Boolean)
         /** Gapless (2026-12-08 22:29): the song queued with [setNext] took over, sample to sample, without an end. */
         fun m3Advanced() {}
+        /** Video (2026-12-10): the picture's size and pixel shape. */
+        fun m3Video(w: Int, h: Int, pixelRatio: Float) {}
+        /** Video: the first picture is on the screen. */
+        fun m3FirstFrame() {}
+        /** The tracks (sound, subtitles) known or chosen changed. */
+        fun m3Tracks() {}
+        /** Subtitles inside the video: the text to show now ("" = none). */
+        fun m3Cues(text: String) {}
     }
 
     val dsp = AppDsp()
@@ -82,11 +93,32 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         // 24-bit: the decoder hands over float samples (FLAC 24-bit etc. kept whole), the app's processing works on them
         // and a float track goes to Android's mixer. 16-bit: 16-bit samples, processed in float, dithered back to 16.
         // The processing sits in the output sink itself (DspSink), in front of Media3's own steps, in both modes.
+        val soft = softwareVideo
+        app.prj007.player.ff.FfDemux.init(ctx)
         val rf = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp,
-                    { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } })
+                    { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } }).also { sink = it; it.syncUs = syncUs }
+            // FFmpeg after Android's own decoders: used for what the phone can't decode (2026-12-10).
+            override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                                             enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: Handler,
+                                             eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
+                super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
+                if (app.prj007.player.ff.FfNative.available()) out.add(app.prj007.player.ff.FfAudio.Renderer(eventHandler, eventListener, audioSink))
+            }
+            // Pictures: FFmpeg after the phone's decoders — or before them ("software" decoding for this video).
+            override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                                             enableDecoderFallback: Boolean, eventHandler: Handler,
+                                             eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener, allowedVideoJoiningTimeMs: Long,
+                                             out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
+                super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
+                if (app.prj007.player.ff.FfNative.available()) {
+                    val r = app.prj007.player.ff.FfVideo.Renderer(allowedVideoJoiningTimeMs, eventHandler, eventListener, 50)
+                    if (soft) out.add(0, r) else out.add(r)
+                }
+            }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setEnableAudioFloatOutput(hi)
+            .setEnableDecoderFallback(true)
         // Network: the app's name, http ↔ https redirects followed (many stations redirect), 10 s to connect, 15 s per read.
         val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
@@ -97,7 +129,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         val p = ExoPlayer.Builder(ctx, rf).setLooper(Looper.getMainLooper())
             // Short network blips ride on the buffer: a read that fails is retried up to 6 times (growing waits) before
             // the stream counts as lost (radio: then the reconnect / next-station rules).
-            .setMediaSourceFactory(DefaultMediaSourceFactory(tapped).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(tapped, app.prj007.player.ff.FfDemux.Factory()).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6)))
             // Starts after 1.5 s of sound in hand (Media3: 2.5 s), 3 s after running dry (5 s); up to 50 s kept ahead.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_500, 3_000).build())
             .build()
@@ -128,6 +160,15 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
                 cb.m3Error(msg, io)
             }
             override fun onMetadata(metadata: Metadata) { if (radio) radioMeta(metadata) }
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) cb.m3Video(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
+            }
+            override fun onRenderedFirstFrame() { cb.m3FirstFrame() }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { cb.m3Tracks() }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                val t = cueGroup.cues.mapNotNull { it.text?.toString()?.trim()?.takeIf { x -> x.isNotEmpty() } }.joinToString("\n")
+                cb.m3Cues(t)
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Gapless: the queued song took over by itself (not a seek or a new open) — the one before leaves the list.
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || radio) return
@@ -138,16 +179,115 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
                 noteLength(p)
             }
         })
+        p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                videoDecoder = decoderName
+            }
+        })
         exo = p
         applyVol()
         preferred?.let { p.setPreferredAudioDevice(it) }
+        applyVideoOut(p)
         return p
+    }
+
+    // ---------- video (engine step 3, 2026-12-10: libVLC removed) ----------
+
+    /** Where the picture goes: a SurfaceView, a TextureView or nothing (songs, radio, the video screen closed). */
+    private var videoOut: android.view.View? = null
+    fun setVideoOut(v: android.view.View?) {
+        if (videoOut === v) return
+        videoOut = v
+        exo?.let { applyVideoOut(it) }
+    }
+    private fun applyVideoOut(p: ExoPlayer) {
+        when (val v = videoOut) {
+            is android.view.SurfaceView -> p.setVideoSurfaceView(v)
+            is android.view.TextureView -> p.setVideoTextureView(v)
+            else -> p.clearVideoSurface()
+        }
+    }
+
+    /** FFmpeg decodes the picture before the phone's decoders (Settings → Video → Decoding, or learnt per video). */
+    @Volatile var softwareVideo = false
+        private set
+    /** Takes effect at the next [open]: the player is rebuilt with the decoders in the new order. */
+    fun setSoftwareVideo(on: Boolean) {
+        if (on == softwareVideo) return
+        softwareVideo = on
+        val p = exo ?: return
+        stopTicks(); p.release(); exo = null
+    }
+
+    /** Sound sync for videos (Bluetooth): the sound later (+) or earlier (−) than the picture, in µs. */
+    @Volatile private var syncUs = 0L
+    private var sink: DspSink? = null
+    fun setAudioDelayUs(us: Long) { syncUs = us; sink?.syncUs = us }
+
+    /** A track for the player's menus: [id] is its place among the tracks of its kind. */
+    class Track(val id: Int, val name: String, val language: String, val selected: Boolean, val format: Format)
+
+    private fun tracksOf(type: Int): List<Pair<androidx.media3.common.Tracks.Group, Int>> {
+        val p = exo ?: return emptyList()
+        val out = ArrayList<Pair<androidx.media3.common.Tracks.Group, Int>>()
+        for (g in p.currentTracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) { if (g.isTrackSupported(i, true)) out.add(Pair(g, i)) }
+        }
+        return out
+    }
+    private fun trackList(type: Int): List<Track> = tracksOf(type).mapIndexed { k, (g, i) ->
+        val f = g.getTrackFormat(i)
+        val lang = f.language?.takeIf { it != "und" }.orEmpty()
+        val name = listOf(f.label.orEmpty(), langName(lang), codecLabel(f), if (f.channelCount > 2) "${f.channelCount} ch" else "")
+            .filter { it.isNotBlank() }.distinct().joinToString(" · ").ifEmpty { "Track ${k + 1}" }
+        Track(k, name, lang, g.isTrackSelected(i), f)
+    }
+    private fun langName(code: String): String = if (code.isEmpty()) "" else try { java.util.Locale(code).displayLanguage.ifEmpty { code } } catch (_: Exception) { code }
+    private fun codecLabel(f: Format): String {
+        val m = (f.codecs ?: f.sampleMimeType ?: "").lowercase()
+        return when {
+            "ac3" in m || "ac-3" in m -> "Dolby Digital"; "eac3" in m || "ec-3" in m -> "Dolby Digital+"; "dts" in m || "dca" in m -> "DTS"
+            "true-hd" in m || "truehd" in m -> "TrueHD"; "mp4a" in m || "aac" in m -> "AAC"; "opus" in m -> "Opus"; "vorbis" in m -> "Vorbis"
+            "flac" in m -> "FLAC"; "mpeg" in m || "mp3" in m -> "MP3"; "wma" in m -> "WMA"; "subrip" in m || "srt" in m -> "SRT"
+            "ssa" in m || "ass" in m -> "SSA"; "vtt" in m -> "WebVTT"; "tx3g" in m -> "MP4 text"; else -> ""
+        }
+    }
+    fun audioTracks(): List<Track> = trackList(C.TRACK_TYPE_AUDIO)
+    fun textTracks(): List<Track> = trackList(C.TRACK_TYPE_TEXT).filter { MimeTypes.isText(it.format.sampleMimeType) || it.format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES }
+    /** The picture's format (codec, size, frame rate …) of the item playing; null for sound only. */
+    fun videoFormat(): Format? = exo?.videoFormat
+    fun audioFormat(): Format? = exo?.audioFormat
+    /** Frames dropped (late) since the item started, for the video details. */
+    fun droppedFrames(): Int = exo?.videoDecoderCounters?.droppedBufferCount ?: 0
+    fun shownFrames(): Int = exo?.videoDecoderCounters?.renderedOutputBufferCount ?: 0
+    fun videoDecoderName(): String = videoDecoder
+    @Volatile private var videoDecoder = ""
+
+    private fun select(type: Int, id: Int) {
+        val p = exo ?: return
+        val b = p.trackSelectionParameters.buildUpon()
+        if (id < 0) { b.setTrackTypeDisabled(type, true) }
+        else {
+            val t = tracksOf(type).getOrNull(id) ?: return
+            b.setTrackTypeDisabled(type, false).setOverrideForType(androidx.media3.common.TrackSelectionOverride(t.first.mediaTrackGroup, t.second))
+        }
+        p.trackSelectionParameters = b.build()
+    }
+    fun selectAudio(id: Int) = select(C.TRACK_TYPE_AUDIO, id)
+    fun selectText(id: Int) = select(C.TRACK_TYPE_TEXT, id)
+    /** A new item: no override of the item before, subtitles inside the video off until chosen (or marked to show). */
+    private fun resetTracks(video: Boolean) {
+        val p = exo ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !video)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !video).build()
     }
 
     private val tick = object : Runnable {
         override fun run() {
             val p = exo ?: return
-            cb.m3Time(p.currentPosition.coerceAtLeast(0))
+            cb.m3Time(p.currentPosition.coerceAtLeast(0) + clipBase)
             noteLength(p)
             main.postDelayed(this, 250)
         }
@@ -156,7 +296,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     private fun stopTicks() { main.removeCallbacks(tick) }
     private fun noteLength(p: ExoPlayer) {
         val d = p.duration
-        if (d != C.TIME_UNSET && d > 0 && d != lastLen) { lastLen = d; cb.m3Length(d) }
+        if (d != C.TIME_UNSET && d > 0 && d != lastLen) { lastLen = d; cb.m3Length(d + clipBase) }
     }
     private fun applyVol() { exo?.volume = (duck * appVol * fade).coerceIn(0f, 1f) }
 
@@ -205,18 +345,40 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         dsp.peaksAt(now, out)
     }
 
-    /** Opens [url] (http(s)://, content://, file path) at [startMs] and plays (or stays paused). */
-    fun open(url: String, startMs: Long, play: Boolean) {
+    /** Opens [url] (http(s)://, content://, file path, ffwav:// / ffdemux://) at [startMs] and plays (or stays paused). */
+    fun open(url: String, startMs: Long, play: Boolean, video: Boolean = false, clipFromMs: Long = -1, clipToMs: Long = -1) {
         radio = false; openGen++; RadioTap.leave()
-        openNow(url, startMs, play, hls = false)
+        isVideo = video
+        player(); resetTracks(video)
+        // A track inside a whole-album file (.cue, 2026-12-10 — was libVLC's start / stop times): only that part is
+        // played; its times stay counted from the file's start, as the app keeps them.
+        clipBase = if (clipFromMs > 0) clipFromMs else 0L
+        clipEnd = clipToMs
+        openNow(url, (startMs - clipBase).coerceAtLeast(0), play, hls = false)
     }
+    /** The part of the file played (cue tracks): where it starts and ends in the file (ms, ≤ 0 = whole file). */
+    @Volatile private var clipBase = 0L
+    @Volatile private var clipEnd = -1L
+    /** Artist and album the file's own tags give ("" when unknown). */
+    fun tagsNow(): Pair<String, String> {
+        val m = exo?.mediaMetadata ?: return "" to ""
+        return (m.artist ?: m.albumArtist)?.toString().orEmpty().trim() to m.albumTitle?.toString().orEmpty().trim()
+    }
+    /** The item open is a video. */
+    @Volatile var isVideo = false
+        private set
 
     private fun openNow(url: String, startMs: Long, play: Boolean, hls: Boolean) {
         val p = player()
         lastLen = -1L; lastUrl = url; lastHls = hls; nextUrl = null; dsp.nextDb = Float.NaN
         if (hls) RadioTap.leave()
         val uri = if (url.startsWith("/")) Uri.fromFile(java.io.File(url)) else Uri.parse(url)
-        val mi = MediaItem.Builder().setUri(uri).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) else if (url.startsWith("ffwav:")) setMimeType(MimeTypes.AUDIO_WAV) }.build()
+        val mi = MediaItem.Builder().setUri(uri).apply {
+            if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) else if (url.startsWith("ffwav:")) setMimeType(MimeTypes.AUDIO_WAV)
+            if (!hls && (clipBase > 0 || clipEnd > 0)) setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clipBase).setEndPositionMs(if (clipEnd > clipBase) clipEnd else C.TIME_END_OF_SOURCE).build())
+        }.build()
+        videoDecoder = ""
         p.setMediaItem(mi, startMs.coerceAtLeast(0))
         p.prepare()
         p.playWhenReady = play
@@ -245,7 +407,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
      * A station whose address gives a playlist without saying so in its name is read when the plain open fails.
      */
     fun openRadio(url: String, play: Boolean) {
-        radio = true; radioResolved = false; lastNp = ""; lastStation = ""
+        radio = true; radioResolved = false; lastNp = ""; lastStation = ""; isVideo = false; clipBase = 0L; clipEnd = -1L
+        player(); resetTracks(false)
         val gen = ++openGen
         RadioTap.leave(); RadioTap.overflowed = false; RadioTap.station = url
         // On mobile data an HLS station plays its lowest-bitrate version (data saved); on Wi-Fi the best one.
@@ -330,8 +493,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     val active: Boolean get() = exo?.let { it.playbackState != Player.STATE_IDLE } ?: false
     val isPlaying: Boolean get() = exo?.let { it.playWhenReady && (it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING) } ?: false
     val paused: Boolean get() = exo?.let { !it.playWhenReady && it.playbackState != Player.STATE_IDLE && it.playbackState != Player.STATE_ENDED } ?: false
-    val time: Long get() = exo?.currentPosition?.coerceAtLeast(0) ?: 0L
-    val length: Long get() = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: -1L
+    val time: Long get() = (exo?.currentPosition?.coerceAtLeast(0) ?: 0L) + clipBase
+    val length: Long get() = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it + clipBase } ?: -1L
 
     fun play() { exo?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.playWhenReady = true } }
     fun pause() { exo?.playWhenReady = false }
@@ -339,7 +502,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     fun seek(ms: Long) {
         // A seek's first buffers come with a "discontinuity" too: the next song's level must not be put on by them.
         dsp.nextDb = Float.NaN; nextLevelBlockUntil = System.currentTimeMillis() + 1_500
-        exo?.let { it.seekTo(it.currentMediaItemIndex, ms.coerceAtLeast(0)) }
+        exo?.let { it.seekTo(it.currentMediaItemIndex, (ms - clipBase).coerceAtLeast(0)) }
     }
 
     // ---------- gapless (2026-12-08 22:29) ----------
@@ -494,10 +657,16 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
         return done
     }
 
-    /** The playing position (in the buffers' time) each time the player asks — the meters read peaks at it. */
+    /** Videos (Bluetooth sync, 2026-12-10): the sound later (+) or earlier (−) than the picture, µs. */
+    @Volatile var syncUs = 0L
+
+    /**
+     * The playing position (in the buffers' time) each time the player asks — the meters read peaks at it. The
+     * picture follows this clock: told [syncUs] later, it shows its frames that much earlier against the sound.
+     */
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val p = super.getCurrentPositionUs(sourceEnded)
-        if (p != AudioSink.CURRENT_POSITION_NOT_SET) { dsp.posUs = p; dsp.posAtNs = System.nanoTime() }
+        if (p != AudioSink.CURRENT_POSITION_NOT_SET) { dsp.posUs = p; dsp.posAtNs = System.nanoTime(); return p + syncUs }
         return p
     }
 

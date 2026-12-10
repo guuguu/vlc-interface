@@ -28,7 +28,7 @@ object SettingHelp {
         // ---------------------------------------------------------------- Audio
         "Sound check" to "Measures what really happens to the song playing, on this phone, instead of guessing. Start it while a song plays; " +
             "it takes about 15 s. Songs, videos and radio stations (for live radio, decoding isn't compared: a live stream can't be read twice).\n\n" +
-            "Decoding: 10 s of what the decoder hands the app's sound processing (engine007, or libVLC and the app's output) are compared, sample by sample, with the same passage " +
+            "Decoding: 10 s of what the decoder hands the app's sound processing (engine007) are compared, sample by sample, with the same passage " +
             "decoded by Android's own decoder. 'Identical' means the file arrives exactly as it is.\n\n" +
             "Processing: what engine007 (or the app's output) sends to Android is compared with what it received — bit-identical, only a level change " +
             "(ReplayGain, preamp, volume), or more (tone, treble, limiter); and whether the sample rate is converted, and by whom.\n\n" +
@@ -61,7 +61,7 @@ object SettingHelp {
             "The players' Loudness slider and its \"(auto …)\" label show only the song's or station's own value. It acts on its own, whatever the players' sliders and ReplayGain are set to: it's always added in full (the sum may go past the slider's 15). App's own sound output only. Exported with \"Per output device sound\".",
         "Treble per device" to "Extra Treble for this output device only, on the players' Treble scale (−5 … +5, in half steps; 0 = none): e.g. a little more for dull headphones, less for bright speakers.\n\n" +
             "It's added to the sound whenever this device plays — songs, radio and videos — on top of the song's or station's own Treble, with the Treble band's filter (Settings → Audio → Treble band). The players' Treble slider still shows only the song's or station's own value. It acts on its own, whatever the players' sliders and ReplayGain are set to: it's always added in full (the sum may go past the slider's ±5).\n\n" +
-            "App's own sound output only (libVLC's output doesn't apply it). Exported with \"Per output device sound\".",
+            "In engine007's sound processing. Exported with \"Per output device sound\".",
         "Short alarm sound" to "The sound every short notification alarm plays: any of the phone's sounds (notification, alarm or ringtone sounds, and your own added to them), the default notification sound, or none. It plays on the phone's alarm volume (heard also with the phone on vibrate or silent), for the time set under it; music playing is lowered meanwhile.",
         "Short alarm vibration" to "How every short notification alarm vibrates: Off, Short (one 0.3 s buzz), Long (one 1.5 s buzz) or Pulses (short buzzes for as long as the sound plays). \"Try it\" plays the sound and the vibration as they are set.",
         "Long-press menus" to "How every long-press menu looks (songs, videos, folders, stations, the player's menus — and the search results): the text size, the font, how tall each entry is at least, and the space above and below each entry's text. The preview shows three entries as they'll look; Reset menus puts back the original look. The menu grows with its entries: as wide as the longest one needs (up to the screen's width) and as tall as they need (it scrolls only when the screen is full).\n\nA long press on any entry of an open menu still shows quick S / M / L / XL text sizes at its top.",
@@ -120,7 +120,7 @@ object SettingHelp {
         "Radio buffer" to "How many minutes of the playing station are kept. A song that started up to this long ago can still be saved whole, and a connection lost and back within this time keeps the recording going.\n\n" +
             "Longer buffers use more phone storage (about 1 MB per minute for MP3 stations, much more for FLAC). The buffer is deleted when you stop the radio or clear caches.",
         // ---------------------------------------------------------------- Network & VPN
-        "Allow SMB1" to "SMB1 is the oldest version of Windows file sharing; some old NAS and routers only speak it. On: the app can reach them, through its own SMB bridge when libVLC can't.\n\n" +
+        "Allow SMB1" to "SMB1 is the oldest version of Windows file sharing; some old NAS and routers only speak it. On: the app can reach them, through its own SMB client.\n\n" +
             "SMB1 isn't encrypted and has known weaknesses: fine on your home network, avoid it over the internet. Off: SMB1-only servers can't be opened.\n\nDefault: off.",
         "Spotify links" to "Song links (the ⋯ menu of a song) can include Spotify when you add the Client ID and Secret of a free Spotify developer app.\n\n" +
             "No Spotify login is needed and the keys stay on the phone (exported only with passwords). Without keys, links to other services still work.",
@@ -143,22 +143,6 @@ object SettingHelp {
         "ReplayGain" to "Every ReplayGain scan (loudness measurement): files done, and each file that had a problem, with the reason.",
         "Crashes" to "App crashes with their technical details, and why the app ended last time as Android reports it (killed for memory, battery, crash…). Useful to report a problem.",
         "Sound engine" to "The app's own sound output (AAudio): output switches, sample rates and problems, such as a device that refused a format.",
-        "Music engine" to "Which engine plays your songs.\n\n" +
-            "engine007 (default): prj007's own player (Android's Media3). Your sound settings act on every song — Preamp, ReplayGain, " +
-            "Loudness, Treble band, balance, the per-device values — and the stereo meters follow what you hear. NAS songs come " +
-            "through the app's own Samba / SFTP connection.\n\n" +
-            "libVLC: the engine of VLC, as in vlc interface — kept to compare by ear and as the safety net.\n\n" +
-            "A song engine007 can't play (a format the phone can't decode, such as APE, WavPack or DSD) goes to libVLC by " +
-            "itself, at the same place; the Sound engine log says which and why. The change applies from the next song.",
-        "Radio engine" to "Which engine plays radio stations.\n\n" +
-            "engine007 (default): plays Icecast / Shoutcast streams (MP3, AAC / AAC+, Ogg Vorbis / Opus, FLAC), .pls / .m3u / .xspf " +
-            "playlists and HLS stations. The song names come from the stream (as before); your sound settings and the stereo " +
-            "meters act on the station; short network blips are ridden out on the buffer; on mobile data an HLS station plays its " +
-            "lowest-bitrate version. The recording kept for saving songs reads the player's own connection — one download " +
-            "instead of two.\n\n" +
-            "libVLC: as in vlc interface (the recording then has its own connection).\n\n" +
-            "A station engine007 can't play goes to libVLC by itself; a lost connection follows the usual rules " +
-            "(reconnect every 5 s for the time set in Settings → Radio, then the next station). The change applies from the next station.",
         "engine007 output" to "How precisely engine007 hands the sound to Android after your sound settings.\n\n" +
             "24-bit (default): the song keeps its full resolution through Preamp, Loudness, Treble and ReplayGain; a 16-bit song " +
             "loses nothing either (it just travels in a bigger container).\n\n" +
@@ -236,7 +220,7 @@ object SettingHelp {
             "The data is everything the app downloaded while that item played (its stream, its cover, the recording kept for " +
             "saving radio songs — one download with engine007). Lines under 64 KB aren't written.",
         "Radio pictures" to "For each song a station announced: the picture found and from where, or what was searched without result.",
-        "Player" to "Songs skipped because they couldn't be found or reached, phone files libVLC couldn't open (with the way it tried: path or file handle), and every time the sound output picked in the app was released, with the reason.",
+        "Player" to "Songs skipped because they couldn't be found or reached, phone files that couldn't be played, and every time the sound output picked in the app was released, with the reason.",
         "Clear all caches" to "Deletes the radio buffer, songs being saved, radio pictures and temporary files, freeing their space now.\n\n" +
             "Settings, playlists, logs, saved songs and your files stay. Caches fill up again as you use the app.",
         // ---------------------------------------------------------------- Video
@@ -309,19 +293,14 @@ object SettingHelp {
             "The site limits downloads per day (more with a VIP account); when the limit is reached the app says so. " +
             "The key and the password are kept on the phone and left out of exported setups unless you give a passphrase.\n\n" +
             "With 'Auto-download missing subtitles' on, a film with none in your preferred languages gets one by itself a few seconds after it starts.",
-        "Video decoding" to "How videos are turned into pictures.\n\n" +
-            "Automatic: chosen for each video from its encoding — the phone's hardware decoder (fast, saves battery) when it can decode that codec " +
-            "at that size, otherwise the app's own software decoder; if the hardware fails on a video, it switches to software at once and keeps that " +
-            "for the file next time. "  +
-            "Hardware: only the phone's decoder — a file it can't handle shows an error instead of playing slowly. " +
-            "Software: only the app's decoder — try it when a video shows green, grey or garbled pictures, blocks or stripes on this phone; " +
+        "Video decoding" to "How videos are turned into pictures (engine007).\n\n" +
+            "Automatic: the phone's own decoder (fast, saves battery); a codec the phone can't decode (WMV / VC-1, RealVideo, Theora, " +
+            "MPEG-2 on many phones, old DivX / Xvid …) goes to FFmpeg inside engine007 by itself, and if the phone's decoder fails on a video, " +
+            "it switches to FFmpeg at once and keeps that for the file next time. " +
+            "Phone's decoder: the phone first (FFmpeg still takes what the phone can't decode at all). " +
+            "FFmpeg: FFmpeg first — try it when a video shows green, grey or garbled pictures, blocks or stripes on this phone; " +
             "it uses more battery and very large videos (4K) may stutter.\n\n" +
             "Changing it reopens the playing video at the same spot. Default: Automatic.",
-        "Deinterlacing" to "Old TV recordings, DVDs and some camcorder videos are 'interlaced': moving things show thin comb-like lines.\n\n" +
-            "Automatic: chosen for each video from its encoding — on for TV-style encodings (MPEG-2, DV, TV recordings .ts / .m2ts / .vob / .mpg " +
-            "at TV sizes), off for the rest so they keep the fastest hardware path; learnt per file. On: every video (only fields marked interlaced " +
-            "are smoothed, yadif 2×: full motion kept). Off: shown as they are.\n\n" +
-            "It uses more battery while such a video plays. Changing it reopens the playing video at the same spot. Default: Automatic.",
         "Visualisation instead of album pictures" to "The song and / or radio player show the visualisation, always, in the place of the album picture or station logo — " +
             "with the patterns, colours and frequencies chosen on this page.\n\n" +
             "Off: the album picture as usual (the visualisation still fills the place when no picture is found). Songs: only the song player. " +

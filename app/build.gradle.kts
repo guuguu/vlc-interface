@@ -102,12 +102,15 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    implementation("org.videolan.android:libvlc-all:3.7.6")
-    // engine007 (prj007's own engine) on Android Media3: music (step 1), radio (step 2).
+    // engine007 (prj007's own engine) on Android Media3: music (step 1), radio (step 2), videos (step 3, 2026-12-10 —
+    // libVLC removed); FFmpeg inside it (app/src/main/cpp/ffmpeg) for what Android can't decode.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")   // radio: HLS stations (step 2)
     implementation("androidx.media3:media3-extractor:1.5.1")       // ICY / ID3 metadata classes
     implementation("androidx.media3:media3-datasource:1.5.1")
+    implementation("androidx.media3:media3-decoder:1.5.1")        // FFmpeg sound / picture renderers (player/ff)
+    // FTP / FTPS listing (2026-12-10, was libVLC's browser).
+    implementation("commons-net:commons-net:3.11.1")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     // SFTP: the app's own client (modern SSH algorithms; BouncyCastle for Ed25519 / Curve25519 on Android).
     implementation("com.github.mwiede:jsch:0.2.21")

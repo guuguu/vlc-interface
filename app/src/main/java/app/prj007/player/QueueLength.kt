@@ -101,24 +101,9 @@ object QueueLength {
         // 2026-12-06 16:29: two network reads in a row that didn't finish (the NAS not sending files) → network lookups
         // rest 3 minutes; those items are asked again later.
         if (System.currentTimeMillis() < netRestUntil) { asked.remove(item.uri); return 0 }
-        val lib = App.instance.player.libVlc
-        val url = when {
-            u.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
-                val sa = app.prj007.sources.net.SftpAccess; val s = sa.viaSftp(item)!!
-                app.prj007.sources.net.Sftp.urlFor(sa.toSftp(s, u), sa.user(s), sa.pass(s))
-            }
-            u.startsWith("sftp://") -> app.prj007.sources.net.Sftp.urlFor(item, fill = false)
-            item.smbVersion == "SMB1" && u.startsWith("smb://") -> app.prj007.sources.net.SmbBridge.urlFor(u, "SMB1", item.user, item.password, item.domain)
-            else -> app.prj007.sources.net.VpnLink.route(u)
-        }
-        val m = org.videolan.libvlc.Media(lib, Uri.parse(url))
-        if (u.startsWith("smb://") && item.user.isNotEmpty()) { m.addOption(":smb-user=${item.user}"); m.addOption(":smb-pwd=${item.password}") }
-        // A read that doesn't finish (NAS not answering): the Media is released later, not under libVLC's feet.
-        var done = false
-        return try {
-            done = VlcRelease.parse(m)
-            if (done) netFails = 0 else if (++netFails >= 2) { netFails = 0; netRestUntil = System.currentTimeMillis() + 180_000L; asked.remove(item.uri) }
-            if (done) m.duration.coerceAtLeast(0) else 0
-        } finally { VlcRelease.release(m, done) }
+        // engine007's FFmpeg reads the length (2026-12-10, was libVLC), through the app's own SMB / SFTP bridges.
+        val info = FfProbe.read(ctx, item)
+        if (info != null) netFails = 0 else if (++netFails >= 2) { netFails = 0; netRestUntil = System.currentTimeMillis() + 180_000L; asked.remove(item.uri) }
+        return info?.durationMs?.coerceAtLeast(0) ?: 0
     }
 }
