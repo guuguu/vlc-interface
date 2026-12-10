@@ -332,4 +332,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - **Screen stops of 0.7–1.2 s on the LAN tab** (09:33:13, 09:36:38, 09:36:45): starting and ending libVLC's search for servers announcing themselves on the LAN ran on the screen's thread. Now on a thread of its own, its events too, ended after each search.
     - **0.4 s stop at the start** (09:30:52): the kept queue (~7000 songs) was checked once more for unreadable files on the screen's thread after the background check of 241. Now all the checks and lists are made in the background; the screen's thread only puts them in place.
     - Left as they are: the first layout and drawing of the screens at the start (0.35–0.45 s, one-off); the decoder's "24-bit but gave 16-bit" notes (handled as since 0.2.1).
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.8.1)
