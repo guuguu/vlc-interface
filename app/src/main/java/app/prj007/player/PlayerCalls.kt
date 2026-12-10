@@ -44,7 +44,7 @@ import kotlin.math.pow
  * when the call is over (not if paused by hand in between).
  */
 /** Paused for a notification: the phone volume and the output device then, put back after it. */
-@Volatile private var noteVol = -1
+@Volatile internal var noteVol = -1
 internal fun PlayerController.notePause() {
     if (!eIsPlaying) return
     noteVol = try { app.prj007.App.instance.output.volumePercent() } catch (_: Throwable) { -1 }
@@ -57,7 +57,7 @@ internal fun PlayerController.notePause() {
  * right before playing on — a stream another app's sound left stuck no longer has to be found out by the "no sound"
  * check (and played through libVLC meanwhile, without your Preamp / Loudness). Then checked quickly.
  */
-@Volatile private var pausedSince = 0L
+@Volatile internal var pausedSince = 0L
 internal fun PlayerController.freshOutputBeforePlay() {
     val since = pausedSince
     pausedSince = 0L
@@ -75,9 +75,9 @@ internal fun PlayerController.restoreAfterNote() {
     if (noteVol >= 0) { try { if (out.volumePercent() != noteVol) out.setVolumePercent(noteVol) } catch (_: Throwable) {}; noteVol = -1 }
 }
 
-@Volatile private var callPaused = false
+@Volatile internal var callPaused = false
 /** Played by hand during a call: that call doesn't pause it again. */
-@Volatile private var callOverride = false
+@Volatile internal var callOverride = false
 internal fun PlayerController.inCallMode(): Boolean = try {
     am.mode == AudioManager.MODE_RINGTONE || am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
         || (android.os.Build.VERSION.SDK_INT >= 30 && am.mode == AudioManager.MODE_CALL_SCREENING)

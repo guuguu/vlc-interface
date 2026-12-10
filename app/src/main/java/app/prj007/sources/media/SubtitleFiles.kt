@@ -14,6 +14,8 @@ import java.io.File
 import java.security.MessageDigest
 import app.prj007.sources.Browse
 import app.prj007.sources.Net
+import app.prj007.sources.net.SmbProbe
+import app.prj007.sources.net.VpnLink
 import app.prj007.sources.SUB_EXT
 import app.prj007.sources.Urls
 import app.prj007.sources.VIDEO_EXT

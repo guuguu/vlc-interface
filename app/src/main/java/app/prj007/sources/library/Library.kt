@@ -26,6 +26,7 @@ import app.prj007.sources.Entry
 import app.prj007.sources.Net
 import app.prj007.sources.Urls
 import app.prj007.sources.net.SmbBridge
+import app.prj007.sources.net.Sftp
 import app.prj007.sources.net.SmbErrors
 import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.net.VpnLink

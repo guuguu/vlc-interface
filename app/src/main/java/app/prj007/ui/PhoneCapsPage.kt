@@ -203,9 +203,9 @@ fun ColumnScope.PhoneCapsBody(nav: Navigator, s: Settings, set: (Settings) -> Un
                     Text(when {
                         nasRunning -> "Testing…"
                         n == null -> "Not tested yet — reads up to 20 MB of a NAS song of your list, as the player does (through the VPN when it is up)"
-                        n.has("error") -> "Test ${fmt.format(java.util.Date(n.optLong("at")))}: ${n.optString("error")}"
+                        n.has("error") -> "Test ${fmt(n.optLong("at"))}: ${n.optString("error")}"
                         else -> "%s · %s%s · %.1f Mbit/s · first byte %d ms · %s".format(java.util.Locale.US, n.optString("host"), n.optString("proto"),
-                            if (n.optBoolean("vpn")) " over the VPN" else "", n.optDouble("mbps"), n.optLong("startMs"), fmt.format(java.util.Date(n.optLong("at"))))
+                            if (n.optBoolean("vpn")) " over the VPN" else "", n.optDouble("mbps"), n.optLong("startMs"), fmt(n.optLong("at")))
                     }, color = C.muted, fontSize = 12.sp)
                     if (n != null && n.has("mbps")) Text(nasVerdict(n.optDouble("mbps")), color = C.text, fontSize = 12.sp)
                 }

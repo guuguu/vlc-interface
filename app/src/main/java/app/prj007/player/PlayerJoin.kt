@@ -257,8 +257,8 @@ internal fun PlayerController.handleEnd(s: PlayerState) {
  * now marks its NAS "not answering" for 2 minutes: its songs leave the queue and the next phone song plays (they
  * come back when the NAS answers again).
  */
-@Volatile private var netOpenAt = 0L
-@Volatile private var netNoSoundSince = 0L
+@Volatile internal var netOpenAt = 0L
+@Volatile internal var netNoSoundSince = 0L
 internal fun PlayerController.netStallCheck(s: PlayerState) {
     val item = s.item ?: return
     val u = item.uri

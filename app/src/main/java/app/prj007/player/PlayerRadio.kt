@@ -41,9 +41,9 @@ import kotlin.math.pow
  * A station paused for more than a minute (by you, a call, a notification) lets go of its stream (2026-12-06: mobile
  * data was used while nothing played): a paused live stream still downloads. Play starts it again, live.
  */
-@Volatile private var radioPausedAt = 0L
+@Volatile internal var radioPausedAt = 0L
 /** A song / video from the internet paused (02:14): closed like a station, and started again at this place on play. */
-@Volatile private var parkedAt = -1L
+@Volatile internal var parkedAt = -1L
 internal fun PlayerController.internetItem(it: PlayItem): Boolean {
     val u = it.uri.lowercase()
     if (!(u.startsWith("http://") || u.startsWith("https://"))) return false
@@ -64,7 +64,7 @@ internal fun PlayerController.unpark(): Boolean {
 }
 
 /** When the station playing was paused (0 = playing / not a station). */
-@Volatile private var radioPauseBegan = 0L
+@Volatile internal var radioPauseBegan = 0L
 /**
  * 2026-12-06 11:40: a station played again after more than 15 s of pause (by you, a call, a notification, another app)
  * starts afresh and live: the output's queued sound and libVLC's buffer are thrown away and the stream opened anew.
