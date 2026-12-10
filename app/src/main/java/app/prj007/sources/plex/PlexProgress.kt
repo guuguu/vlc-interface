@@ -35,7 +35,10 @@ object PlexProgress {
                 val item = k.item
                 if (item == null || !Plex.isPlex(item.uri)) { last = null; return@collectLatest }
                 if (prev !== item) { last = item; marked = false; lastTime = 0; lastLen = item.durationMs }
-                if (k.failed) { Plex.failed(); return@collectLatest }
+                if (k.failed) {
+                    Plex.dlog("play:failed", false, "Plex song failed in the player: ${player.state.value.error} (${item.title}) — looking for the server again", everyMs = 0)
+                    Plex.failed(); return@collectLatest
+                }
                 if (!k.playing) { if (lastTime > 0) Plex.timeline(item, "paused", lastTime, lastLen); return@collectLatest }
                 while (true) {
                     val s = player.state.value

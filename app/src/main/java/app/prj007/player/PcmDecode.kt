@@ -68,7 +68,9 @@ object PcmDecode {
                 if (!more || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
             return true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            app.prj007.data.ServerLog.log("sound-engine", "decode", "", "", false,
+                "Shared decoder couldn't read ${app.prj007.sources.plex.Plex.mask(url).substringAfterLast('/').take(80)}: ${e.javaClass.simpleName} ${e.message ?: ""}")
             return false
         } finally {
             try { codec?.stop() } catch (_: Exception) {}

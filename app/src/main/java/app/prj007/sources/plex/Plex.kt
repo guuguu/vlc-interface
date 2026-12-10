@@ -81,6 +81,19 @@ object Plex {
     private const val LOG = "plex"
 
     private val http by lazy { Net.client(15, connectSec = 5) }
+
+    // ---------------- debugging log (2026-12-10 01:00) ----------------
+    /** The sign-in key never reaches a log. */
+    fun mask(s: String): String = s.replace(Regex("(X-Plex-Token=)[^&\\s]+"), "$1…")
+    private val logAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** A debugging line in the "plex" log; the same [key] at most once per [everyMs] (no flood from repeated calls). */
+    internal fun dlog(key: String, ok: Boolean, msg: String, detail: String = "", everyMs: Long = 60_000) {
+        val now = System.currentTimeMillis()
+        val last = logAt[key] ?: 0L
+        if (now - last < everyMs) return
+        logAt[key] = now
+        ServerLog.log(LOG, key.substringBefore(':'), "http", state.value.user, ok, mask(msg), mask(detail))
+    }
     private val quick by lazy { Net.client(4, connectSec = 3) }
 
     private fun file() = File(ctx.filesDir, "plex.json")
@@ -256,8 +269,15 @@ object Plex {
         val found = withContext(Dispatchers.IO) {
             // The last address that worked first, alone (most of the time it still does).
             if (cur.base.isNotEmpty() && answers(cur.base, tok)) return@withContext cur.base to cur.via
-            val tries = list.map { (u, via) -> async { if (answers(u, tok)) u to via else null } }
-            tries.awaitAll().firstOrNull { it != null }
+            val tries = list.map { (u, via) -> async {
+                val t0 = System.currentTimeMillis()
+                val ok = answers(u, tok)
+                Triple(u, via, if (ok) System.currentTimeMillis() - t0 else -1L)
+            } }
+            val res = tries.awaitAll()
+            ServerLog.log(LOG, "connect", "http", cur.user, res.any { it.third >= 0 }, "Addresses tried for ${sv.name}",
+                res.joinToString("\n") { (u, via, ms) -> "$u ($via): " + if (ms >= 0) "answered in $ms ms" else "no answer" })
+            res.firstOrNull { it.third >= 0 }?.let { it.first to it.second }
         }
         lastConnectAt = System.currentTimeMillis()
         val wasOff = !cur.online && cur.base.isNotEmpty()
@@ -291,7 +311,10 @@ object Plex {
         val base = state.value.base.ifEmpty { return@withContext null }
         try {
             http.newCall(Request.Builder().url(base + path).plex(serverToken()).build()).execute().use { r ->
-                if (!r.isSuccessful) { ServerLog.log(LOG, "read", "http", s.user, false, "HTTP ${r.code}: $path"); return@withContext null }
+                if (!r.isSuccessful) {
+                    ServerLog.log(LOG, "read", "http", s.user, false, "HTTP ${r.code}${if (r.code == 401) " (sign-in key refused by the server)" else ""}: $path")
+                    return@withContext null
+                }
                 JSONObject(r.body?.string() ?: return@withContext null).optJSONObject("MediaContainer")
             }
         } catch (e: Exception) {
@@ -332,7 +355,15 @@ object Plex {
         }
     }
 
-    private suspend fun list(path: String): List<Node> = arr(get(path), "Metadata").map { node(it) }
+    private suspend fun list(path: String): List<Node> {
+        val t0 = System.currentTimeMillis()
+        val mc = get(path)
+        val l = arr(mc, "Metadata").map { node(it) }
+        val noPart = l.count { it.kind == "track" && it.partKey.isEmpty() }
+        dlog("list:$path", mc != null && noPart == 0, (if (mc == null) "List not read: " else "List read: ${l.size} rows in ${System.currentTimeMillis() - t0} ms: ") + path +
+            (if (noPart > 0) " — $noPart songs without a file part (can't play)" else ""), everyMs = 0)
+        return l
+    }
 
     suspend fun artists(section: String) = list("/library/sections/$section/all?type=8&sort=titleSort")
     suspend fun albums(section: String) = list("/library/sections/$section/all?type=9&sort=artist.titleSort,year")
@@ -377,9 +408,15 @@ object Plex {
      */
     fun streamUrl(uri: String): String? {
         val s = state.value
-        val base = s.base.ifEmpty { connectSoon(); return null }
-        if (!s.online) connectSoon()
+        val base = s.base.ifEmpty {
+            dlog("play:nobase", false, "Plex song asked before the server was ever found (rk ${ratingKey(uri)}): looking for it now", everyMs = 30_000)
+            connectSoon(); return null
+        }
+        if (!s.online) { connectSoon(); dlog("play:offline", false, "Plex song opened at the last address while the server isn't confirmed on line: $base", everyMs = 30_000) }
+        if (uri.removePrefix("plex://").substringBefore('/') != s.server?.id)
+            dlog("play:server", false, "Plex song from another server than the chosen one (${uri.removePrefix("plex://").substringBefore('/')}): tried at $base", everyMs = 30_000)
         val part = uri.removePrefix("plex://").substringAfter('/').substringBefore('?')
+        dlog("play:open", true, "Plex address given (play or tags): $base/$part (${s.via}, rk ${ratingKey(uri)})", everyMs = 0)
         return "$base/$part?X-Plex-Token=${serverToken()}"
     }
 
@@ -395,11 +432,11 @@ object Plex {
         return try {
             val url = "$base/photo/:/transcode?width=600&height=600&minSize=1&upscale=0&url=" + android.net.Uri.encode(p)
             http.newCall(Request.Builder().url(url).plex(serverToken()).header("Accept", "image/jpeg").build()).execute().use { r ->
-                if (!r.isSuccessful) return null
+                if (!r.isSuccessful) { dlog("thumb:${r.code}", false, "Plex picture not given (HTTP ${r.code}): $p", everyMs = 120_000); return null }
                 val b = r.body?.bytes() ?: return null
                 f.writeBytes(b); f
             }
-        } catch (_: Exception) { null }
+        } catch (e: Exception) { dlog("thumb:err", false, "Plex picture not read: ${e.javaClass.simpleName} ${e.message ?: ""}", everyMs = 120_000); null }
     }
 
     // ---------------- progress and rescans ----------------
@@ -412,8 +449,11 @@ object Plex {
             val base = state.value.base.ifEmpty { return@launch }
             try {
                 http.newCall(Request.Builder().url("$base/:/timeline?ratingKey=$rk&key=%2Flibrary%2Fmetadata%2F$rk&state=$st&time=$timeMs&duration=$durMs")
-                    .plex(serverToken()).build()).execute().close()
-            } catch (_: Exception) {}
+                    .plex(serverToken()).build()).execute().use { r ->
+                        if (!r.isSuccessful) dlog("progress:${r.code}", false, "Progress not taken by Plex (HTTP ${r.code}, $st, rk $rk)", everyMs = 120_000)
+                        else dlog("progress:$rk:$st", true, "Progress sent to Plex: $st at ${timeMs / 1000} s of ${durMs / 1000} s (rk $rk)", everyMs = 300_000)
+                    }
+            } catch (e: Exception) { dlog("progress:err", false, "Progress not sent to Plex: ${e.javaClass.simpleName} ${e.message ?: ""}", everyMs = 120_000) }
         }
     }
 
@@ -424,9 +464,11 @@ object Plex {
         scope.launch {
             val base = state.value.base.ifEmpty { return@launch }
             try {
-                http.newCall(Request.Builder().url("$base/:/scrobble?key=$rk&identifier=com.plexapp.plugins.library").plex(serverToken()).build()).execute().close()
-                ServerLog.log(LOG, "played", "http", state.value.user, true, "Marked as played on Plex: ${item.title}")
-            } catch (_: Exception) {}
+                http.newCall(Request.Builder().url("$base/:/scrobble?key=$rk&identifier=com.plexapp.plugins.library").plex(serverToken()).build()).execute().use { r ->
+                    ServerLog.log(LOG, "played", "http", state.value.user, r.isSuccessful,
+                        if (r.isSuccessful) "Marked as played on Plex: ${item.title}" else "Plex refused \"played\" (HTTP ${r.code}): ${item.title}")
+                }
+            } catch (e: Exception) { dlog("played:err", false, "\"Played\" not sent to Plex: ${e.javaClass.simpleName} ${e.message ?: ""}", everyMs = 120_000) }
         }
     }
 

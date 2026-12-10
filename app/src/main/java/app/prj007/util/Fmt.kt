@@ -23,8 +23,15 @@ object Fmt {
      * [t] (ms since 1970, default now) as [pattern]. [zone]: the time zone (default the phone's);
      * [us]: English month and day names (for file names and logs), otherwise the phone's language.
      */
-    fun at(pattern: String, t: Long = System.currentTimeMillis(), zone: TimeZone? = null, us: Boolean = false): String =
+    fun at(pattern: String, t: Long = System.currentTimeMillis(), zone: TimeZone? = null, us: Boolean = false): String = try {
         formatter(pattern, us).format(Instant.ofEpochMilli(t).atZone(zone?.toZoneId() ?: ZoneId.systemDefault()))
+    } catch (e: Exception) {
+        // Never a crash over a date: the old formatter instead, noted once per pattern in the "selfcheck" debugging log.
+        if (failed.add(pattern)) try { app.prj007.data.ServerLog.log("selfcheck", "dates", "", "", false,
+            "Date pattern \"$pattern\" not handled by the new formatter (${e.javaClass.simpleName}): old one used") } catch (_: Throwable) {}
+        java.text.SimpleDateFormat(pattern, if (us) Locale.US else Locale.getDefault()).apply { if (zone != null) timeZone = zone }.format(java.util.Date(t))
+    }
+    private val failed = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** A formatter kept for repeated use: `val f = Fmt.of("HH:mm"); f(t)`. */
     fun of(pattern: String, zone: TimeZone? = null, us: Boolean = false): (Long) -> String = { t -> at(pattern, t, zone, us) }

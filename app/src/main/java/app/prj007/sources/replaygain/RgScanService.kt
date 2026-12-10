@@ -70,7 +70,9 @@ class RgScanService : Service() {
         const val EXTRA_OPEN_RGSCAN = "open_rgscan"
 
         fun start(ctx: Context) {
-            try { app.prj007.App.instance.servicesOn(); ctx.startForegroundService(Intent(ctx, RgScanService::class.java)) } catch (_: Exception) {}
+            try { app.prj007.App.instance.servicesOn(); ctx.startForegroundService(Intent(ctx, RgScanService::class.java)) } catch (e: Exception) {
+                app.prj007.data.ServerLog.log("selfcheck", "service", "", "", false, "ReplayGain scan service didn't start: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            }
         }
 
         private fun channels(ctx: Context) {

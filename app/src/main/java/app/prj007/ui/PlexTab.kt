@@ -284,6 +284,7 @@ private fun PlexSignIn() {
             delay(2_000)
             if (Plex.checkPin(p.first)) { pin = null; return@LaunchedEffect }
         }
+        app.prj007.data.ServerLog.log("plex", "sign-in", "https", "", false, "Sign-in code not entered within 10 min (code given up)")
         pin = null
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
