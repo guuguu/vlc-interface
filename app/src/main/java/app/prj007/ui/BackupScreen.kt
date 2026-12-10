@@ -80,7 +80,7 @@ fun BackupScreen(nav: Navigator) {
     var askRestart by remember { mutableStateOf(false) }
     if (askRestart) AlertDialog(onDismissRequest = { askRestart = false }, containerColor = C.panel,
         title = { Text("Restart to finish the import?", color = C.text) },
-        text = { Text("Some imported parts (per-video choices, ReplayGain values, saved radio songs, page choices…) are read when the app starts. Restart now to use them; otherwise they apply the next time the app opens.", color = C.text, fontSize = 14.sp) },
+        text = { Text("Some imported parts (per-video choices, ReplayGain values, saved radio songs, the players' last queues, page choices…) are read when the app starts. Restart now to use them; otherwise they apply the next time the app opens.", color = C.text, fontSize = 14.sp) },
         confirmButton = { STextButton({ askRestart = false; exitApp(restart = true) }) { Text("Restart now", color = accent()) } },
         dismissButton = { STextButton({ askRestart = false }) { Text("Later") } })
     var importCats by remember { mutableStateOf(emptySet<String>()) }
@@ -113,6 +113,7 @@ fun BackupScreen(nav: Navigator) {
         ExportCat.SUBS to "${st.subOffsets.size + st.audioOffsets.size} offsets",
         ExportCat.RESUME to "${st.recent.size} files",
         ExportCat.DEVICES to "${(st.devicePreamp.keys + st.deviceBalance.keys + st.deviceLoudFrom.keys + st.deviceTreble.keys + st.deviceLoud.keys).size} devices",
+        ExportCat.PLEX to app.prj007.sources.plex.Plex.state.value.let { if (it.signedIn) it.server?.name ?: "signed in" else "not signed in" },
     )
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {

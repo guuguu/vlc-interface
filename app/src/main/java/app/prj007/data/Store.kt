@@ -126,6 +126,8 @@ class Store(private val context: Context) {
         if (ExportCat.RESUME in c) listOf("recent", "scanned").forEach { st.put(it, full.get(it)) }
         if (ExportCat.ALARMS in c) try { st.put("alarms", app.prj007.alarm.Alarms.exportJson()) } catch (_: Exception) {}
         if (ExportCat.VIS in c) try { st.put("vis", app.prj007.alarm.Alarms.exportVis()) } catch (_: Exception) {}
+        // Plex (2026-12-10 20:16): its sign-in key only sealed with the passphrase (with the saved passwords).
+        if (ExportCat.PLEX in c) try { st.put("plex", app.prj007.sources.plex.Plex.exportJson(transform)) } catch (_: Exception) {}
         // Everything kept outside the main settings file (2026-11-22 08:32): each part goes with its category.
         try { st.put("extras", ExportExtras.export(context, c)) } catch (_: Exception) {}
         return JSONObject()
@@ -237,6 +239,7 @@ class Store(private val context: Context) {
         if (ExportCat.ALARMS in c) stJ.optJSONObject("alarms")?.let { try { app.prj007.alarm.Alarms.importJson(it, replace) } catch (_: Exception) {} }
         // Visualisation: its own section; older files kept it inside the alarms section.
         if (ExportCat.VIS in c) (stJ.optJSONObject("vis") ?: stJ.optJSONObject("alarms"))?.let { try { app.prj007.alarm.Alarms.importVis(it) } catch (_: Exception) {} }
+        if (ExportCat.PLEX in c) stJ.optJSONObject("plex")?.let { try { app.prj007.sources.plex.Plex.importJson(it, transform, replace) } catch (_: Exception) {} }
         // Parts kept outside the settings file: written back; some take effect after the app restarts.
         lastImportNeedsRestart = try { stJ.optJSONObject("extras")?.let { ExportExtras.import(context, it, c, replace) } ?: false } catch (_: Exception) { false }
         return null
@@ -256,8 +259,11 @@ class Store(private val context: Context) {
     }
 
     companion object {
-        /** 2 (2026-11-22): + "extras" (per-video choices, ReplayGain kept in the app, file associations, …). */
-        const val FORMAT_VERSION = 2
+        /**
+         * 2 (2026-11-22): + "extras" (per-video choices, ReplayGain kept in the app, file associations, …).
+         * 3 (2026-12-10): + "plex", the players' last queues, the subtitles kept in the app ("extras" → "dirs").
+         */
+        const val FORMAT_VERSION = 3
         /** prj007's setup / backup files. */
         const val SETUP_FORMAT = "prj007-setup"
         /** Read on import: prj007's own and those exported by vlc interface (its tag, kept only for reading them). */
@@ -328,14 +334,18 @@ object ExportCat {
     const val TONE = "tone"
     /** Preamp, balance and loudness start per output device (2026-11-28): optional, the devices are this phone's own. */
     const val DEVICES = "devices"
+    /** Plex (2026-12-10 20:16): server, address, progress switch; the sign-in key with the saved passwords only. */
+    const val PLEX = "plex"
     /** id → name, in the order shown. */
     val LIST = listOf(SETTINGS to "Settings", NAS to "NAS (servers, shares, addresses)", VPN to "VPN (app, home servers, retry)",
         INTERNET to "Internet sources", PASSWORDS to "Saved passwords", RADIO to "Radio favourites", PLAYLISTS to "Playlists",
-        ALARMS to "Alarms and clock", VIS to "Visualisation (all patterns' settings)", SUBS to "Subtitle style and sync offsets", RESUME to "Resume positions and scanned folders",
+        ALARMS to "Alarms and clock", VIS to "Visualisation (all patterns' settings)",
+        SUBS to "Subtitles: style, sync offsets and the subtitles kept in the app", RESUME to "Resume positions, scanned folders and each player's last queue",
         VIDEOS to "Per-video choices (format, decoder, tracks, colours, audio sync)", RG to "ReplayGain values kept in the app",
         ASSOC to "File associations", INDEX to "Indexes of the network locations (search)",
         TONE to "Loudness, Treble and Preamp per song and station",
-        DEVICES to "Per output device sound (this phone's speakers, headphones, Bluetooth)")
+        DEVICES to "Per output device sound (this phone's speakers, headphones, Bluetooth)",
+        PLEX to "Plex (server, address, progress switch; sign-in with the saved passwords)")
     val ALL_IDS = LIST.map { it.first }
     /** Settings that belong to the VPN category. */
     val VPN_KEYS = setOf("vpnNas", "vpnAskStart", "vpnApp", "vpnRetrySec")
@@ -371,6 +381,16 @@ object ExportExtras {
         "replaygain.json" to ExportCat.RG,            // ReplayGain values kept in the app
         "netindex.json" to ExportCat.INDEX,           // the network locations' indexes (2026-11-28 01:12: no re-indexing after a reinstall)
     )
+    /**
+     * Each player's last queue (2026-12-10 20:16, player/QueueKeeper): brought back after a fresh install. Written only
+     * where this phone has no queue of that player yet (never over a queue in use, which the app writes back itself).
+     */
+    val QUEUE_FILES = mapOf(
+        "queue-audio.json" to ExportCat.RESUME, "queue-video.json" to ExportCat.RESUME, "queue-radio.json" to ExportCat.RESUME,
+        "queue-audio-full.json" to ExportCat.RESUME, "queue-last.txt" to ExportCat.RESUME,
+    )
+    /** Folders → category (every file in them, sent as base64): the subtitles kept in the app (downloaded, Plex's …). */
+    val DIRS = mapOf("subtitles" to ExportCat.SUBS)
     /** Binary data files → category (sent as base64). */
     val BIN_FILES = mapOf(
         "tone.bin" to ExportCat.TONE,                 // Loudness / Treble / Preamp kept per song and station (01:12)
@@ -378,7 +398,7 @@ object ExportExtras {
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
     val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync", "timer_run")
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
-        "rgpatch", "subtitles-undo", "subtitles/", "tags.json", "phone-caps.json", "power-profile.json",   // phone measurements: this phone only
+        "rgpatch", "subtitles-undo", "tags.json", "queue.json",   // queue.json: the old single queue, moved at start "phone-caps.json", "power-profile.json",   // phone measurements: this phone only
         "plex.json")   // Plex sign-in (sealed with this phone's keystore) and server (2026-12-10)
 
     fun export(ctx: android.content.Context, cats: Set<String>): JSONObject {
@@ -411,6 +431,24 @@ object ExportExtras {
             if (f.exists() && f.length() < 20_000_000) bins.put(name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
         }
         o.put("bins", bins)
+        val queues = JSONObject()
+        QUEUE_FILES.filterValues { it in cats }.keys.forEach { name ->
+            val f = File(ctx.filesDir, name)
+            if (f.isFile && f.length() < 20_000_000) queues.put(name, f.readText())
+        }
+        o.put("queues", queues)
+        val dirs = JSONObject()
+        DIRS.filterValues { it in cats }.keys.forEach { d ->
+            val root = File(ctx.filesDir, d)
+            val files = JSONObject(); var total = 0L
+            root.walkTopDown().filter { it.isFile }.sortedByDescending { it.lastModified() }.forEach { f ->
+                if (total + f.length() > 30_000_000) return@forEach            // the newest 30 MB at most
+                total += f.length()
+                files.put(f.relativeTo(root).path, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+            }
+            dirs.put(d, files)
+        }
+        o.put("dirs", dirs)
         // File associations: which types are switched on (being the main app is Android's choice, set on the phone).
         if (ExportCat.ASSOC in cats) o.put("assoc", JSONObject().also { a ->
             app.prj007.ui.Associations.TYPES.forEach { t -> a.put(t.key, app.prj007.ui.Associations.registered(ctx, t)) }
@@ -455,6 +493,29 @@ object ExportExtras {
         }
         if (ExportCat.ASSOC in cats) o.optJSONObject("assoc")?.let { a ->
             app.prj007.ui.Associations.TYPES.forEach { t -> if (a.has(t.key)) app.prj007.ui.Associations.setRegistered(ctx, t, a.getBoolean(t.key)) }
+        }
+        // Each player's last queue: only where this phone has none of that player yet (a fresh install).
+        o.optJSONObject("queues")?.let { all ->
+            all.keys().forEach { name ->
+                if (QUEUE_FILES[name]?.let { it in cats } != true) return@forEach
+                val f = File(ctx.filesDir, name)
+                if (f.exists() && f.length() > 0) return@forEach
+                try { File(ctx.filesDir, "$name.tmp").apply { writeText(all.getString(name)); renameTo(f) }; restart = true } catch (_: Exception) {}
+            }
+        }
+        // Folders (the subtitles kept in the app): their files added; replace also writes over ones of the same name.
+        o.optJSONObject("dirs")?.let { all ->
+            all.keys().forEach { d ->
+                if (DIRS[d]?.let { it in cats } != true) return@forEach
+                val root = File(ctx.filesDir, d)
+                val files = all.getJSONObject(d)
+                files.keys().forEach { rel ->
+                    if (rel.contains("..")) return@forEach
+                    val f = File(root, rel)
+                    if (!replace && f.exists()) return@forEach
+                    try { f.parentFile?.mkdirs(); f.writeBytes(android.util.Base64.decode(files.getString(rel), android.util.Base64.NO_WRAP)) } catch (_: Exception) {}
+                }
+            }
         }
         // Binary files (the tone kept per song / station): replaced, or added when this phone has none.
         o.optJSONObject("bins")?.let { all ->

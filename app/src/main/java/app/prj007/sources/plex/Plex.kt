@@ -261,6 +261,50 @@ object Plex {
         scope.launch { connect(force = true) }
     }
 
+    // ---------------- export / import (2026-12-10 20:16) ----------------
+
+    /**
+     * For the setup file: server chosen, its addresses, the address typed by hand, "Write progress to Plex", the account
+     * name — and the sign-in key only through [seal] (sealed with the export's passphrase when the saved passwords go
+     * too, else empty: then you sign in again after the import, everything else is kept).
+     */
+    fun exportJson(seal: (String) -> String): JSONObject {
+        val s = state.value
+        return JSONObject().put("user", s.user).put("serverId", s.serverId).put("customAddress", s.customAddress)
+            .put("writeProgress", s.writeProgress).put("base", s.base).put("via", s.via)
+            .put("token", if (token.isEmpty()) "" else seal(token))
+            .put("servers", JSONArray(s.servers.map { sv ->
+                JSONObject().put("id", sv.id).put("name", sv.name).put("owned", sv.owned)
+                    .put("token", if (sv.token.isEmpty() || sv.token == token) "" else seal(sv.token))
+                    .put("conns", JSONArray(sv.conns.map { c ->
+                        JSONObject().put("uri", c.uri).put("address", c.address).put("port", c.port).put("protocol", c.protocol)
+                            .put("local", c.local).put("relay", c.relay)
+                    }))
+            }))
+    }
+
+    /** From a setup file ([open] opens what [exportJson] sealed). Merge: only when this phone isn't signed in to Plex. */
+    fun importJson(o: JSONObject, open: (String) -> String, replace: Boolean) {
+        if (!replace && token.isNotEmpty()) return
+        val t = o.optString("token").let { if (it.isEmpty()) "" else open(it) }
+        val servers = o.optJSONArray("servers")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { j ->
+            val conns = j.optJSONArray("conns") ?: JSONArray()
+            Server(j.optString("id"), j.optString("name"), j.optBoolean("owned"),
+                j.optString("token").let { if (it.isEmpty()) "" else open(it) },
+                (0 until conns.length()).map { conns.getJSONObject(it) }.map { c ->
+                    Conn(c.optString("uri"), c.optString("address"), c.optInt("port", 32400), c.optString("protocol", "http"), c.optBoolean("local"), c.optBoolean("relay"))
+                })
+        } } ?: emptyList()
+        if (t.isNotEmpty()) token = t
+        state.value = state.value.copy(signedIn = token.isNotEmpty(), user = o.optString("user"), servers = servers,
+            serverId = o.optString("serverId"), customAddress = o.optString("customAddress"), writeProgress = o.optBoolean("writeProgress", true),
+            base = o.optString("base"), via = o.optString("via"), online = false,
+            note = if (token.isEmpty()) "Imported without the sign-in: sign in to Plex again" else "")
+        save()
+        ServerLog.log(LOG, "import", "", state.value.user, true, "Plex set-up imported (" + (if (token.isNotEmpty()) "signed in" else "sign in again") +
+            ", ${servers.size} server(s))")
+    }
+
     fun setWriteProgress(on: Boolean) { state.value = state.value.copy(writeProgress = on); save() }
     fun setCustomAddress(a: String) {
         val v = a.trim().let { if (it.isEmpty() || it.contains("://")) it else "http://$it" }.trimEnd('/')
