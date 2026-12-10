@@ -126,10 +126,24 @@ object HelpGuide {
             "Patterns" to "The spectrum, the analysers (LED bars, light bars, wave area, radial), Lava flow and the MilkDrop presets move with the " +
                 "music's beat. Double tap to leave the full screen; slide to change its brightness.",
         )),
+        Chapter("caps", "Phone capabilities", listOf(
+            "What it does" to "prj007 measures the phone once after installing or updating (processor, memory, screen, battery) and, with the " +
+                "Automatic profile on, sizes its background work to it: how many jobs at once, pausing them while the phone is hot, the battery is low " +
+                "or Battery Saver is on. The page explains what each use costs on this phone, the battery history, the NAS speed, and gives advice " +
+                "with links to the settings concerned. \"Write to the NAS\" (off by default) decides whether anything may be written to a network share.",
+        )),
+        Chapter("plex", "Plex", listOf(
+            "Signing in" to "Library → Plex: \"Sign in here\" opens Plex's own page inside prj007 (your password goes to Plex only), or a code to " +
+                "enter at plex.tv/link in any browser. The server is found by itself, at home and through your VPN; Address takes one by hand.",
+            "Music and videos" to "Music (artists, albums, genres, Plex playlists, recently added) plays in the songs player; films and series " +
+                "(continue watching, seasons and episodes) in the video player, from where you stopped. Long press for Play next, Add to queue, " +
+                "playlists, watched marks and a rescan on Plex. \"Write progress to Plex\" sends where you are back to Plex.",
+        )),
         Chapter("backup", "Export and import", listOf(
             "Your setup in one file" to "Export saves the whole setup (Everything) or only the parts you tick: settings, NAS, VPN, Internet sources, " +
-                "passwords (encrypted with a passphrase), radio favourites and saved songs, playlists, alarms and clock, visualisation, subtitles, " +
-                "resume positions, per-video choices, ReplayGain values kept in the app, file associations.",
+                "passwords (encrypted with a passphrase), radio favourites and saved songs, playlists, alarms and clock, visualisation, subtitles " +
+                "(style, offsets and the subtitles kept in the app), resume positions and each player's last queue, per-video choices, ReplayGain " +
+                "values kept in the app, tone per song, network indexes, per-device sound, file associations and Plex (its sign-in with the passwords).",
             "Import" to "Import shows the parts found in the file; only the ticked ones are applied. Merge adds what's new and keeps yours, Replace " +
                 "replaces the chosen parts. The current setup is backed up first.",
         )),

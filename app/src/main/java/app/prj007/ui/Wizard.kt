@@ -57,19 +57,25 @@ object WizardPages {
         Page("perm", "Permissions", "What the app may do on the phone, and why. Tap a link to grant or set each one; the state underneath updates when you come back.",
             "Permissions not granted can be granted later in Android's settings for the app (or here again from Settings → Launch the setup wizard). " +
                 "Until then the features that need them don't work.", "perms"),
-        Page("import", "Import a saved setup", "Already used the app on another phone, or saved your setup? Import it here and skip the rest.",
+        Page("import", "Import a saved setup", "Already used prj007 (or vlc interface) on another phone, or saved your setup before reinstalling? " +
+            "Import it here and skip the rest: settings, NAS, passwords, radio, playlists, alarms, Plex, each player's last queue, subtitles kept in the app …",
             "Nothing imported: the app starts with its own defaults. Export / import stays in Settings.", "backup"),
         Page("library", "Library and files", "Where your songs and videos come from, and how the library is scanned.",
             "Defaults: automatic scanning, folders watched, album pictures from the internet. Sources can be added later in Library → LAN / Internet.", "library"),
-        Page("network", "Network and NAS", "How the home NAS and Internet services are reached.",
-            "Defaults are used; Settings → Network & NAS later.", "nas"),
-        Page("vpn", "VPN", "Reaching the NAS away from home through your VPN (ZeroTier, Tailscale…).",
-            "The NAS will be used only at home until the VPN is set (Settings → VPN).", "vpn"),
-        Page("audio", "Audio", "Start volume, preamp, ReplayGain, loudness and the sound engine.",
+        // 2026-12-10 20:22: VPN is on the Network page now (its own page showed nothing) — one page for both.
+        Page("network", "Network, NAS and VPN", "Your shares, how the home NAS is reached at home and away through your VPN (ZeroTier, Tailscale…), " +
+            "how long a NAS that doesn't answer counts as off line.",
+            "Defaults are used; the NAS is used at home only until the VPN is set (Settings → Network, NAS and VPN).", "nas"),
+        Page("caps", "Phone capabilities", "What this phone can do and how prj007 adapts to it: the Automatic profile (background work sized to the " +
+            "phone, battery and heat), the screen type, and whether anything may be written to the NAS. The phone is measured once, shortly after " +
+            "the app first opens.", "Automatic profile on, nothing written to the NAS (Settings → Phone capabilities).", "caps"),
+        Page("plex", "Plex", "Your Plex server's music and videos in prj007's own players, with every sound and picture setting.",
+            "Plex can be set later in Library → Plex.", "plex"),
+        Page("audio", "Audio", "Start volume, preamp, ReplayGain, loudness, the sound engine (engine007) and what happens between songs (gapless or crossfade).",
             "The app's sound defaults are used (Settings → Audio).", "audio"),
         Page("playback", "Playback and gestures", "Gestures on the players, resuming and background playback.",
             "Defaults: all gestures on, resume on (Settings → Playback & gestures).", "playback"),
-        Page("video", "Video", "Subtitle languages and rotation.",
+        Page("video", "Video", "Subtitle languages, decoding, picture and rotation.",
             "The system's language and rotation are used (Settings → Video).", "video"),
         Page("radio", "Radio", "Radio buffer and saving songs heard on the radio.",
             "Defaults: radio kept ready to save on Wi-Fi, songs saved to Music/Saved songs (Settings → Radio).", "radio"),
@@ -79,6 +85,8 @@ object WizardPages {
             "Alarms work with the default sound and settings (Settings → Alarm clock).", "alarm"),
         Page("vis", "Visualisation", "Patterns and colours shown with the music.",
             "The default pattern is used (Settings → Visualisation).", "vis"),
+        Page("assoc", "Open with", "The file types prj007 offers to open when you tap a song, video or playlist in another app.",
+            "prj007 offers itself for every type it plays (Settings → File associations).", "library"),
         Page("summary", "All set", "What's set and what was skipped. Tap an item to open it.", "", "start"),
     )
 
@@ -132,6 +140,14 @@ private fun perms(): List<Perm> = listOf(
     Perm("Screen saver", "The clock while the phone charges: choose \"prj007 clock\" in Android's screen saver settings.",
         "", optional = true, granted = { null },
         open = { c -> if (!start(c, Intent(AndroidSettings.ACTION_DREAM_SETTINGS))) start(c, Intent(AndroidSettings.ACTION_DISPLAY_SETTINGS)) }),
+    // 2026-12-10 20:22: two optional ones the app uses that weren't offered at installation.
+    Perm("All files access (optional)", "Finds media in folders Android leaves out of its list (\".nomedia\", messaging apps), like VLC.",
+        "Only the songs and videos Android lists are found.", optional = true,
+        granted = { app.prj007.sources.library.AllFiles.granted() }, open = { app.prj007.sources.library.AllFiles.open(it) }),
+    Perm("Modify system settings (optional)", "The video player's brightness swipe sets the phone's own brightness.",
+        "The swipe only brightens the app's window for a moment.", optional = true,
+        granted = { PhoneBrightness.canWrite(it) },
+        open = { c -> if (!start(c, Intent(AndroidSettings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${c.packageName}")))) appDetails(c) }),
 )
 
 /** The setup wizard: Next / Skip / Help in a fixed header; the page scrolls under it. */
@@ -168,8 +184,11 @@ fun WizardScreen(nav: Navigator, page: Int) {
         @Suppress("UNUSED_VARIABLE") val t = tick
         return when (pg.id) {
             "perm" -> list.filter { !it.optional && it.granted(ctx) == false }.map { "${it.name}: ${it.without}" }
-            "library" -> if (list[1].granted(ctx) != true && store.current.sources.isEmpty()) listOf("No phone music access and no NAS or Internet source: the Library stays empty.") else emptyList()
-            "alarm" -> list.subList(3, 6).filter { it.granted(ctx) == false }.map { "${it.name}: ${it.without}" }
+            "library" -> if (list.firstOrNull { it.name == "Music and videos" }?.granted(ctx) != true && store.current.sources.isEmpty() &&
+                !app.prj007.sources.plex.Plex.state.value.signedIn) listOf("No phone music access, no NAS, Internet or Plex source: the Library stays empty.") else emptyList()
+            // By name (2026-12-10 20:22): the list is shorter when the alarm system is off, so positions moved.
+            "alarm" -> list.filter { it.name in setOf("Alarms and reminders", "Full-screen notifications", "Battery unrestricted") && it.granted(ctx) == false }
+                .map { "${it.name}: ${it.without}" }
             else -> emptyList()
         }
     }
@@ -266,6 +285,18 @@ fun WizardScreen(nav: Navigator, page: Int) {
                     SettingsGroupBody(nav, "radio")
                 }
                 "alarm" -> HelpHost { Column { AlarmSettingsBody(nav) } }
+                // Plex (2026-12-10 20:22): signed in → the server card (address, progress switch, rescan); else signing in
+                // opens the Plex tab (its sign-in page needs the whole screen).
+                "plex" -> {
+                    val px by app.prj007.sources.plex.Plex.state.collectAsState()
+                    if (px.signedIn) PlexServerCard(px)
+                    else CardBox {
+                        ValueRow("Sign in to Plex", "In Library → Plex: Plex's own page inside prj007, or a code for plex.tv/link", "Open ▶") {
+                            nav.go(Screen.Library(5, 0))
+                        }
+                        Column(Modifier.padding(start = 16.dp, bottom = 8.dp)) { NowLine("not signed in") }
+                    }
+                }
                 "summary" -> {
                     CardBox {
                         W.pages.dropLast(1).forEachIndexed { i, p ->
