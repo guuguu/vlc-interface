@@ -1,3 +1,4 @@
 tag=n7.1
 # Changing this file (on the prj007 branch) rebuilds FFmpeg for engine007 (.github/workflows/ffmpeg.yml).
 # built 2026-12-10 for engine007 step 3.1
+# rebuilt 2026-12-10 with the ftp protocol (engine007 steps 2-5)
