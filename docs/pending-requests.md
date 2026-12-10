@@ -348,3 +348,11 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Stays on the phone on purpose: caches (covers, Plex pictures, tags), logs, the Phone capabilities measurements and battery history (this phone's own), crash / battery / sleep notes, the in-progress ReplayGain and index work.
     - The build check now also covers the players' queue files.
     — done, not built (waits for "prj007 full apk")
+255. **2026-12-10 20:22 — "on the same line, check prj007 for added or excluded lines needed on the installation wizard and update the wizard accordingly".** The setup wizard (first start, or Settings → Launch the setup wizard) checked against what prj007 has now:
+    - **Removed:** the separate **VPN** page — VPN moved to Settings → Network, NAS and VPN, so that page showed nothing; the Network page now covers shares, the NAS at home and away through the VPN, and "NAS off line for".
+    - **Added pages:** **Phone capabilities** (Automatic profile, screen type, Write to the NAS; the phone is measured once shortly after the first start), **Plex** (signed in: the server card with its address, "Write progress to Plex" and Rescan; else "Sign in to Plex" opens Library → Plex, whose sign-in page needs the whole screen), **Open with** (the file types prj007 offers to open from other apps).
+    - **Permissions page:** two optional rows the app uses but the wizard didn't offer — **All files access** (media in folders Android leaves out) and **Modify system settings** (the video brightness swipe sets the phone's brightness).
+    - **Texts:** Import page names everything a setup file now brings back (Plex, each player's last queue, subtitles kept in the app …); Audio names engine007 and gapless / crossfade; Video names decoding and picture.
+    - **Fixed:** the "not everything is set" checks picked permissions by their place in the list — wrong when the alarm system is off (its rows are left out); now by name. An empty Library isn't reported when Plex is signed in.
+    - **Help guide:** new chapters Phone capabilities and Plex; Export and import lists everything the file carries.
+    — done, not built (waits for "prj007 full apk")
