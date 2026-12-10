@@ -126,31 +126,37 @@ fun PlayerController.nasTestTarget(): Pair<PlayItem, String>? {
 // files in the background first (the answers are remembered), so the screen's thread only reads the answers.
 fun PlayerController.restoreQueue(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean = false,
                  full0: List<PlayItem>? = null) {
+    // 2026-12-10 (0.8.0 error log, 09:30:52): the screen still stopped 0.4 s here — every kept song was checked again on
+    // the screen's thread. Now all the checking and filtering is done on this background thread; the screen's thread
+    // only puts the ready lists in place.
     Thread({
-        try { q0.forEach { readable(it) }; ordered0?.forEach { readable(it) }; full0?.forEach { readable(it) } } catch (_: Throwable) {}
-        restoreQueueNow(q0, index0, time0, origin, ordered0, force, full0)
+        try {
+            // Unreadable files kept from last time are dropped (01:08); the playing one gone → the next one, from its start.
+            val q = q0.filter { readable(it) }
+            if (q.isEmpty()) return@Thread
+            val cur0 = q0.getOrNull(index0)
+            val index = cur0?.let { c -> q.indexOf(c).takeIf { it >= 0 } } ?: q0.take(index0).count { readable(it) }.coerceAtMost(q.size - 1)
+            val time = if (cur0 != null && q.getOrNull(index) === cur0) time0 else 0L
+            val ordered = ordered0?.filter { readable(it) }
+            // No whole list kept (a queue kept before 2026-12-08 18:07) but it came from a saved playlist: the playlist itself.
+            val fromPlaylist = if (full0 == null && origin.kind == "playlist" && origin.playlistId.isNotEmpty()) try {
+                store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.library.MusicLibrary.fromPlEntry(it) }
+                    ?.filter { !it.isRadio && readable(it) }?.takeIf { it.size > q.size }
+            } catch (_: Exception) { null } else null
+            val full = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: fromPlaylist ?: ordered ?: q).filter { !it.isRadio }
+            restoreQueueNow(q, index, time, origin, ordered, force, full)
+        } catch (_: Throwable) {}
     }, "prj007-restore").apply { isDaemon = true }.start()
 }
 
-internal fun PlayerController.restoreQueueNow(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean,
-                 full0: List<PlayItem>?) = main.post {
+/** The checked lists put in place (screen's thread; nothing is read or checked here). */
+internal fun PlayerController.restoreQueueNow(q: List<PlayItem>, index: Int, time: Long, origin: Origin, ordered: List<PlayItem>?, force: Boolean,
+                 full: List<PlayItem>) = main.post {
     if (_state.value.item != null && !force) return@post        // something was started meanwhile: kept
-    // Unreadable files kept from last time are dropped (01:08); the playing one gone → the next one, from its start.
-    val q = q0.filter { readable(it) }
-    if (q.isEmpty()) return@post
-    val cur0 = q0.getOrNull(index0)
-    val index = cur0?.let { c -> q.indexOf(c).takeIf { it >= 0 } } ?: q0.take(index0).count { readable(it) }.coerceAtMost(q.size - 1)
-    val time = if (cur0 != null && q.getOrNull(index) === cur0) time0 else 0L
-    val ordered = ordered0?.filter { readable(it) }
     _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); ePause() } }
     orderedQueue = ordered
     // The whole list kept with the queue (its NAS songs too, 17:57), else the queue as it was.
-    // No whole list kept (a queue kept before 2026-12-08 18:07) but it came from a saved playlist: the playlist itself.
-    val fromPlaylist = if (full0 == null && origin.kind == "playlist" && origin.playlistId.isNotEmpty()) try {
-        store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.library.MusicLibrary.fromPlEntry(it) }
-            ?.filter { !it.isRadio && readable(it) }?.takeIf { it.size > q.size }
-    } catch (_: Exception) { null } else null
-    fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: fromPlaylist ?: ordered ?: q).filter { !it.isRadio }
+    fullList = full
     _state.value = PlayerState(queue = q, index = index, origin = origin)
     if (nasOff(q[index])) { pruneNas(); return@post }           // NAS not usable now: the next local song
     startPaused = true

@@ -218,7 +218,12 @@ object VlcBrowse {
 
     suspend fun discover(seconds: Long = 6): List<Entry> {
         val out = ArrayList<Entry>()
-        val browser = withContext(Dispatchers.Main) {
+        // 2026-12-10 (0.8.0 error log, 09:33:13 / 09:36:38 / 09:36:45): starting and releasing libVLC's network discovery
+        // stopped the screen 0.7–1.2 s each time the LAN tab looked for servers. Now on a thread of its own (its events
+        // too), started for the search and ended after it; the screen's thread isn't touched.
+        val ht = android.os.HandlerThread("prj007-discover").apply { start() }
+        val h = android.os.Handler(ht.looper)
+        val browser = withContext(Dispatchers.IO) {
             MediaBrowser(App.instance.player.libVlc, object : MediaBrowser.EventListener {
                 override fun onMediaAdded(index: Int, media: IMedia) {
                     val u = media.uri?.toString() ?: return
@@ -229,10 +234,12 @@ object VlcBrowse {
                 }
                 override fun onMediaRemoved(index: Int, media: IMedia) {}
                 override fun onBrowseEnd() {}
-            }, main).also { it.discoverNetworkShares() }
+            }, h).also { it.discoverNetworkShares() }
         }
-        kotlinx.coroutines.delay(seconds * 1000)
-        withContext(Dispatchers.Main) { browser.release() }
+        try { kotlinx.coroutines.delay(seconds * 1000) } finally {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { try { browser.release() } catch (_: Throwable) {} }
+            ht.quitSafely()
+        }
         return synchronized(out) { out.distinctBy { it.uri } }
     }
 }

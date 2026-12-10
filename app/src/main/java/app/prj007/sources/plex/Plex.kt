@@ -142,9 +142,12 @@ object Plex {
             })
     }
 
+    // 2026-12-10 (0.8.0 error log, 09:35:35–09:36:54): sign-in failed every time — the web library refuses any character
+    // outside plain ASCII in a request header, and the device name had "·". Every header value is now plain ASCII.
+    private fun ascii(v: String) = v.map { if (it.code in 0x20..0x7e) it else '-' }.joinToString("").trim().ifEmpty { "Android" }
     private fun Request.Builder.plex(tok: String = token): Request.Builder = header("Accept", "application/json")
-        .header("X-Plex-Product", PRODUCT).header("X-Plex-Version", App.VERSION).header("X-Plex-Client-Identifier", clientId)
-        .header("X-Plex-Platform", "Android").header("X-Plex-Device", Build.MODEL).header("X-Plex-Device-Name", "prj007 · " + Build.MODEL)
+        .header("X-Plex-Product", PRODUCT).header("X-Plex-Version", ascii(App.VERSION)).header("X-Plex-Client-Identifier", clientId)
+        .header("X-Plex-Platform", "Android").header("X-Plex-Device", ascii(Build.MODEL)).header("X-Plex-Device-Name", ascii("prj007 - " + Build.MODEL))
         .apply { if (tok.isNotEmpty()) header("X-Plex-Token", tok) }
 
     private fun serverToken(): String = state.value.server?.token?.ifEmpty { token } ?: token
