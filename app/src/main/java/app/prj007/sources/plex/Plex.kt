@@ -50,6 +50,18 @@ object Plex {
         val artist: String = "", val album: String = "", val container: String = "",
         /** genre / playlist / list address on the server (for its contents). */
         val path: String = "",
+        // videos (2026-12-10 11:45)
+        /** Where you stopped (ms), 0 = not started. */
+        val offset: Long = 0,
+        /** Seen to the end at least once (Plex's watched mark). */
+        val watched: Boolean = false,
+        /** An episode's series / a season's series (its key), for the series queue. */
+        val showKey: String = "",
+        val seasonNo: Int = 0,
+        /** Series / season: how many episodes are watched. */
+        val viewed: Int = 0,
+        /** The server library it is in (for a rescan). */
+        val section: String = "",
     )
 
     data class Status(
@@ -77,6 +89,20 @@ object Plex {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connectLock = Mutex()
     @Volatile private var lastConnectAt = 0L
+    /** A Plex song / video failed: the next look that finds nothing counts as the connection lost. */
+    @Volatile private var lostPending = false
+    /** "Connection lost" shown and not yet back (shown once per loss, again after the next loss). */
+    @Volatile private var lostShown = false
+
+    /**
+     * 2026-12-10 11:46 ("for plex usage i want always a pop-up regarding plex server connection lost"): a short pop-up
+     * each time the Plex server stops answering (every loss, not once per session), and one when it answers again.
+     */
+    private fun popup(msg: String, bad: Boolean) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { if (bad) app.prj007.ui.ShortNote.hint(msg) else app.prj007.ui.ShortNote.show(msg) } catch (_: Throwable) {}
+        }
+    }
     private const val PRODUCT = "prj007"
     private const val LOG = "plex"
 
@@ -297,6 +323,17 @@ object Plex {
         ServerLog.log(LOG, "connect", "http", cur.user, found != null,
             if (found != null) "${sv.name} at ${found.first} (${found.second})" else "${sv.name} not answering: " + list.joinToString { it.first })
         if (found != null && wasOff) try { App.instance.player.let { p -> p.restoreNas(); p.nasBack() } } catch (_: Throwable) {}
+        if (found == null && (cur.online || lostPending) && !lostShown) {
+            lostShown = true
+            popup("Plex server connection lost (${sv.name}) — Plex songs and videos wait until it answers again", bad = true)
+            ServerLog.log(LOG, "lost", "http", cur.user, false, "Connection to ${sv.name} lost (pop-up shown)")
+        }
+        if (found != null && lostShown) {
+            lostShown = false
+            popup("Plex server answers again (${sv.name}, ${found.second})", bad = false)
+            ServerLog.log(LOG, "back", "http", cur.user, true, "Connection to ${sv.name} back at ${found.first}")
+        }
+        lostPending = false
         found != null
     }
 
@@ -304,7 +341,7 @@ object Plex {
     fun connectSoon() { scope.launch { connect() } }
 
     /** A Plex song couldn't be read: the server is looked for again (another address may answer now). */
-    fun failed() { state.value = state.value.copy(online = false); scope.launch { connect(force = true) } }
+    fun failed() { lostPending = true; state.value = state.value.copy(online = false); scope.launch { connect(force = true) } }
 
     /** The server of a plex:// address is known not to answer now (its songs leave the queue like a NAS that's off). */
     fun offline(uri: String): Boolean {
@@ -361,14 +398,43 @@ object Plex {
             "playlist" -> Node("playlist", o.optString("ratingKey"), o.optString("title"),
                 sub = o.optInt("leafCount").takeIf { it > 0 }?.let { "$it songs" } ?: "", thumb = o.optString("composite"),
                 count = o.optInt("leafCount"), path = "/playlists/${o.optString("ratingKey")}/items")
+            "movie" -> Node("movie", o.optString("ratingKey"), o.optString("title"),
+                sub = listOf(o.optInt("year").takeIf { it > 0 }?.toString() ?: "", left(o)).filter { it.isNotEmpty() }.joinToString(" · "),
+                thumb = o.optString("thumb"), year = o.optInt("year"), partKey = part?.optString("key") ?: "", file = part?.optString("file") ?: "",
+                durationMs = o.optLong("duration"), container = part?.optString("container") ?: media?.optString("container") ?: "",
+                offset = o.optLong("viewOffset"), watched = o.optInt("viewCount") > 0)
+            "show" -> Node("show", o.optString("ratingKey"), o.optString("title"),
+                sub = listOf(o.optInt("year").takeIf { it > 0 }?.toString() ?: "", o.optInt("childCount").takeIf { it > 0 }?.let { "$it seasons" } ?: "",
+                    o.optInt("leafCount").takeIf { it > 0 }?.let { "${o.optInt("viewedLeafCount")} of $it watched" } ?: "").filter { it.isNotEmpty() }.joinToString(" · "),
+                thumb = o.optString("thumb"), count = o.optInt("leafCount"), viewed = o.optInt("viewedLeafCount"), year = o.optInt("year"),
+                showKey = o.optString("ratingKey"))
+            "season" -> Node("season", o.optString("ratingKey"), o.optString("title"),
+                sub = o.optInt("leafCount").takeIf { it > 0 }?.let { "${o.optInt("viewedLeafCount")} of $it watched" } ?: "",
+                thumb = o.optString("thumb"), count = o.optInt("leafCount"), viewed = o.optInt("viewedLeafCount"), index = o.optInt("index"),
+                seasonNo = o.optInt("index"), showKey = o.optString("parentRatingKey"), artist = o.optString("parentTitle"))
+            "episode" -> Node("episode", o.optString("ratingKey"), o.optString("title"),
+                sub = listOf(o.optString("grandparentTitle"), "S${o.optInt("parentIndex")} · E${o.optInt("index")}", left(o)).filter { it.isNotEmpty() }.joinToString(" · "),
+                thumb = o.optString("thumb").ifEmpty { o.optString("parentThumb") }, partKey = part?.optString("key") ?: "",
+                file = part?.optString("file") ?: "", durationMs = o.optLong("duration"), index = o.optInt("index"),
+                artist = o.optString("grandparentTitle"), album = o.optString("parentTitle"),
+                container = part?.optString("container") ?: media?.optString("container") ?: "",
+                offset = o.optLong("viewOffset"), watched = o.optInt("viewCount") > 0,
+                showKey = o.optString("grandparentRatingKey"), seasonNo = o.optInt("parentIndex"))
             else -> Node(type, o.optString("ratingKey"), o.optString("title"), thumb = o.optString("thumb"))
         }
+    }
+
+    /** "35 min left" for a film / episode started and not finished. */
+    private fun left(o: JSONObject): String {
+        val off = o.optLong("viewOffset"); val d = o.optLong("duration")
+        return if (off > 0 && d > off) "${((d - off) / 60_000).coerceAtLeast(1)} min left" else if (o.optInt("viewCount") > 0) "watched" else ""
     }
 
     private suspend fun list(path: String): List<Node> {
         val t0 = System.currentTimeMillis()
         val mc = get(path)
-        val l = arr(mc, "Metadata").map { node(it) }
+        val secOf = mc?.optString("librarySectionID") ?: ""
+        val l = arr(mc, "Metadata").map { o -> node(o).copy(section = o.optString("librarySectionID").ifEmpty { secOf }) }
         val noPart = l.count { it.kind == "track" && it.partKey.isEmpty() }
         dlog("list:$path", mc != null && noPart == 0, (if (mc == null) "List not read: " else "List read: ${l.size} rows in ${System.currentTimeMillis() - t0} ms: ") + path +
             (if (noPart > 0) " — $noPart songs without a file part (can't play)" else ""), everyMs = 0)
@@ -393,7 +459,46 @@ object Plex {
         "artist" -> children(n.key).filter { it.kind == "album" }.flatMap { children(it.key).filter { t -> t.kind == "track" } }
         "playlist" -> items(n.path).filter { it.kind == "track" }
         "genre" -> items(n.path).filter { it.kind == "album" }.flatMap { children(it.key).filter { t -> t.kind == "track" } }
+        // videos (2026-12-10 11:45)
+        "movie", "episode" -> listOf(n)
+        "season" -> children(n.key).filter { it.kind == "episode" }
+        "show" -> episodesOfShow(n.key)
         else -> emptyList()
+    }
+
+    // ---------------- videos (2026-12-10 11:45) ----------------
+
+    /** Films in every film library, TV shows in every TV library. */
+    suspend fun films(secs: List<String>) = secs.flatMap { list("/library/sections/$it/all?type=1&sort=titleSort") }
+    suspend fun shows(secs: List<String>) = secs.flatMap { list("/library/sections/$it/all?type=2&sort=titleSort") }
+    /** Started and not finished (Plex's "On deck": films and the next episode of series in progress). */
+    suspend fun continueWatching(): List<Node> {
+        val deck = list("/library/onDeck").filter { it.kind == "movie" || it.kind == "episode" }
+        if (deck.isNotEmpty()) return deck
+        // Newer servers: the home "Continue watching" hub instead.
+        val hub = arr(get("/hubs/home/continueWatching"), "Hub").firstOrNull()
+        return hub?.optJSONArray("Metadata")?.let { a -> (0 until a.length()).map { node(a.getJSONObject(it)) } }
+            ?.filter { it.kind == "movie" || it.kind == "episode" } ?: emptyList()
+    }
+    /** Films and episodes added lately, newest first. */
+    suspend fun recentVideos(films: List<String>, shows: List<String>): List<Node> =
+        (films.flatMap { list("/library/sections/$it/all?type=1&sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=40") } +
+            shows.flatMap { list("/library/sections/$it/all?type=4&sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=40") })
+    /** Every episode of a series, season by season. */
+    suspend fun episodesOfShow(showKey: String): List<Node> =
+        children(showKey).filter { it.kind == "season" }.sortedBy { it.seasonNo }.flatMap { s -> children(s.key).filter { it.kind == "episode" } }
+
+    /** Marks a film / episode / season / series as watched or not on Plex (asked by hand). */
+    suspend fun setWatched(n: Node, watched: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val base = state.value.base.ifEmpty { return@withContext false }
+        try {
+            http.newCall(Request.Builder().url("$base/:/${if (watched) "scrobble" else "unscrobble"}?key=${n.key}&identifier=com.plexapp.plugins.library")
+                .plex(serverToken()).build()).execute().use { r ->
+                ServerLog.log(LOG, "watched", "http", state.value.user, r.isSuccessful,
+                    (if (r.isSuccessful) "" else "Refused (HTTP ${r.code}): ") + "${n.title} marked ${if (watched) "watched" else "not watched"}")
+                r.isSuccessful
+            }
+        } catch (e: Exception) { dlog("watched:err", false, "Watched mark not sent: ${e.message}", everyMs = 0); false }
     }
 
     // ---------------- songs for the player ----------------
@@ -402,8 +507,14 @@ object Plex {
     fun toItem(n: Node): PlayItem? {
         val sv = state.value.server ?: return null
         if (n.partKey.isEmpty()) return null
-        val name = n.file.substringAfterLast('/').substringAfterLast('\\').ifEmpty { "song." + n.container.ifEmpty { "mp3" } }
-        return PlayItem(uri = "plex://${sv.id}${n.partKey}?rk=${n.key}", title = n.title, sourceId = "plex:${sv.id}",
+        val name = n.file.substringAfterLast('/').substringAfterLast('\\').ifEmpty {
+            (if (n.kind == "movie" || n.kind == "episode") "video." + n.container.ifEmpty { "mkv" } else "song." + n.container.ifEmpty { "mp3" }) }
+        val title = when (n.kind) {
+            "episode" -> "${n.artist} – S%02dE%02d – ${n.title}".format(n.seasonNo, n.index)
+            "movie" -> n.title + if (n.year > 0) " (${n.year})" else ""
+            else -> n.title
+        }
+        return PlayItem(uri = "plex://${sv.id}${n.partKey}?rk=${n.key}", title = title, sourceId = "plex:${sv.id}",
             artist = n.artist, album = n.album, trackNo = n.index, durationMs = n.durationMs,
             artwork = if (n.thumb.isNotEmpty()) "plex://${sv.id}/thumb?p=" + android.net.Uri.encode(n.thumb) else "",
             fileName = name, folderKey = "plex://${sv.id}/album/" + n.album)
@@ -431,16 +542,16 @@ object Plex {
     }
 
     /** A Plex picture (album / artist) kept on the phone, 600 px (the server makes it smaller). */
-    fun thumbFile(art: String): File? {
+    fun thumbFile(art: String, w: Int = 600, h: Int = 600): File? {
         if (!art.startsWith("plex://")) return null
         val p = android.net.Uri.decode(art.substringAfter("/thumb?p=", "")).ifEmpty { return null }
         val dir = File(ctx.cacheDir, "plex-thumbs").apply { mkdirs() }
-        val f = File(dir, p.hashCode().toUInt().toString(16) + ".jpg")
+        val f = File(dir, p.hashCode().toUInt().toString(16) + (if (w != 600 || h != 600) "_${w}x$h" else "") + ".jpg")
         if (f.length() > 0) return f
         val s = state.value
         val base = s.base.ifEmpty { return null }
         return try {
-            val url = "$base/photo/:/transcode?width=600&height=600&minSize=1&upscale=0&url=" + android.net.Uri.encode(p)
+            val url = "$base/photo/:/transcode?width=$w&height=$h&minSize=1&upscale=0&url=" + android.net.Uri.encode(p)
             http.newCall(Request.Builder().url(url).plex(serverToken()).header("Accept", "image/jpeg").build()).execute().use { r ->
                 if (!r.isSuccessful) { dlog("thumb:${r.code}", false, "Plex picture not given (HTTP ${r.code}): $p", everyMs = 120_000); return null }
                 val b = r.body?.bytes() ?: return null

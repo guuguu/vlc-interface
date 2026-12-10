@@ -53,14 +53,18 @@ import kotlinx.coroutines.launch
  * plays in the songs player with the rest of its album / playlist after it; long press for Play next, Add to queue, Add
  * to playlist and — albums and artists — a rescan of that folder only. Plex videos come with the video work.
  */
-private data class PlexView(val title: String, val mode: String, val node: Plex.Node? = null)
+internal data class PlexView(val title: String, val mode: String, val node: Plex.Node? = null)
 
 /** Work started from Plex menus: lives on after the menu (or the tab) closes; on the screen's thread between reads. */
-private val plexWork = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+internal val plexWork = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
-private object PlexUi {
+internal object PlexUi {
     /** The music library's key on the server (its first music library). */
     var section = ""
+    /** Film and TV libraries (2026-12-10 11:45). */
+    var films: List<String> = emptyList()
+    var shows: List<String> = emptyList()
+    var videoStack: List<PlexView> = emptyList()
     var stack: List<PlexView> = emptyList()
 }
 
@@ -69,12 +73,8 @@ private object PlexUi {
 fun PlexTab(nav: Navigator) {
     val st by Plex.state.collectAsState()
     val kind = App.instance.store.state.collectAsState().value.settings.libraryKind
-    if (kind == "video") {
-        Text("Plex videos come with the video player's move to engine007. Switch to Audio for Plex music.",
-            color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
-        return
-    }
     if (!st.signedIn) { PlexSignIn(); return }
+    if (kind == "video") { PlexVideo(nav, st); return }          // Plex videos (2026-12-10 11:45)
     var stack by remember { mutableStateOf(PlexUi.stack.ifEmpty { listOf(PlexView("Albums", "albums")) }) }
     fun go(v: PlexView) { stack = stack + v; PlexUi.stack = stack }
     fun mode(m: String, t: String) { stack = listOf(PlexView(t, m)); PlexUi.stack = stack }
@@ -86,6 +86,8 @@ fun PlexTab(nav: Navigator) {
             val s = Plex.sections()
             sections = s
             PlexUi.section = s.firstOrNull { it.type == "artist" }?.key ?: ""
+            PlexUi.films = s.filter { it.type == "movie" }.map { it.key }
+            PlexUi.shows = s.filter { it.type == "show" }.map { it.key }
         }
     }
     val view = stack.last()
@@ -148,7 +150,7 @@ fun PlexTab(nav: Navigator) {
         }
         item { Box(Modifier.padding(bottom = 24.dp)) }
     }
-    menuFor?.let { n -> PlexMenu(n, view) { menuFor = null } }
+    menuFor?.let { n -> PlexMenu(n, view, nav) { menuFor = null } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -178,7 +180,7 @@ private fun PlexRow(n: Plex.Node, onClick: () -> Unit, onLong: () -> Unit) {
 
 /** Long press on a Plex row: play, queue, playlist, and (albums / artists) a rescan of that folder only. */
 @Composable
-private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
+internal fun PlexMenu(n: Plex.Node, view: PlexView?, nav: Navigator? = null, onClose: () -> Unit) {
     // 2026-12-10 10:41 ("add to queue, add to playlist from plex side is not working"): the work was started in the menu's
     // own scope and the menu closed first — closing it cancelled the work before the songs were read. Now on a scope
     // that outlives the menu (and the tab).
@@ -186,6 +188,7 @@ private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
     val p = App.instance.player
     suspend fun items(): List<PlayItem> = Plex.songsOf(n).mapNotNull { Plex.toItem(it) }
     fun run(block: suspend () -> Unit) { onClose(); scope.launch { block() } }
+    if (n.kind in setOf("movie", "show", "season", "episode")) { PlexVideoMenu(n, nav, onClose); return }
     AlertDialog(onDismissRequest = onClose, containerColor = C.panel,
         title = { Text(n.title, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -210,14 +213,14 @@ private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
         confirmButton = { STextButton(onClose) { Text("Close") } })
 }
 
-private fun noSongs(n: Plex.Node) {
+internal fun noSongs(n: Plex.Node) {
     ShortNote.hint("No playable songs found in \"${n.title}\"")
     Plex.dlog("menu:nosongs", false, "Menu action found no playable songs in ${n.kind} ${n.title} (rk ${n.key})", everyMs = 0)
 }
 
 /** The server card: where it answers, the switch, Rescan library, other servers, address, sign-out. */
 @Composable
-private fun PlexServerCard(st: Plex.Status) {
+internal fun PlexServerCard(st: Plex.Status, video: Boolean = false) {
     val scope = rememberCoroutineScope()
     var addrAsk by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf(false) }
@@ -244,8 +247,10 @@ private fun PlexServerCard(st: Plex.Status) {
                     "(Plex's own list, the same as its own apps do). Nothing is ever written to the files on your NAS. Off: prj007 only reads from Plex.",
                 st.writeProgress) { Plex.setWriteProgress(it) }
             AutoFitRow(Modifier.padding(top = 4.dp), spacing = 6.dp) {
-                Pill("↻ Rescan library", enabled = st.online && PlexUi.section.isNotEmpty()) {
-                    scope.launch { ShortNote.show(Plex.rescan(PlexUi.section)) }
+                // Video mode (2026-12-10 11:45): every film and TV library; music: the music library.
+                val secs = if (video) PlexUi.films + PlexUi.shows else listOfNotNull(PlexUi.section.ifEmpty { null })
+                Pill("↻ Rescan library", enabled = st.online && secs.isNotEmpty()) {
+                    scope.launch { ShortNote.show(secs.map { Plex.rescan(it) }.last()) }
                 }
                 Pill("Address") { addrAsk = true }
                 if (st.servers.size > 1) Pill("Server") { pick = true }
