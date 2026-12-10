@@ -274,6 +274,7 @@ private fun PlexSignIn() {
     val ctx = LocalContext.current
     val st by Plex.state.collectAsState()
     var pin by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var web by remember { mutableStateOf<String?>(null) }      // Plex's sign-in page shown inside prj007
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // The code is checked every 2 s while this page shows, for at most 10 min (a Plex code's life).
@@ -282,20 +283,41 @@ private fun PlexSignIn() {
         val until = System.currentTimeMillis() + 10 * 60_000L
         while (System.currentTimeMillis() < until) {
             delay(2_000)
-            if (Plex.checkPin(p.first)) { pin = null; return@LaunchedEffect }
+            if (Plex.checkPin(p.first)) { pin = null; web = null; return@LaunchedEffect }
         }
         app.prj007.data.ServerLog.log("plex", "sign-in", "https", "", false, "Sign-in code not entered within 10 min (code given up)")
-        pin = null
+        pin = null; web = null
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Plex")
         Text("Sign in with your Plex account to play your Plex server's music here, in the songs player with every sound setting. " +
             "No password is typed in prj007: you get a code to enter at plex.tv/link.", color = C.text, fontSize = 14.sp)
         val p = pin
-        if (p == null) {
-            Pill(if (busy) "Asking plex.tv…" else "Sign in", filled = true) {
-                if (!busy) scope.launch { busy = true; pin = Plex.newPin(); busy = false; if (pin == null) ShortNote.hint("plex.tv not reached") }
+        val w = web
+        if (p != null && w != null) {
+            // 2026-12-10 10:26: the Plex app took plex.tv links even when a browser was asked for — Plex's own sign-in
+            // page shown here instead. Sign in with your Plex account and allow prj007; this closes by itself.
+            Text("Sign in with your Plex account and allow prj007. (An account that signs in with Google or Apple may not work " +
+                "inside an app — then use \"Code\".)", color = C.muted, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Code instead") { web = null; pin = null; scope.launch { busy = true; pin = Plex.newPin(); busy = false } }
+                Pill("Cancel") { web = null; pin = null }
             }
+            PlexWeb(w, Modifier.fillMaxWidth().weight(1f))
+        } else if (p == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (busy) "Asking plex.tv…" else "Sign in here", filled = true) {
+                    if (!busy) scope.launch {
+                        busy = true; val np = Plex.newPin(strong = true); busy = false
+                        if (np == null) ShortNote.hint("plex.tv not reached") else { pin = np; web = Plex.authUrl(np.second) }
+                    }
+                }
+                Pill("Code (plex.tv/link)") {
+                    if (!busy) scope.launch { busy = true; pin = Plex.newPin(); busy = false; if (pin == null) ShortNote.hint("plex.tv not reached") }
+                }
+            }
+            Text("Sign in here: Plex's own sign-in page opens inside prj007 (your password goes to Plex only, never kept by prj007). " +
+                "Code: a short code to enter at plex.tv/link in a browser or on a computer.", color = C.muted, fontSize = 12.sp)
         } else {
             Text("Enter this code at plex.tv/link:", color = C.muted, fontSize = 14.sp)
             Text(p.second, color = accent(), fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
@@ -317,4 +339,33 @@ private fun PlexSignIn() {
         }
         if (st.note.isNotEmpty()) Text(st.note, color = C.bad, fontSize = 13.sp)
     }
+}
+
+/**
+ * Plex's sign-in page inside prj007 (2026-12-10 10:26). Stays inside the app (a Plex app on the phone can't take it), no
+ * other app is opened from it; what it kept (Plex's cookies, page data) is wiped when it closes.
+ */
+@Composable
+private fun PlexWeb(url: String, modifier: Modifier) {
+    androidx.compose.runtime.DisposableEffect(url) {
+        onDispose {
+            try {
+                android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                android.webkit.WebStorage.getInstance().deleteAllData()
+            } catch (_: Throwable) {}
+        }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
+        android.webkit.WebView(c).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val s = request?.url?.scheme ?: return true
+                    return s != "https" && s != "http"          // web pages stay here; no other app is opened
+                }
+            }
+            loadUrl(url)
+        }
+    }, modifier = modifier)
 }

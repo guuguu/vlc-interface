@@ -155,16 +155,23 @@ object Plex {
     // ---------------- sign-in ----------------
 
     /** A new sign-in code: (pin id, the 4-character code to type at plex.tv/link). */
-    suspend fun newPin(): Pair<Long, String>? = withContext(Dispatchers.IO) {
+    suspend fun newPin(strong: Boolean = false): Pair<Long, String>? = withContext(Dispatchers.IO) {
         try {
             http.newCall(Request.Builder().url("https://plex.tv/api/v2/pins").plex("")
-                .post(FormBody.Builder().add("strong", "false").build()).build()).execute().use { r ->
+                .post(FormBody.Builder().add("strong", strong.toString()).build()).build()).execute().use { r ->
                 if (!r.isSuccessful) { ServerLog.log(LOG, "sign-in", "https", "", false, "Code not given by plex.tv (HTTP ${r.code})"); return@withContext null }
                 val o = JSONObject(r.body?.string() ?: return@withContext null)
                 o.optLong("id") to o.optString("code")
             }
         } catch (e: Exception) { ServerLog.log(LOG, "sign-in", "https", "", false, "plex.tv not reached: ${e.message}"); null }
     }
+
+    /**
+     * Plex's own sign-in page for a [strong] code (2026-12-10 10:26): opened inside prj007, so the Plex app installed on
+     * the phone can't take it over; you sign in and allow prj007, nothing to type.
+     */
+    fun authUrl(code: String): String = "https://app.plex.tv/auth#?clientID=" + android.net.Uri.encode(clientId) +
+        "&code=" + android.net.Uri.encode(code) + "&context%5Bdevice%5D%5Bproduct%5D=" + PRODUCT
 
     /** True once the code was entered at plex.tv/link (the token is then kept). */
     suspend fun checkPin(id: Long): Boolean = withContext(Dispatchers.IO) {
