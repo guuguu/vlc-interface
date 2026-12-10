@@ -553,7 +553,13 @@ object Plex {
         return PlayItem(uri = "plex://${sv.id}${n.partKey}?rk=${n.key}", title = title, sourceId = "plex:${sv.id}",
             artist = n.artist, album = n.album, trackNo = n.index, durationMs = n.durationMs,
             artwork = if (n.thumb.isNotEmpty()) "plex://${sv.id}/thumb?p=" + android.net.Uri.encode(n.thumb) else "",
-            fileName = name, folderKey = "plex://${sv.id}/album/" + n.album)
+            fileName = name, folderKey = when (n.kind) {
+                // Videos (2026-12-10 11:53): a season's episodes share one folder (e.g. subtitle timing for the "whole
+                // folder"), a film is its own; album names could repeat across series ("Season 1").
+                "episode" -> "plex://${sv.id}/show/${n.showKey}/season/${n.seasonNo}"
+                "movie" -> "plex://${sv.id}/movie/${n.key}"
+                else -> "plex://${sv.id}/album/" + n.album
+            })
     }
 
     fun isPlex(uri: String) = uri.startsWith("plex://")
