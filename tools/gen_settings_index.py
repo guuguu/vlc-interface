@@ -63,7 +63,7 @@ pages = [  # (id used to open, page name, code)
      ('library','Library & files'),('network','Network, NAS and VPN'),('vis','Visualisation'),('logs','Logs'),('assoc','File associations'),('helpers','Helpers')]] + [
     ('alarm', 'Alarm clock', body_of('AlarmScreens.kt', 'fun ColumnScope.AlarmSettingsBody(')),
     ('clock', 'Clock aspect', body_of('AlarmScreens.kt', 'fun ClockAspectScreen(')),
-    ('backup', 'Export / import', body_of('SettingsScreens.kt', 'fun BackupScreen(')),
+    ('backup', 'Export / import', body_of('BackupScreen.kt', 'fun BackupScreen(')),
     ('folders', 'Find media folders', body_of('MediaFolders.kt', 'fun MediaFoldersScreen(')),
     ('perms', 'Android permissions', body_of('Wizard.kt', 'fun AndroidPermissionsBody(')),
 ]
