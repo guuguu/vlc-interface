@@ -55,6 +55,9 @@ import kotlinx.coroutines.launch
  */
 private data class PlexView(val title: String, val mode: String, val node: Plex.Node? = null)
 
+/** Work started from Plex menus: lives on after the menu (or the tab) closes; on the screen's thread between reads. */
+private val plexWork = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
 private object PlexUi {
     /** The music library's key on the server (its first music library). */
     var section = ""
@@ -133,6 +136,8 @@ fun PlexTab(nav: Navigator) {
                         val songs = r.filter { it.kind == "track" }
                         val items = songs.mapNotNull { Plex.toItem(it) }
                         val at = songs.indexOf(n).coerceAtLeast(0)
+                        Plex.dlog("tap", items.size == songs.size, "Song tapped in \"${view.title}\": ${items.size} of ${songs.size} songs " +
+                            "sent to the queue" + (if (items.size < songs.size) " (the others have no file part or no server chosen)" else ""), everyMs = 0)
                         if (items.isNotEmpty()) {
                             App.instance.player.playQueue(items, at.coerceAtMost(items.size - 1), Origin("plex", title = view.title))
                             nav.go(Screen.Music)
@@ -174,7 +179,10 @@ private fun PlexRow(n: Plex.Node, onClick: () -> Unit, onLong: () -> Unit) {
 /** Long press on a Plex row: play, queue, playlist, and (albums / artists) a rescan of that folder only. */
 @Composable
 private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    // 2026-12-10 10:41 ("add to queue, add to playlist from plex side is not working"): the work was started in the menu's
+    // own scope and the menu closed first — closing it cancelled the work before the songs were read. Now on a scope
+    // that outlives the menu (and the tab).
+    val scope = plexWork
     val p = App.instance.player
     suspend fun items(): List<PlayItem> = Plex.songsOf(n).mapNotNull { Plex.toItem(it) }
     fun run(block: suspend () -> Unit) { onClose(); scope.launch { block() } }
@@ -185,9 +193,9 @@ private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
                 SMenuItem({ Text("Play") }, { run {
                     val l = items(); if (l.isNotEmpty()) p.playQueue(l, 0, Origin("plex", title = n.title)) else ShortNote.hint("No songs found")
                 } })
-                SMenuItem({ Text("Play next") }, { run { val l = items(); if (l.isNotEmpty()) { p.playNext(l); ShortNote.show("${l.size} to play next") } } })
-                SMenuItem({ Text("Add to queue") }, { run { val l = items(); if (l.isNotEmpty()) { val k = p.addToQueue(l); ShortNote.show("$k added to the queue") } } })
-                SMenuItem({ Text("Add to playlist…") }, { run { val l = items(); if (l.isNotEmpty()) FileDialogs.addTo = l } })
+                SMenuItem({ Text("Play next") }, { run { val l = items(); if (l.isNotEmpty()) { p.playNext(l); ShortNote.show("${l.size} to play next") } else noSongs(n) } })
+                SMenuItem({ Text("Add to queue") }, { run { val l = items(); if (l.isNotEmpty()) { val k = p.addToQueue(l); ShortNote.show("$k added to the queue") } else noSongs(n) } })
+                SMenuItem({ Text("Add to playlist…") }, { run { val l = items(); if (l.isNotEmpty()) FileDialogs.addTo = l else noSongs(n) } })
                 if (n.kind == "album" || n.kind == "artist") SMenuItem({ Text("Rescan this ${n.kind} on Plex") }, { run {
                     val folder = Plex.folderOf(n)
                     if (folder.isEmpty()) ShortNote.hint("Its folder on the server isn't known")
@@ -196,6 +204,11 @@ private fun PlexMenu(n: Plex.Node, view: PlexView, onClose: () -> Unit) {
             }
         },
         confirmButton = { STextButton(onClose) { Text("Close") } })
+}
+
+private fun noSongs(n: Plex.Node) {
+    ShortNote.hint("No playable songs found in \"${n.title}\"")
+    Plex.dlog("menu:nosongs", false, "Menu action found no playable songs in ${n.kind} ${n.title} (rk ${n.key})", everyMs = 0)
 }
 
 /** The server card: where it answers, the switch, Rescan library, other servers, address, sign-out. */
