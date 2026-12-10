@@ -53,7 +53,7 @@ jobs:
             --disable-encoders --disable-muxers --disable-devices --disable-hwaccels \
             --enable-decoders --enable-demuxers --enable-parsers --enable-bsfs \
             --disable-protocols --enable-protocol=file,pipe,fd,http,tcp,data \
-            --disable-filters --enable-filter=aresample,aformat,anull,yadif,bwdif,scale,format,null,buffer,buffersink,abuffer,abuffersink \
+            --disable-filters --enable-filter=aresample,aformat,anull,scale,format,null,buffer,buffersink,abuffer,abuffersink \
             --enable-jni --enable-mediacodec --enable-neon --enable-asm \
             --extra-cflags="-O3 -fPIC" --extra-ldflags="-Wl,-z,max-page-size=16384"
 
