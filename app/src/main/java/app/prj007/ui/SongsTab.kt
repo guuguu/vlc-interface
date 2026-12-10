@@ -361,38 +361,6 @@ fun SongsTab(nav: Navigator) {
 
 
 /**
- * A row too long for the screen glides slowly to its end and back, so all of it can be read — each row on its
- * own random timing, so they don't all move at once. Rows that fit stay still.
- */
-@Composable
-internal fun DriftText(text: String, color: Color, modifier: Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 13.sp) {
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    Box(modifier.clipToBounds()) {
-        Text(text, color = color, fontSize = fontSize, maxLines = 1, softWrap = false,
-            modifier = Modifier.horizontalScroll(scroll, enabled = false))
-    }
-    val max = scroll.maxValue
-    val speed = App.instance.store.state.collectAsState().value.settings.songsScrollSpeed
-    LaunchedEffect(text, max, speed) {
-        if (speed <= 0) { scroll.scrollTo(0); return@LaunchedEffect }
-        if (max <= 0 || max == Int.MAX_VALUE) return@LaunchedEffect
-        val rnd = kotlin.random.Random(text.hashCode() xor System.nanoTime().toInt())
-        delay(rnd.nextLong(300, 4_000))                         // rows don't all start together
-        // Normal (100 %): about 65 px per second; the Settings slider scales it. Goes back and forth without
-        // stopping, easing in and out at both ends (smooth turn, only a short rest there).
-        val ms = (max * 15L * 100 / speed).coerceIn(400L, 40_000L).toInt()
-        val ease = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
-        while (true) { UiAlive.await();
-            scroll.animateScrollTo(max, androidx.compose.animation.core.tween(ms, easing = ease))
-            delay(700)
-            scroll.animateScrollTo(0, androidx.compose.animation.core.tween(ms, easing = ease))
-            delay(700)
-        }
-    }
-}
-
-
-/**
  * One line that, when too long, glides continuously in one direction (right to left, starting over seamlessly);
  * a name that fits stays still. [list]: which list's speed to use (Settings: Radio / Library / Video / Look,
  * "… horizontal autoscroll"; 0 = still); null = the Up next lists. [center]: a name that fits is centred.
@@ -469,13 +437,6 @@ fun QuickPlaylistDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, o
     )
 }
 
-
-/** Lowercase, accents and punctuation dropped: "AC/DC" → "acdc", "You´ve" → "youve", "Béla" → "bela". */
-internal fun searchNorm(t: String): String =
-    java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")                     // accents
-        .replace(Regex("[´`’‘ʼ'/.\\-]"), "")                // joined marks: ac/dc, you've, a-ha
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
 /**
  * Search used by the Songs list, Play next and Jump to: every typed word (2 or more, any order) must appear,

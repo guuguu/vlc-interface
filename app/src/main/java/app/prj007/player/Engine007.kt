@@ -346,8 +346,6 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
 
     private var nextUrl: String? = null
     private var nextLevelBlockUntil = 0L
-    /** The song queued to follow without a gap (null = none). */
-    val queuedNext: String? get() = nextUrl
     /**
      * Queues [url] to follow the song playing without a gap (Android's player hands over sample to sample, the files'
      * own encoder gaps removed); null takes the queued one away. [levelDb]: the next song's level against this one's

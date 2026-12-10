@@ -50,7 +50,6 @@ data class Origin(
  * Gain for songs that carry no ReplayGain at all (when ReplayGain is on): the "Songs without ReplayGain" setting under the current level (default 7 dB) (preamps and the
  * player's Preamp slider as set), from the start of the song until its ReplayGain is measured (2026-11-22 18:58).
  */
-const val NO_RG_DB = -7f     // default of Settings → Audio → ReplayGain → "Songs without ReplayGain" (2026-11-28 10:54)
 /** Loudness and treble act 30 % deeper than their slider values (same logic, stronger effect). */
 const val TONE_DEPTH = 1.3f
 

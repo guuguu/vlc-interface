@@ -167,7 +167,6 @@ fun FileDialogsHost(nav: Navigator) {
 
 /** Files taken out of the Library lists (folders, Songs list) with "Remove from this list" — never deleted. */
 object HiddenFiles {
-    fun isHidden(uri: String) = uri in App.instance.store.current.settings.hiddenUris
     fun hide(uri: String) = App.instance.store.update { it.copy(settings = it.settings.copy(hiddenUris = it.settings.hiddenUris + uri)) }
     fun showAll() = App.instance.store.update { it.copy(settings = it.settings.copy(hiddenUris = emptySet())) }
 }

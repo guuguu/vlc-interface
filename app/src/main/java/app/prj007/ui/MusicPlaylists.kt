@@ -188,7 +188,6 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     var topHpx by remember { mutableIntStateOf(0) }
     var ignoreScrollUntil by remember { mutableLongStateOf(0L) }
     // Look → "Player rows spacing": the gap between the player's rows (and around the title block's bottom).
-    val rowGap = setsP.playerGap.coerceIn(0, 16).dp
     val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SECTION_GAP.toPx() }.toInt()
     val winFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(clockTop, landscape, topAuto) { topHidden = false }
@@ -552,7 +551,6 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // RG button state and its question live outside the auto-fitting row (that row is laid out more than once).
             var rgAsk by remember { mutableStateOf<app.prj007.sources.Rg?>(null) }
             val rgScope = rememberCoroutineScope()
-            val ctxRg = LocalContext.current
             rgAsk?.let { rg ->
                 AlertDialog(onDismissRequest = { rgAsk = null }, containerColor = C.panel,
                     title = { Text("Which ReplayGain?", color = C.text) },
@@ -2561,12 +2559,3 @@ fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier, extr
 
 /** The space between two sections of the player (2026-11-30 20:14: constant, under 8 dp). */
 private val SECTION_GAP = 6.dp
-
-/** A gap above, only when the content shows something (a section with nothing to show takes no room at all). */
-private fun Modifier.gapAboveWhenShown(gap: androidx.compose.ui.unit.Dp): Modifier = this.layout { m, c ->
-    val g = gap.roundToPx()
-    // Room limited (the picture's section sideways): the gap comes out of it, never over it.
-    val p = m.measure(c.copy(minHeight = 0, maxHeight = if (c.hasBoundedHeight) (c.maxHeight - g).coerceAtLeast(0) else c.maxHeight))
-    if (p.height == 0) layout(p.width, 0) {}
-    else layout(p.width, p.height + g) { p.place(0, g) }
-}

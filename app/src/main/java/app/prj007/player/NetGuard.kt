@@ -380,9 +380,6 @@ object NetGuard {
         return (kindTotals[kind] ?: 0L) + if (startKind == kind) cur else 0L
     }
 
-    /** Data used by the playing station since it started on mobile data (bytes), or -1 when not a station / not on mobile data. */
-    fun stationBytes(): Long { val b = itemBytes(); return if (App.instance.player.state.value.item?.isRadio == true) b else -1 }
-
     /** Radio started on mobile data: told once at the beginning of the play session (3 s note). */
     val radioMobileNotice = MutableStateFlow("")
     @Volatile private var radioNoticed = false
@@ -396,9 +393,6 @@ object NetGuard {
         val perHour = if (kbps > 0) " — about ${kbps * 3600L / 8 / 1024} MB per hour at $kbps kbps" else ""
         radioMobileNotice.value = "Radio is playing over mobile data$perHour. The data used is shown under the station."
     }
-
-    /** Radio over mobile data since the app started (all stations, the playing one included). */
-    fun radioMobileTotal(): Long = mobileTotal("radio")
 
     /** "1.2 MB" style. */
     fun fmt(b: Long): String = when {

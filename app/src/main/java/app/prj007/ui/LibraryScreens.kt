@@ -707,7 +707,6 @@ fun SourcesTab(nav: Navigator, zone: Zone) {
                             // A location found on the LAN (16:59): "+ Folder" too — adding a folder saves the location with it.
                             var pickFound by remember { mutableStateOf(false) }
                             val lanScope = rememberCoroutineScope()
-                            val lanCtx = LocalContext.current
                             // A remembered address not found now: checked first; not answering → said so, nothing opened.
                             fun tryGone(then: () -> Unit) {
                                 if (!gone || proto == "upnp") { then(); return }
@@ -858,7 +857,6 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
         if (s.pins.isNotEmpty()) CardSection("Folders")
         val idxBusy by app.prj007.sources.NetIndex.busy.collectAsState()
         val idxVer by app.prj007.sources.NetIndex.version.collectAsState()
-        val ctxIdx = androidx.compose.ui.platform.LocalContext.current
         s.pins.forEachIndexed { i, pin ->
             val name = pin.trim('/').substringAfterLast('/')
             if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(C.line.copy(alpha = 0.5f)))
@@ -947,7 +945,6 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
     Column(Modifier.fillMaxSize()) {
         BackHeader(b.title, nav, if (scanning) "Reading tags…" else b.uri) {
             if (src != null) {
-                val ctxPin = androidx.compose.ui.platform.LocalContext.current
                 val path = android.net.Uri.decode(b.uri.substringAfter("://").substringAfter('/', "")).let { "/" + it.trimEnd('/') }
                 val pinned = src.pins.contains(path)
                 SymButton({

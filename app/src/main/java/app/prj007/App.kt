@@ -113,7 +113,6 @@ class App : Application() {
         val vk = getSharedPreferences("volkeep", MODE_PRIVATE)
         val asleep = System.currentTimeMillis() - vk.getLong("alive", 0)
         // After Exit: kept within Settings → Audio → "Reset volume after" (0 = never kept); a restart from the app: never kept.
-        val keepMs = store.current.settings.idleResetMin.let { if (it <= 0) 0L else it * 60_000L }
         // 2026-12-08 17:18: an update of the app restarts it within seconds, which counted as a hiccup and kept the volume
         // of the minute before — loud, after the silent 0.4.0 had made you turn it up. An update is a fresh start: the
         // start volume, always.

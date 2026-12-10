@@ -219,7 +219,7 @@ private class VisMotion {
     /** Colour time: runs with the colour speed (a little faster on the beat). */
     var tc = 0f
     // Beat following: fast envelope, short average, and a pulse fired on each detected beat (per band).
-    var envLo = 0f; var avgLo = 0.001f; var kickLo = 0f; var lastLo = -1f
+    var avgLo = 0.001f; var kickLo = 0f; var lastLo = -1f
     var envHi = 0f; var avgHi = 0.001f; var kickHi = 0f; var lastHi = -1f
     /** Beat engine (low band): onset strength history, recent onsets, tempo and the next expected beat. */
     val odf = FloatArray(96); var odfI = 0; var prevLo = 0f
