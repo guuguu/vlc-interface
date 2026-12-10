@@ -20,6 +20,7 @@ import app.prj007.player.PlayItem
 import app.prj007.ui.AppRoot
 import app.prj007.ui.Navigator
 import app.prj007.ui.Screen
+import app.prj007.player.stepAppVolume
 
 class MainActivity : ComponentActivity() {
     val nav = Navigator()

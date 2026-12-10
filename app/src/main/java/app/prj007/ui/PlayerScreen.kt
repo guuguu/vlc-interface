@@ -104,6 +104,7 @@ import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.compose.ui.layout.onSizeChanged
 import app.prj007.util.fmtTime
+import app.prj007.player.setAppVolume
 
 private enum class Panel { NONE, TRACKS, DOWNLOAD, STYLE, SYNC_SUB, SYNC_AUDIO, PICTURE }
 

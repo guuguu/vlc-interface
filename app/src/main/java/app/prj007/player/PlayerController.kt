@@ -137,9 +137,9 @@ data class PlayerState(
 }
 
 /** One libVLC instance + one MediaPlayer for the whole app (video, music and radio), with a play queue. */
-class PlayerController(private val context: Context, private val store: Store) {
-    private val main = Handler(Looper.getMainLooper())
-    private val am = context.getSystemService(AudioManager::class.java)
+class PlayerController(internal val context: Context, internal val store: Store) {
+    internal val main = Handler(Looper.getMainLooper())
+    internal val am = context.getSystemService(AudioManager::class.java)
     private val sessionId: Int = am.generateAudioSessionId()
     lateinit var libVlc: LibVLC
         private set
@@ -160,11 +160,11 @@ class PlayerController(private val context: Context, private val store: Store) {
     private var dp: DynamicsProcessing? = null
     private var eq: MediaPlayer.Equalizer? = null
     /** The queue in its original order while it is shown/played in random order (null = queue is in order). */
-    private var orderedQueue: List<PlayItem>? = null
+    internal var orderedQueue: List<PlayItem>? = null
     /** The list as loaded (NAS songs included), in its order: brought back when the NAS is usable again. */
-    @Volatile private var fullList: List<PlayItem> = emptyList()
+    @Volatile internal var fullList: List<PlayItem> = emptyList()
 
-    private val _state = MutableStateFlow(PlayerState())
+    internal val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
 
     /** Name of the current audio output, used for per-device offsets, preamp and balance. */
@@ -209,7 +209,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private var rgDb = 0f
     /** The playing song's peak (ReplayGain tag, linear) for clip protection over the whole gain; 0 = unknown. */
     @Volatile private var rgPeak = 0f
-    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main + CrashLog.guard)
+    internal val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main + CrashLog.guard)
     private var rgJob: kotlinx.coroutines.Job? = null
 
     /**
@@ -243,7 +243,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun overVpnNoRg(item: PlayItem) = app.prj007.sources.net.VpnLink.overVpn(item.uri)
     /** A song without ReplayGain: one global setting (default −7 dB), at home and over the VPN alike (2026-11-28 10:56). */
     @Suppress("UNUSED_PARAMETER")
-    private fun noRgDb(item: PlayItem): Float = store.current.settings.noRgDb
+    internal fun noRgDb(item: PlayItem): Float = store.current.settings.noRgDb
     private fun dbText(v: Float) = (if (v > 0f) "+" else if (v < 0f) "−" else "") + "%.1f".format(java.util.Locale.US, kotlin.math.abs(v)) + " dB"
 
     /** "Songs without ReplayGain" moved: a playing song without ReplayGain takes the new level at once (app output). */
@@ -452,10 +452,10 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** engine007 (Media3) for music; libVLC keeps radio and videos until steps 2 and 3. */
     // Two players since 2026-12-08 22:29 (crossfade): the one heard now ([m3]) and a spare that starts the next song while
     // the first fades out; they swap at each crossfade. Only the player heard now reports to the app.
-    private var m3Cur: Engine007? = null
-    private var m3Spare: Engine007? = null
-    private val m3: Engine007 get() = m3Cur ?: makeM3().also { m3Cur = it }
-    private fun makeM3(): Engine007 {
+    internal var m3Cur: Engine007? = null
+    internal var m3Spare: Engine007? = null
+    internal val m3: Engine007 get() = m3Cur ?: makeM3().also { m3Cur = it }
+    internal fun makeM3(): Engine007 {
         m3Made = true
         val gate = M3Gate()
         return Engine007(context, gate).also { gate.e = it; if (m3DevId > 0) it.preferDevice(m3DevId) }
@@ -488,15 +488,15 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** Songs engine007 couldn't play this run: libVLC plays them. */
     private val m3Failed = java.util.Collections.synchronizedSet(HashSet<String>())
     /** The app's own processing acts on the sound (the native output on libVLC, or engine007). */
-    private fun appDsp(): Boolean = NativeAudio.active || m3Active
+    internal fun appDsp(): Boolean = NativeAudio.active || m3Active
 
-    private fun useM3(item: PlayItem): Boolean = item.uri !in m3Failed && (
+    internal fun useM3(item: PlayItem): Boolean = item.uri !in m3Failed && (
         item.isMusic && store.current.settings.m3Music && item.startMs <= 0 && item.endMs <= 0 ||
         // Engine step 2 (2026-12-07 00:50): radio on engine007; libVLC keeps a station engine007 can't play.
         item.isRadio && store.current.settings.m3Radio)
 
     /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
-    private fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
+    internal fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
         if (item.isRadio) return item.uri                       // the engine reads playlists / HLS itself
         val cached = if (noCache) null else app.prj007.sources.net.Prefetch.localFor(item.uri)
         return when {
@@ -513,19 +513,19 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
     }
 
-    private val eIsPlaying: Boolean get() = if (m3Active) m3.isPlaying else mp.isPlaying
-    private val eTime: Long get() = if (m3Active) m3.time else mp.time
+    internal val eIsPlaying: Boolean get() = if (m3Active) m3.isPlaying else mp.isPlaying
+    internal val eTime: Long get() = if (m3Active) m3.time else mp.time
     private val eLength: Long get() = if (m3Active) m3.length else mp.length
     private val eRate: Float get() = if (m3Active) m3.rate else mp.rate
-    private val eState: Int get() = if (m3Active) (when { m3.isPlaying -> IMedia.State.Playing; m3.paused -> IMedia.State.Paused; else -> IMedia.State.Stopped }) else mp.playerState
+    internal val eState: Int get() = if (m3Active) (when { m3.isPlaying -> IMedia.State.Playing; m3.paused -> IMedia.State.Paused; else -> IMedia.State.Stopped }) else mp.playerState
     private fun ePlay() { if (m3Active) m3.play() else mp.play() }
-    private fun ePause() { finishFade(); if (m3Active) m3.pause() else mp.pause() }
-    private fun eStop() { cancelJoin(); mp.stop(); if (m3Made) m3.stop() }
+    internal fun ePause() { finishFade(); if (m3Active) m3.pause() else mp.pause() }
+    internal fun eStop() { cancelJoin(); mp.stop(); if (m3Made) m3.stop() }
     private fun eSetTime(t: Long) { finishFade(); cancelPlan(); if (m3Active) m3.seek(t) else mp.setTime(t) }
-    private fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) }; mp.setVolume(v) }
+    internal fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) }; mp.setVolume(v) }
     private fun eSetRate(r: Float) { if (m3Active) m3.setRate(r) else mp.setRate(r) }
     private fun eSetPosition(frac: Float) { if (m3Active) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) } else mp.setPosition(frac) }
-    private fun appVolOut(v: Float) { NativeAudio.appVolume(v); m3Each { it.appVol = v } }
+    internal fun appVolOut(v: Float) { NativeAudio.appVolume(v); m3Each { it.appVol = v } }
     /** The output picked in the app (OutputRouter): engine007 plays there too. */
     fun m3Device(id: Int) { m3DevId = id; m3Each { it.preferDevice(id) } }
     /** Stereo meters on: the app's own processing is on the sound (native output on libVLC, or engine007). */
@@ -798,14 +798,14 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         ServerLog.log("sound-engine", "clip", "AAudio", "", false, msg, detail)
     }
-    @Volatile private var lastTotalDb = 0f
+    @Volatile internal var lastTotalDb = 0f
 
     private fun deviceLoudNow(): Float = store.current.deviceLoud[currentOutputName] ?: 0f
     /**
      * Level lost to the device's hidden Loudness (dB ≥ 0 when it adds, < 0 when it takes away), made up hidden like the
      * players' Preamp follows their own Loudness — so a device's Loudness changes the tone, not the overall level.
      */
-    private fun deviceLoudComp(): Float {
+    internal fun deviceLoudComp(): Float {
         val d = deviceLoudNow(); if (d == 0f) return 0f
         val own = if (store.current.settings.toneSliders) _state.value.loudDb else 0f
         return toneLevelDrop((own + d).coerceIn(0f, 30f), 0f) - toneLevelDrop(own, 0f)
@@ -1051,7 +1051,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** A video's first "no sound" verdict: checked once more before giving up the app's output (see below). */
     private var videoDoubt: PlayItem? = null
 
-    private fun watchSound(tries: Int = 0) {
+    internal fun watchSound(tries: Int = 0) {
         if (!NativeAudio.active || m3Active) return
         val s0 = _state.value
         val moving = s0.isPlaying && s0.buffering >= 100f && lastTick > 0 && s0.time > 500 &&
@@ -1301,87 +1301,15 @@ class PlayerController(private val context: Context, private val store: Store) {
     // ---------- radio: no sound for 20 s → next station (2026-11-22 19:22; 20 s and no level check since 2026-11-28) ----------
 
     /** When the station playing last had sound (or the end of its 10 s to connect). */
-    @Volatile private var radioSoundAt = 0L
-    private var radioHeard = -1L
-    private var radioTime = -1L
-    private var radioStream = -1L
-    /**
-     * A station paused for more than a minute (by you, a call, a notification) lets go of its stream (2026-12-06: mobile
-     * data was used while nothing played): a paused live stream still downloads. Play starts it again, live.
-     */
-    @Volatile private var radioPausedAt = 0L
-    /** A song / video from the internet paused (02:14): closed like a station, and started again at this place on play. */
-    @Volatile private var parkedAt = -1L
-    private fun internetItem(it: PlayItem): Boolean {
-        val u = it.uri.lowercase()
-        if (!(u.startsWith("http://") || u.startsWith("https://"))) return false
-        val host = try { android.net.Uri.parse(it.uri).host ?: "" } catch (_: Exception) { "" }
-        return !(host == "127.0.0.1" || host == "localhost" || host.startsWith("192.168.") || host.startsWith("10.") ||
-            Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host))
-    }
-    /** Play on a parked internet song / video: it starts again where it was. True when that was done. */
-    private fun unpark(): Boolean {
-        val at = parkedAt
-        if (at < 0) return false
-        parkedAt = -1L
-        val s = _state.value
-        if (s.item == null || s.index < 0) return false
-        startItem(s.index, at)
-        return true
-    }
-    /** When the station playing was paused (0 = playing / not a station). */
-    @Volatile private var radioPauseBegan = 0L
-    /**
-     * 2026-12-06 11:40: a station played again after more than 15 s of pause (by you, a call, a notification, another app)
-     * starts afresh and live: the output's queued sound and libVLC's buffer are thrown away and the stream opened anew.
-     * True when that was done.
-     */
-    private fun radioFresh(): Boolean {
-        val s = _state.value
-        val item = s.item ?: return false
-        val began = radioPauseBegan
-        if (!item.isRadio || began <= 0L || System.currentTimeMillis() - began < 15_000L || s.index < 0) return false
-        radioPauseBegan = 0L
-        NativeAudio.clear()
-        ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" played again after ${(System.currentTimeMillis() - began) / 1000} s of pause: buffer cleared, started live")
-        startItem(s.index, 0L)
-        return true
-    }
-    private fun parkRadio() {
-        val s = _state.value
-        // How long the sound has been away (for a fresh output stream at the next play, see freshOutputBeforePlay).
-        if (s.item != null && !s.isPlaying) { if (pausedSince == 0L) pausedSince = System.currentTimeMillis() } else if (s.isPlaying) pausedSince = 0L
-        // The station's pause start (for a fresh, live start after a long pause).
-        if (s.item?.isRadio == true && !s.isPlaying) { if (radioPauseBegan == 0L) radioPauseBegan = System.currentTimeMillis() } else radioPauseBegan = 0L
-        val item = s.item
-        if (item != null && !item.isRadio && internetItem(item) && !s.isPlaying && parkedAt < 0 && s.time > 0) {
-            if (try { eState == IMedia.State.Paused } catch (_: Throwable) { false }) {
-                if (radioPausedAt == 0L) { radioPausedAt = System.currentTimeMillis(); return }
-                if (System.currentTimeMillis() - radioPausedAt > 1_000L) {
-                    parkedAt = s.time; radioPausedAt = -1L
-                    endHandled = true; stopping = true
-                    try { eStop() } catch (_: Throwable) {}
-                    main.postDelayed({ stopping = false }, 500)
-                    ServerLog.log("player", "net", "", "", true, "\"${item.title}\" paused: its stream is closed (no internet while paused); play goes on at the same place")
-                }
-                return
-            }
-        }
-        if (item == null || !item.isRadio || s.isPlaying) { if (parkedAt < 0) radioPausedAt = 0L; return }
-        val now = System.currentTimeMillis()
-        if (radioPausedAt == 0L) { radioPausedAt = now; return }
-        // On mobile data the stream is let go at once (2026-12-06: no traffic while nothing plays); on Wi-Fi after a minute.
-        if (radioPausedAt > 0 && now - radioPausedAt > 1_000L) {     // 02:14: at once, on any connection
-            radioPausedAt = -1L                                       // once per pause
-            try { if (eState == IMedia.State.Paused) { stopping = true; eStop(); main.postDelayed({ stopping = false }, 500) } } catch (_: Throwable) {}
-            ServerLog.log("player", "radio", "", "", true, "\"${item.title}\" paused: its stream is closed (no internet while paused); play starts it again")
-        }
-    }
+    @Volatile internal var radioSoundAt = 0L
+    internal var radioHeard = -1L
+    internal var radioTime = -1L
+    internal var radioStream = -1L
 
     /** Last reconnect of a stalled station. */
-    @Volatile private var radioRetryAt = 0L
+    @Volatile internal var radioRetryAt = 0L
     /** Stations skipped one after another for having no sound (all of them silent → stop). */
-    private var radioSkips = 0
+    internal var radioSkips = 0
     private val radioWatch: Runnable = object : Runnable {
         override fun run() {
             try { checkRadioSound() } catch (_: Exception) {}
@@ -1391,226 +1319,38 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
     private val radioWatchStart = main.postDelayed(radioWatch, 1000)
 
-    /**
-     * A station whose sound is gone for more than 5 s, for any reason — the stream stalled or buffering, the server
-     * dropped it, an error, the stream sending only silence (below −66 dBFS), or nothing reaching the output — goes to the
-     * next station of the list (the favourites); a station played on its own is stopped. 10 s are allowed to connect at
-     * first. Not while paused by you, during an alarm, or while the sleep timer fades out. Every case goes to the Player log.
-     */
-    private fun checkRadioSound() {
-        val s = _state.value
-        val item = s.item
-        val now = System.currentTimeMillis()
-        // 2026-12-06 17:34 (error log: "Paused for a call" 384 times, a reconnect every 4 s during the call): not while the
-        // station is paused by anyone — a call, a notification, another app, the timer — nor while its stream is parked.
-        if (item == null || !item.isRadio || s.userPaused || sleepClosing || app.prj007.alarm.AlarmEngine.ui.value.phase != "idle" ||
-            callPaused || noteVol >= 0 || resumeOnGain || parkedAt >= 0 || inCallMode() || app.prj007.alarm.ClockTimer.run.value.ringing) {
-            radioSoundAt = now; return
-        }
-        // 2026-11-23 08:39 (every station skipped after 15 s): the engine's figures were read even when the sound didn't go
-        // through the app's engine (libVLC's own output, e.g. after a fallback) — they stood still, read as "no sound".
-        // Now: sound = the stream moving (libVLC's clock) or the engine's output moving; silence only when the engine is
-        // the output and has measured the level, and it stayed under −66 dBFS for more than 5 s.
-        val st = if (NativeAudio.active) NativeAudio.stats() else null
-        val heardMoving = st != null && st.stream == radioStream && st.heard > radioHeard
-        if (st != null) { radioHeard = st.heard; radioStream = st.stream }
-        // The play clock: libVLC's time events, or its time read directly (some streams send few events).
-        val tNow = try { eTime } catch (_: Exception) { -1L }
-        val polled = tNow > 0 && tNow != radioTime
-        radioTime = tNow
-        val clockMoving = (lastTick > 0 && now - lastTick < 2_500) || polled
-        // 2026-11-28 01:11: the level-based "silence" gave false skips while there was sound (another Wi-Fi network) — it's
-        // gone. A station is skipped only when its stream really stands still: neither libVLC's clock nor the output moves,
-        // or an error, for 20 s (after its 15 s to connect).
-        val sound = s.isPlaying && s.error.isEmpty() && (clockMoving || heardMoving)
-        if (sound) { radioSoundAt = now; radioSkips = 0; radioRetryAt = 0L; return }
-        // 2026-12-06: the station's buffer used up (stream stalled): it waits and reconnects for the time set in
-        // Settings → Radio (5…30 s, 15 by default) — a reconnect every 5 s — before going to the next station.
-        val limit = store.current.settings.radioRetrySec.coerceIn(5, 30) * 1000L
-        val stalled = now - radioSoundAt
-        if (stalled > 3_000 && stalled <= limit && now - radioRetryAt >= 5_000 && s.index >= 0) {
-            radioRetryAt = now
-            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${stalled / 1000} s — reconnecting (next station after ${limit / 1000} s)")
-            val keep = radioSoundAt
-            startItem(s.index, -1)
-            radioSoundAt = keep                                       // the wait counts from the stall, not the reconnect
-            return
-        }
-        if (stalled <= limit) return
-        val why = when {
-            s.error.isNotEmpty() -> "error: ${s.error}"
-            !s.isPlaying -> "the stream stopped"
-            !clockMoving && !heardMoving -> if (s.buffering < 100f) "buffering ${s.buffering.toInt()} %" else "the stream doesn't move"
-            else -> "silence"
-        }
-        radioSoundAt = now + 15_000                                   // the next station gets its time to connect
-        radioRetryAt = 0L
-        val more = s.queue.count { it.isRadio } > 1
-        if (more && radioSkips < s.queue.size - 1) {
-            radioSkips++
-            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${limit / 1000} s ($why) — next station")
-            next()
-        } else {
-            radioSkips = 0
-            ServerLog.log("player", "radio", "", "", false, "\"${item.title}\": no sound for ${limit / 1000} s ($why) — stopped" +
-                if (more) " (no station of the list has sound)" else "")
-            stop()
-            try { app.prj007.ui.ShortNote.hint(if (more) "No station has sound — stopped" else "\"${item.title}\" has no sound — stopped") } catch (_: Exception) {}
-        }
-    }
-
     // ---------- start volume after inactivity (2026-11-22 18:37) ----------
 
     /**
      * Since when nothing plays (0 = something is playing). Starts at the app's start (the start volume, or the volume kept
      * after Exit / a Bluetooth hiccup, has just been set then).
      */
-    @Volatile private var idleSince = System.currentTimeMillis()
+    @Volatile internal var idleSince = System.currentTimeMillis()
     private val idleWatch = bg.launch {
         _state.collect { st -> val p = st.isPlaying; if ((idleSince == 0L) == p) return@collect; idleSince = if (p) 0L else System.currentTimeMillis() }
-    }
-
-    /**
-     * Settings → Audio → "Reset volume after": nothing played for that many minutes → right before the next sound the
-     * volume goes back to the Start volume on the output in use (and the app's own volume on a device it picked to 100 %);
-     * the Preamp (everything) is a setting and stays as set. Never while an alarm rings (it sets its own volume).
-     * Done at the next sound, not while idle, so other apps' sound on the phone isn't changed meanwhile.
-     */
-    private fun volumeAfterIdle() {
-        if (startPaused) return                                    // loaded paused: nothing heard yet — at the first play
-        // The app's first sound since the process started (2026-12-08 17:27): the volume decided at the start — the start
-        // volume (fresh start, after an update, after Exit beyond "Reset volume after") or the one kept over a short
-        // hiccup — is set now, right before the sound, not when the process started (Android also starts it in the
-        // background, e.g. after an update to set the alarms again, and a volume set by hand after that was what played).
-        val a = app.prj007.App.instance
-        val pend = a.pendingVolPct
-        if (pend >= 0 && app.prj007.alarm.AlarmEngine.ui.value.phase == "idle") {
-            a.pendingVolPct = -1
-            idleSince = System.currentTimeMillis()
-            if (a.pendingIsStart) {
-                val out = a.output
-                val name = try { out.active?.name ?: "" } catch (_: Exception) { "" }
-                if (out.overriding) {
-                    val streamPct = try { out.volumePercent() } catch (_: Exception) { 100 }
-                    setAppVolume(if (streamPct <= 0) 1f else pend / streamPct.toFloat())
-                } else {
-                    try { a.applyStartVolume() } catch (_: Exception) {}
-                    setAppVolume(1f)
-                }
-                ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): ${name.ifEmpty { "the output" }} set to the start volume ($pend %)")
-            } else {
-                try {
-                    val am2 = context.getSystemService(android.media.AudioManager::class.java)
-                    val max = am2.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-                    am2.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(pend * max / 100f), 0)
-                } catch (_: Exception) {}
-                ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): volume kept as before ($pend %)")
-            }
-            return
-        }
-        val min = store.current.settings.idleResetMin
-        val since = idleSince
-        if (min <= 0 || since == 0L || System.currentTimeMillis() - since < min * 60_000L) return
-        if (app.prj007.alarm.AlarmEngine.ui.value.phase != "idle") return
-        idleSince = System.currentTimeMillis()
-        val start = store.current.settings.startVolume.coerceIn(0, 100)
-        val out = app.prj007.App.instance.output
-        val name = try { out.active?.name ?: "" } catch (_: Exception) { "" }
-        // 2026-11-23 00:55 (it worked once, then never): on an output the app picked itself (not the one Android routes
-        // media to) the phone's volume belongs to Android's output, so setting it changed nothing heard — and the app's own
-        // volume was even put up to 100 %. There the app's own volume now takes the level instead.
-        if (out.overriding) {
-            val streamPct = try { out.volumePercent() } catch (_: Exception) { 100 }
-            setAppVolume(if (streamPct <= 0) 1f else start / streamPct.toFloat())
-            ServerLog.log("player", "volume", "", "", true, "Nothing played for $min min or more: $name (picked in the app) set back to the start volume ($start %) with the app's own volume")
-        } else {
-            try { app.prj007.App.instance.applyStartVolume() } catch (_: Exception) {}
-            setAppVolume(1f)
-            ServerLog.log("player", "volume", "", "", true, "Nothing played for $min min or more: ${name.ifEmpty { "the output" }} set back to the start volume ($start %)")
-        }
     }
 
     /**
      * Back from the video player to songs or radio (2026-11-29 19:40): the volume goes back to the app's start volume
      * (Settings → Audio → Start volume) on the output in use — a film is often watched louder. Not while an alarm rings.
      */
-    private var lastKindStarted = ""
-    private fun volumeAfterVideo(item: PlayItem) {
-        val kind = if (item.isRadio) "radio" else if (item.isMusic) "songs" else "video"
-        val was = lastKindStarted; lastKindStarted = kind
-        if (was != "video" || kind == "video") return
-        if (app.prj007.alarm.AlarmEngine.ui.value.phase != "idle") return
-        val start = store.current.settings.startVolume.coerceIn(0, 100)
-        val out = app.prj007.App.instance.output
-        if (out.overriding) {
-            val streamPct = try { out.volumePercent() } catch (_: Exception) { 100 }
-            setAppVolume(if (streamPct <= 0) 1f else start / streamPct.toFloat())
-        } else {
-            try { app.prj007.App.instance.applyStartVolume() } catch (_: Exception) {}
-            setAppVolume(1f)
-        }
-        ServerLog.log("player", "volume", "", "", true, "Back from a video to ${if (kind == "radio") "the radio" else "songs"}: start volume ($start %) set")
-    }
+    internal var lastKindStarted = ""
 
     // ---------- volume on a device the app picked itself ----------
 
     /** App volume 0…2 (1 = as the device is set), used only while [OutputRouter.overriding]. */
     var appVolume = 1f
-        private set
-
-    /** Silence the app's sound for [ms] (an output change while its volume is set), then the volume as it is then. */
-    fun muteFor(ms: Long) {
-        appVolOut(0f)
-        main.postDelayed({ appVolOut(if (sleepClosing) 0f else appVolume * fadeK) }, ms)
-    }
-
-    fun setAppVolume(v: Float) {
-        // Bluetooth quality mode: the app's own (digital) volume stays at 100 %; the device volume does the rest.
-        appVolume = if (BtQuality.on()) 1f else v.coerceIn(0f, 2f)
-        appVolOut(if (sleepClosing) 0f else appVolume * fadeK)
-        if (store.current.settings.trebleFlatPct > 0) applySoundChain()      // treble flattening follows the app's volume too
-    }
+        internal set
 
     // ---------- sleep fade ----------
 
     /** Sleep: before playback stops the volume goes down by itself in 40 steps — over the last 7 minutes when the
      *  sleep time is 30 minutes or more, otherwise over the last 2 minutes (one step every 10.5 s / 3 s). */
-    private var fadeK = 1f
+    internal var fadeK = 1f
     private var fadeLocked = false
     /** Length of the sleep fade: 7 minutes for a sleep time of 30 minutes or more, otherwise 2 minutes (40 steps either way). */
     private var fadeWindowMs = 120_000L
-    @Volatile private var sleepClosing = false
-
-    private fun applyFade(k: Float) {
-        if (k == fadeK) return
-        fadeK = k
-        appVolOut(appVolume * k)
-        if (!ducked) eSetVolume((100 * k).toInt())
-    }
-
-    /** Milliseconds until sleep stops playback, or -1 when no sleep is set (or the end isn't known yet). */
-    private fun msToSleep(s: PlayerState): Long = when {
-        s.sleepUntil > 0 -> s.sleepUntil - System.currentTimeMillis()
-        // Songs (after 1 song / this album / N songs): rest of this song + the songs still to come before it stops,
-        // so the fade runs across them exactly as for a timed sleep.
-        s.sleepEndOfTrack || s.sleepSongs >= 1 -> {
-            val item = s.item
-            val len = if (item != null && item.endMs > 0) item.endMs - item.startMs else s.length
-            if (item == null || len <= 0) -1 else {
-                var total = (len - (s.time - maxOf(item.startMs, 0L))).coerceAtLeast(0)
-                var n = if (s.sleepEndOfTrack) 0 else s.sleepSongs - 1
-                var i = s.index + 1
-                while (n > 0 && s.queue.isNotEmpty()) {
-                    if (i >= s.queue.size) i = 0                      // fewer left: it goes on from the beginning
-                    val q = s.queue[i]
-                    total += (if (q.endMs > 0) q.endMs - q.startMs else q.durationMs).coerceAtLeast(0)
-                    i++; n--
-                }
-                total
-            }
-        }
-        else -> -1
-    }
+    @Volatile internal var sleepClosing = false
 
     private val fadeTicker = object : Runnable {
         override fun run() {
@@ -1634,9 +1374,6 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     init { main.postDelayed(fadeTicker, 1_000) }
-
-    /** Volume buttons / swipe step while the app plays on its own picked device. Returns the new percent (100 = as set). */
-    fun stepAppVolume(up: Boolean): Int { setAppVolume(appVolume + if (up) 0.0667f else -0.0667f); return (appVolume * 100).toInt() }
 
     /**
      * Reloads the playing video with the current video settings and goes on from the same spot (paused stays paused).
@@ -1727,8 +1464,8 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** An alarm plays the radio: no network buffer. */
     @Volatile var alarmLive = false
-    private var resumeOnGain = false
-    @Volatile private var ducked = false
+    internal var resumeOnGain = false
+    @Volatile internal var ducked = false
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         // Android lowers the sound by itself for notifications unless the app says it handles ducking: it does
@@ -1755,57 +1492,6 @@ class PlayerController(private val context: Context, private val store: Store) {
         }, main)
         .build()
 
-    /**
-     * Calls of any app pause the players (2026-11-30 19:28: a WhatsApp call didn't). Not every call app takes the sound
-     * from the players, so the phone's call state is watched too (ringing, in a call, in a voice / video call), once a
-     * second while something plays or a call paused it — Android 10 has no notice for it. Paused by a call: plays on
-     * when the call is over (not if paused by hand in between).
-     */
-    /** Paused for a notification: the phone volume and the output device then, put back after it. */
-    @Volatile private var noteVol = -1
-    private fun notePause() {
-        if (!eIsPlaying) return
-        noteVol = try { app.prj007.App.instance.output.volumePercent() } catch (_: Throwable) { -1 }
-        resumeOnGain = true; ePause()
-    }
-    /**
-     * 2026-12-06 22:09 ("accelerate the output recovery and minimise these cases"): after the sound was taken away for a
-     * while (a notification, another app's video, a call, a pause over 2 s), the app's own sound stream is opened anew
-     * right before playing on — a stream another app's sound left stuck no longer has to be found out by the "no sound"
-     * check (and played through libVLC meanwhile, without your Preamp / Loudness). Then checked quickly.
-     */
-    @Volatile private var pausedSince = 0L
-    private fun freshOutputBeforePlay() {
-        val since = pausedSince
-        pausedSince = 0L
-        // engine007: its corrections put on again before the sound (this used to return before them).
-        if (m3Active) { applySoundChain(); return }
-        if (!NativeAudio.active) { if (store.current.settings.soundEngine != "libvlc") main.postDelayed({ if (!NativeAudio.active) applySoundEngine() }, 300); return }
-        if (since > 0L && System.currentTimeMillis() - since > 2_000) NativeAudio.outputChanged()
-        applySoundChain()
-        main.postDelayed({ watchSound() }, 300)
-    }
-
-    private fun restoreAfterNote() {
-        val out = app.prj007.App.instance.outputOrNull() ?: return
-        try { out.refresh(); out.reapply() } catch (_: Throwable) {}
-        if (noteVol >= 0) { try { if (out.volumePercent() != noteVol) out.setVolumePercent(noteVol) } catch (_: Throwable) {}; noteVol = -1 }
-    }
-
-    @Volatile private var callPaused = false
-    /** Played by hand during a call: that call doesn't pause it again. */
-    @Volatile private var callOverride = false
-    private fun inCallMode(): Boolean = try {
-        am.mode == AudioManager.MODE_RINGTONE || am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
-            || (android.os.Build.VERSION.SDK_INT >= 30 && am.mode == AudioManager.MODE_CALL_SCREENING)
-    } catch (_: Exception) { false }
-    private fun callPause() {
-        if (!eIsPlaying || callOverride) return
-        val mode = try { when (am.mode) { AudioManager.MODE_RINGTONE -> "ringing"; AudioManager.MODE_IN_CALL -> "phone call"
-            AudioManager.MODE_IN_COMMUNICATION -> "app call (WhatsApp, Meet …)"; else -> "call screening" } } catch (_: Exception) { "?" }
-        callPaused = true; resumeOnGain = false; ePause()
-        try { ServerLog.log(CrashLog.KEY, "info", "player", "", false, "Paused for a call ($mode)") } catch (_: Exception) {}
-    }
     private val callWatch = object : Runnable {
         override fun run() {
             try {
@@ -1891,10 +1577,10 @@ class PlayerController(private val context: Context, private val store: Store) {
      * the original order is kept so switching back to "in order" restores it.
      */
     /** Same file (and same .cue track) = the same queue entry. */
-    private fun qKey(it: PlayItem) = "${it.uri}#${it.startMs}"
+    internal fun qKey(it: PlayItem) = "${it.uri}#${it.startMs}"
 
     /** Set by [loadQueue]: the first song is paused as soon as it's ready. */
-    private var startPaused = false
+    internal var startPaused = false
 
     /**
      * Playlists page → Load: the playlist becomes the queue, first song ready and paused (press ▶ to start).
@@ -1928,177 +1614,21 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** A NAS song that can't be used now (away without "Use NAS", VPN off, or skipped this session). */
     // 2026-12-08 23:12 (freeze watch, 0.6.0): asked for every song of a ~7000-song queue at each NAS check, on the screen's
     // thread — ~0.5 s each time, every 3 s. Phone songs answer at once; NAS songs once per share, remembered for 1 s.
-    private val nasOffMemo = HashMap<String, Boolean>()
-    private var nasOffMemoAt = 0L
-    private fun nasOff(it: PlayItem): Boolean {
-        val u = it.uri
-        if (it.isRadio || !u.contains("://") || u.startsWith("content://") || u.startsWith("file://")) return false
-        val key = u.substringBefore("://") + "://" + u.substringAfter("://").split('/').take(2).joinToString("/") + "|" + it.user
-        synchronized(nasOffMemo) {
-            val now = System.currentTimeMillis()
-            if (now - nasOffMemoAt > 1_000) { nasOffMemo.clear(); nasOffMemoAt = now }
-            nasOffMemo[key]?.let { v -> return v }
-        }
-        val v = app.prj007.sources.net.VpnLink.waitsForUse(u) || app.prj007.sources.net.VpnLink.ignored(u) ||
-            try { app.prj007.sources.library.NetIndex.blockedNow(it) } catch (_: Exception) { false }
-        synchronized(nasOffMemo) { nasOffMemo[key] = v }
-        return v
-    }
-
-    /** "NAS offline", 3 s, nothing logged (a song picked by hand). */
-    /**
-     * The "NAS offline / inaccessible" messages (2026-11-28 01:09: no spam): once per session at most, and only with songs
-     * or videos — never while the radio plays.
-     */
-    @Volatile private var nasNoted = false
-    private fun nasNoteOk(): Boolean {
-        if (_state.value.item?.isRadio == true || nasNoted) return false
-        nasNoted = true; return true
-    }
-    private fun nasOfflineToast() = main.post {
-        if (!nasNoteOk()) return@post
-        val t = android.widget.Toast.makeText(context, "NAS offline", android.widget.Toast.LENGTH_LONG); t.show()
-        main.postDelayed({ t.cancel() }, 3_000)
-    }
+    internal val nasOffMemo = HashMap<String, Boolean>()
+    internal var nasOffMemoAt = 0L
 
     /**
      * VPN-NAS on (NAS usable again): the loaded list comes back whole — its NAS songs return to their places; the
      * playing song goes on, the list continues from it (shuffle: the rest shuffled again).
      */
     /** "NAS is inaccessible" already shown for this drop (video queues). */
-    @Volatile private var nasDownNoted = false
-
-    /** A NAS back on line: a NAS item that had stopped on an error is opened again at its place (no app restart needed). */
-    // A short wait first: the share's connection settles before the song is opened again (no race with the monitor).
-    fun nasBack() = main.postDelayed({ nasBackNow() }, 1500)
-
-    private fun nasBackNow() = main.post {
-        nasDownNoted = false
-        val s = _state.value
-        val item = s.item ?: return@post
-        if (item.isRadio || item.uri.startsWith("content://") || item.uri.startsWith("file://")) return@post
-        if (s.error.isNotEmpty() && !s.userPaused && !nasOff(item)) {
-            ServerLog.log("player", "nas", "", "", true, "NAS back on line: \"${item.title}\" opened again")
-            startItem(s.index, s.time.coerceAtLeast(0))
-        }
-    }
-
-    fun restoreNas() = main.post {
-        nasDownNoted = false
-        val s = _state.value
-        val full = fullList.filterNot { nasOff(it) }
-        if (full.isEmpty() || s.item?.isRadio == true) return@post
-        val have = s.queue.map { qKey(it) }.toHashSet()
-        if (full.all { qKey(it) in have }) return@post
-        val cur = s.queue.getOrNull(s.index)
-        // Songs added to the queue later (not in the list) are kept at the end.
-        val fullKeys = full.map { qKey(it) }.toHashSet()
-        val extra = s.queue.filter { qKey(it) !in fullKeys }
-        // One look-up table, not a search of the whole queue for each of its songs (≈ 7000² before: 3.7 s, 23:12).
-        val inQueue = HashMap<Any, PlayItem>(); s.queue.forEach { q -> inQueue.putIfAbsent(qKey(q), q) }
-        val ordered = (full.map { f -> inQueue[qKey(f)] ?: f }) + extra
-        if (store.current.settings.shuffle && orderedQueue != null && cur != null && !isVideo(cur)) {
-            orderedQueue = ordered
-            val played = s.queue.take(s.index + 1)
-            val playedKeys = played.map { qKey(it) }.toHashSet()
-            val q = played + ordered.filter { qKey(it) !in playedKeys }.shuffled()
-            _state.value = s.copy(queue = q, index = s.index)
-        } else {
-            val idx = cur?.let { c -> ordered.indexOfFirst { it === c } }?.takeIf { it >= 0 } ?: 0
-            _state.value = s.copy(queue = ordered, index = idx)
-        }
-        app.prj007.data.ServerLog.log("player", "nas-back", "", "", true, "NAS usable: list reloaded with its NAS songs (${ordered.size})")
-    }
+    @Volatile internal var nasDownNoted = false
 
     /** The list in its original order while shuffled (null when not shuffled). */
     fun originalOrder(): List<PlayItem>? = orderedQueue
 
-    /** App start: the queue kept over the restart, its song ready and paused at [time]. */
-    /** Phone capabilities' NAS speed test (2026-12-08 23:41): a NAS song of the list usable now (a FLAC first) and where
-     *  the player reads it — never the copy cached on the phone. */
-    fun nasTestTarget(): Pair<PlayItem, String>? {
-        val all = (_state.value.queue + fullList).filter { p -> p.isMusic && (p.uri.startsWith("smb://") || p.uri.startsWith("sftp://")) }
-        val it = all.firstOrNull { p -> p.ext.equals("flac", true) && !nasOff(p) } ?: all.firstOrNull { p -> !nasOff(p) } ?: return null
-        val url = try { m3UrlFor(it, noCache = true) } catch (_: Exception) { return null }
-        return it to url
-    }
-
     /** The whole list as loaded (NAS songs included even while they're out of the queue), for keeping over a restart. */
     fun fullListNow(): List<PlayItem> = fullList
-
-    // 2026-12-09 01:12 (freeze watch: 0.5–0.8 s at the app's start): the kept lists (~7000 songs) are checked for unreadable
-    // files in the background first (the answers are remembered), so the screen's thread only reads the answers.
-    fun restoreQueue(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean = false,
-                     full0: List<PlayItem>? = null) {
-        Thread({
-            try { q0.forEach { readable(it) }; ordered0?.forEach { readable(it) }; full0?.forEach { readable(it) } } catch (_: Throwable) {}
-            restoreQueueNow(q0, index0, time0, origin, ordered0, force, full0)
-        }, "prj007-restore").apply { isDaemon = true }.start()
-    }
-
-    private fun restoreQueueNow(q0: List<PlayItem>, index0: Int, time0: Long, origin: Origin, ordered0: List<PlayItem>?, force: Boolean,
-                     full0: List<PlayItem>?) = main.post {
-        if (_state.value.item != null && !force) return@post        // something was started meanwhile: kept
-        // Unreadable files kept from last time are dropped (01:08); the playing one gone → the next one, from its start.
-        val q = q0.filter { readable(it) }
-        if (q.isEmpty()) return@post
-        val cur0 = q0.getOrNull(index0)
-        val index = cur0?.let { c -> q.indexOf(c).takeIf { it >= 0 } } ?: q0.take(index0).count { readable(it) }.coerceAtMost(q.size - 1)
-        val time = if (cur0 != null && q.getOrNull(index) === cur0) time0 else 0L
-        val ordered = ordered0?.filter { readable(it) }
-        _state.value.let { pv -> if (pv.item != null) { QueueKeeper.save(pv, orderedQueue); ePause() } }
-        orderedQueue = ordered
-        // The whole list kept with the queue (its NAS songs too, 17:57), else the queue as it was.
-        // No whole list kept (a queue kept before 2026-12-08 18:07) but it came from a saved playlist: the playlist itself.
-        val fromPlaylist = if (full0 == null && origin.kind == "playlist" && origin.playlistId.isNotEmpty()) try {
-            store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.library.MusicLibrary.fromPlEntry(it) }
-                ?.filter { !it.isRadio && readable(it) }?.takeIf { it.size > q.size }
-        } catch (_: Exception) { null } else null
-        fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: fromPlaylist ?: ordered ?: q).filter { !it.isRadio }
-        _state.value = PlayerState(queue = q, index = index, origin = origin)
-        if (nasOff(q[index])) { pruneNas(); return@post }           // NAS not usable now: the next local song
-        startPaused = true
-        appVolOut(0f)
-        startItem(index, if (q[index].isRadio) -1 else time.coerceAtLeast(0))
-        // The other NAS items of the queue kept from last time don't come back while the NAS can't be used (19:35);
-        // NAS usable now: the list's NAS songs left out before the restart come back to their places (17:57).
-        if (q.any { nasOff(it) }) pruneNas() else if (fullList.size > q.size) restoreNas()
-    }
-
-    /** NAS not usable (VPN-NAS off, VPN down …): the queue is refreshed to local songs only. */
-    fun pruneNas() = main.post {
-        val s = _state.value
-        if (s.queue.none { nasOff(it) }) return@post
-        // A video queue (2026-11-22 19:40) is never cleared: it stays as it is, and a short pop-up says the NAS can't be
-        // reached (once per drop; again after it was back).
-        if (isVideo(s.item) || (s.item == null && s.queue.any { isVideo(it) })) {
-            if (!nasDownNoted) { nasDownNoted = true
-                if (nasNoteOk()) try { app.prj007.ui.ShortNote.hint("NAS is inaccessible") } catch (_: Exception) {} }
-            return@post
-        }
-        val cur = s.queue.getOrNull(s.index)
-        // A NAS song that is really playing (its clock moving) is never cut (2026-11-28 01:24): it plays on, only the rest
-        // of the list follows the NAS state.
-        val flowing = s.isPlaying && lastTick > 0 && System.currentTimeMillis() - lastTick < 3_000
-        // VPN-NAS off: the list keeps only local songs; a NAS song playing now stops and the next local one starts.
-        if (cur != null && nasOff(cur) && !flowing) {
-            val next = s.queue.drop(s.index + 1).firstOrNull { !nasOff(it) } ?: s.queue.take(s.index).firstOrNull { !nasOff(it) }
-            val q = s.queue.filter { !nasOff(it) }
-            orderedQueue = orderedQueue?.filter { !nasOff(it) }
-            if (q.isEmpty() || next == null) {
-                stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
-                _state.value = s.copy(queue = listOf(cur), index = 0, isPlaying = false, error = "NAS offline: no local songs in this list")
-                return@post
-            }
-            _state.value = s.copy(queue = q, index = q.indexOfFirst { it === next }.coerceAtLeast(0))
-            if (!s.isPlaying) startPaused = true                     // paused: the local song waits ready
-            startItem(_state.value.index, -1)
-            return@post
-        }
-        val q = s.queue.filter { it === cur || !nasOff(it) }
-        orderedQueue = orderedQueue?.filter { it === cur || !nasOff(it) }
-        _state.value = s.copy(queue = q, index = q.indexOfFirst { it === cur }.coerceAtLeast(0))
-    }
 
     /**
      * [wholeList] (2026-11-22 19:33): the list itself was asked for (a playlist's Play / Random, a list's "Play in order /
@@ -2107,7 +1637,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      * list has playable (phone) items.
      */
     /** Not an unreadable file (01:08): encrypted downloads of streaming apps, scrambled names / titles, files found unplayable. */
-    private fun readable(i: PlayItem) = i.isRadio || !app.prj007.sources.Ignore.unreadable(i.uri, i.fileName.ifEmpty { i.uri.substringAfterLast('/') }, i.title)
+    internal fun readable(i: PlayItem) = i.isRadio || !app.prj007.sources.Ignore.unreadable(i.uri, i.fileName.ifEmpty { i.uri.substringAfterLast('/') }, i.title)
 
     fun playQueue(items0x: List<PlayItem>, index0x: Int, origin: Origin, startAt: Long = -1, random: Boolean? = null, keepOrder: Boolean = false,
                   wholeList: Boolean = false) {
@@ -2172,7 +1702,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     /** Switches the current queue between random and original order without interrupting the playing item. */
     /** Not a song: videos (19:20) and radio stations (19:21) are never played in random order — Random is for songs only. */
-    private fun isVideo(i: PlayItem?) = i != null && !i.isMusic
+    internal fun isVideo(i: PlayItem?) = i != null && !i.isMusic
 
     fun setShuffle(on: Boolean) {
         queueTouched()
@@ -2751,7 +2281,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun encryptedNote() = main.post { try { app.prj007.ui.ShortNote.hint("Encrypted or unreadable file — can't be played") } catch (_: Exception) {} }
 
     /** The pop-up when an item can't be reached (2026-11-22 19:41): videos the "NAS is inaccessible" hint, songs as before. */
-    private fun nasBlockedNote(item: PlayItem) {
+    internal fun nasBlockedNote(item: PlayItem) {
         if (isVideo(item)) main.post { if (nasNoteOk()) try { app.prj007.ui.ShortNote.hint("NAS is inaccessible") } catch (_: Exception) {} }
         else nasOfflineToast()
     }
@@ -2760,7 +2290,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      * In a video queue (19:42): from [i] on in direction [dir], the first item that can be played now (not on an unreachable
      * NAS), without going round; null when there's none.
      */
-    private fun usableFrom(s: PlayerState, i: Int, dir: Int): Int? {
+    internal fun usableFrom(s: PlayerState, i: Int, dir: Int): Int? {
         var j = i
         while (j in s.queue.indices) { if (j != s.index && !nasOff(s.queue[j])) return j; j += dir }
         return null
@@ -2933,7 +2463,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      * file is in the queue more than once: from [i] on, in direction [dir], the first item that is another file.
      * Only the same file everywhere: [i] as it is.
      */
-    private fun otherThanCurrent(s: PlayerState, i: Int, dir: Int): Int {
+    internal fun otherThanCurrent(s: PlayerState, i: Int, dir: Int): Int {
         val q = s.queue; val cur = s.item ?: return i
         if (q.size < 2 || i !in q.indices) return i
         var j = i
@@ -2980,7 +2510,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         startItem(otherThanCurrent(s, if (s.index <= 0) s.queue.size - 1 else s.index - 1, -1), -1)
     }
 
-    private fun nextIndex(s: PlayerState, manual: Boolean): Int? {
+    internal fun nextIndex(s: PlayerState, manual: Boolean): Int? {
         // The queue is never used up (19:13): after the last item comes the first — by ⏭ and at the end of the last item —
         // so a listening session circles round the queue; Repeat one still repeats the item.
         // Songs only (19:18): videos don't go round (a series doesn't start over by itself); Repeat one still repeats.
@@ -3035,7 +2565,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         return s.item != null && !s.userPaused && System.currentTimeMillis() - playAskedAt < 20_000
     }
 
-    private fun startItem(i0: Int, startAt: Long) {
+    internal fun startItem(i0: Int, startAt: Long) {
         playAskedAt = System.currentTimeMillis(); parkedAt = -1L
         // Gapless / crossfade: the next song may already be sounding (checked below against the item really started).
         val ho = handoff; handoff = null; joinHold = false
@@ -3257,7 +2787,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         s.queue.filter { it.isMusic }.map { it.album.trim().lowercase().ifEmpty { "folder:" + it.folderKey } }.distinct().size > 1
 
     /** Track gain has priority: mixed lists always track; one album → the choice made for it, else album. */
-    private fun rgModeFor(s: PlayerState): String = when {
+    internal fun rgModeFor(s: PlayerState): String = when {
         // The RGain button's Track / Album is used as chosen (2026-11-30 15:33).
         store.current.settings.rgMode == "track" -> "track"
         store.current.settings.rgMode == "album" -> "album"
@@ -3450,7 +2980,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      * Sleep time is up: silence first (so nothing still queued in the sound buffers is heard at full volume), then
      * the whole app is closed like the Exit button does. A notification and the pop-up at the next start say so.
      */
-    private fun sleepStop() {
+    internal fun sleepStop() {
         val now = System.currentTimeMillis()
         sleptAt.value = now
         try { sleepPrefs.edit().putLong("at", now).commit() } catch (_: Exception) {}
@@ -3879,9 +3409,9 @@ class PlayerController(private val context: Context, private val store: Store) {
     // ---------- end of a song → the next one ----------
 
     /** Set once per item, so the end is never handled twice (end reached + stopped + watchdog). */
-    private var endHandled = false
+    internal var endHandled = false
     /** Set while the app itself stops / changes the media (that "stopped" is not the end of a song). */
-    private var stopping = false
+    internal var stopping = false
     /** Songs in a row that failed to play (reset when one plays). */
     private var failsInRow = 0
 
@@ -3897,7 +3427,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     /** Where a song comes from, as shown in the pop-up: server/share/folder, or the phone folder. */
-    private fun placeOf(item: PlayItem): String {
+    internal fun placeOf(item: PlayItem): String {
         val u = item.uri
         return if (u.contains("://") && !u.startsWith("content://") && !u.startsWith("file://"))
             Uri.decode(u.substringAfter("://").substringAfter('@').substringBeforeLast('/'))
@@ -3905,7 +3435,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     /** Places the user chose to skip for this playback: their songs are passed over without trying. */
-    private val skippedPlaces = HashSet<String>()
+    internal val skippedPlaces = HashSet<String>()
 
     /**
      * Answer to the pop-up: "keep" = try the next songs (counted from zero again); "skip" = pass over every song
@@ -3926,7 +3456,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             else -> stop()
         }
     }
-    private var lastTick = 0L
+    internal var lastTick = 0L
 
     // ---------- between songs: gapless or crossfade (2026-12-08 22:29; one or the other, 22:32) ----------
     // Settings → Audio → Between songs. Songs on engine7 only (phone and NAS); never for radio, videos, a track inside a
@@ -3935,177 +3465,26 @@ class PlayerController(private val context: Context, private val store: Store) {
     // the next song's own length is shown as soon as it takes over, and a crossfade never takes more than a third of either song.
 
     /** Gapless: the song queued in engine007 to follow without a gap, and its address. */
-    private var gapItem: PlayItem? = null
-    private var gapUrl: String? = null
+    internal var gapItem: PlayItem? = null
+    internal var gapUrl: String? = null
     /** The next song is already sounding (gapless hand-over, or crossfade started): startItem doesn't open it again. */
-    private var handoff: PlayItem? = null
+    internal var handoff: PlayItem? = null
     /** Between a hand-over and startItem: the new song's time / length are held back (see [M3Gate]). */
-    @Volatile private var joinHold = false
+    @Volatile internal var joinHold = false
 
-    private class JoinPlan(val from: PlayItem, val item: PlayItem, val url: String, val fadeMs: Long) {
+    internal class JoinPlan(val from: PlayItem, val item: PlayItem, val url: String, val fadeMs: Long) {
         var lead = 0L; var startPos = 0L; var opened = false; var scheduled = false; var beatWall = 0L; var beat = false
     }
     /** Crossfade being prepared: the next song opened paused on the spare player, waiting for its moment. */
-    private var plan: JoinPlan? = null
+    internal var plan: JoinPlan? = null
     /** Crossfade under way: the player fading out, when it started, how long it lasts. */
-    private var fadeOut: Engine007? = null
-    private var fadeT0 = 0L
-    private var fadeMs = 0L
-    private fun nowMs() = System.nanoTime() / 1_000_000L
-
-    /** The song that will follow the one playing, if a gapless / crossfade hand-over can be prepared for it; else null. */
-    private fun peekNext(s: PlayerState): PlayItem? {
-        val cur = s.item ?: return null
-        val set = store.current.settings
-        if (!cur.isMusic || !m3Active || set.repeat == "one" || s.sleepEndOfTrack || s.sleepSongs == 1 || startPaused || BatteryGuard.blocked(silent = true)) return null
-        val q = s.queue
-        val k0 = when {
-            s.index + 1 < q.size -> s.index + 1
-            // Round to the first item (sequential only: a random order is drawn anew at the round, then it plays as usual).
-            set.repeat != "stop" && !set.shuffle && q.size > 1 -> 0
-            else -> return null
-        }
-        val n0 = q.getOrNull(otherThanCurrent(s, k0, 1)) ?: return null
-        val n = app.prj007.ui.SongsCache.localTwin(n0) ?: n0
-        if (!n.isMusic || !useM3(n) || nasOff(n) || n.uri == cur.uri) return null
-        if (skippedPlaces.isNotEmpty() && placeOf(n) in skippedPlaces) return null
-        if (NetGuard.blocked() && NetGuard.needsInternet(n.uri)) return null
-        return n
-    }
-
-    /** The next song's level against the one playing (dB), as the sound chain will set it: its ReplayGain (or the
-     *  "no ReplayGain" level), its own Preamp, the clip protection on its peak. */
-    private fun levelDelta(n: PlayItem): Float {
-        if (!appDsp()) return 0f
-        val st = store.current; val set = st.settings
-        var rg = 0f; var peak = 0f
-        if (set.rgMode != "off") {
-            val k = app.prj007.sources.replaygain.ReplayGain.known(n.uri)
-            val album = rgModeFor(_state.value.copy(item = n)) == "album"
-            val g = if (album) k?.albumGain ?: k?.trackGain else k?.trackGain ?: k?.albumGain
-            val pk = if (album) k?.albumPeak ?: k?.trackPeak else k?.trackPeak ?: k?.albumPeak
-            rg = if (g == null) noRgDb(n) else {
-                var d = g + set.rgPreampDb
-                if (set.rgClipProtect && pk != null && pk > 0f) { d = minOf(d, -20f * log10(pk)); peak = pk }
-                d
-            }
-        }
-        val pre = if (set.toneSliders) ToneStore.getPre(n.uri) ?: set.songPreLast else 0f
-        var total = (set.preampDb + (st.devicePreamp[currentOutputName] ?: 0f) + rg + pre + deviceLoudComp()).coerceIn(-36f, 12f)
-        if (set.rgClipProtect && peak > 0f) total = minOf(total, -20f * log10(peak))
-        return total - lastTotalDb
-    }
-
-    /** Every tick of the song heard (engine007): queues the next song (gapless) or prepares / starts the crossfade. */
-    private fun joinTick(ms: Long) {
-        val s = _state.value
-        val mode = store.current.settings.songJoin
-        if (mode != "gapless" && gapItem != null) clearGap()
-        if (mode != "crossfade" && plan != null) cancelPlan()
-        if (!s.isPlaying || s.item?.isMusic != true || !m3Active || s.length <= 0) return
-        val left = s.length - ms
-        when (mode) {
-            "gapless" -> if (left < 30_000) {
-                val n = peekNext(s)
-                if (n?.uri != gapItem?.uri) {
-                    gapItem = n
-                    gapUrl = n?.let { try { m3UrlFor(it) } catch (_: Exception) { null } }
-                    if (gapUrl == null) gapItem = null
-                    gapItem?.let { ServerLog.log("player", "gapless", "", "", true, "\"${it.title}\" queued to follow \"${s.item?.title}\" without a gap", it.uri) }
-                }
-                m3.setNext(gapUrl, gapItem?.let { levelDelta(it) } ?: Float.NaN)
-            }
-            "crossfade" -> crossTick(s, ms)
-        }
-    }
-
-    private fun clearGap() { gapItem = null; gapUrl = null; m3Cur?.setNext(null, Float.NaN) }
-
-    /** Crossfade length for the song playing ([len]) into [next]: the setting, at most a third of either song. */
-    private fun fadeLen(len: Long, next: PlayItem?): Long {
-        var f = store.current.settings.crossfadeSec.coerceIn(1, 12) * 1000L
-        f = minOf(f, len / 3)
-        next?.durationMs?.takeIf { it > 0 }?.let { f = minOf(f, it / 3) }
-        return f
-    }
-
-    private fun crossTick(s: PlayerState, ms: Long) {
-        if (fadeOut != null) return
-        val cur = s.item ?: return
-        val len = s.length; val left = len - ms
-        val p = plan
-        if (p != null && (p.from !== cur || left > p.fadeMs + 10_000 || peekNext(s)?.uri != p.item.uri)) { cancelPlan(); return }
-        if (p == null) {
-            val n = peekNext(s) ?: return
-            val f = fadeLen(len, n)
-            // Prepared 8 s ahead (the next song's start is looked at, then it's opened paused); too late → ends as usual.
-            if (f < 1000 || left > f + 8_000 || left < f + 2_000) return
-            val url = try { m3UrlFor(n) } catch (_: Exception) { return }
-            val np = JoinPlan(cur, n, url, f); plan = np
-            val beat = store.current.settings.beatSync
-            bg.launch(kotlinx.coroutines.Dispatchers.IO) {
-                // Beat sync: where the next song's first sound is (its silence before it is skipped, so that sound can land on a beat).
-                // More than 3 s of silence (a hidden intro, a spoken start): left as it is.
-                val lead = (if (beat) try { BeatSync.leadInMs(context, url) } catch (_: Exception) { 0L } else 0L).let { if (it > 3_000) 0L else it }
-                main.post { if (plan === np) { np.lead = lead; openSpare(np) } }
-            }
-            return
-        }
-        if (!p.opened || p.scheduled || left > p.fadeMs + 1_500) return
-        val a = m3
-        val target = a.wallAt(len - p.fadeMs) ?: return
-        val endWall = a.wallAt(len) ?: return
-        var start = target
-        if (store.current.settings.beatSync && kotlin.math.abs(s.rate - 1f) < 0.01f) {
-            // The beat nearest the planned start (before or after it), from the bass of the last 6 s of the song.
-            a.nextBeat(target)?.let { (_, per) ->
-                a.nextBeat(target - per / 2)?.let { (b, _) -> if (b < endWall - 1_000) { start = b; p.beat = true } }
-            }
-        }
-        val pre = (p.lead - p.startPos).coerceAtLeast(0L)
-        val now = nowMs()
-        val fire = start - pre
-        p.scheduled = true; p.beatWall = start
-        main.postDelayed({ startFade(p) }, (fire - now).coerceAtLeast(0L))
-    }
-
-    /** The next song opened paused on the spare player, silent, its level set as the sound chain will set it. */
-    private fun openSpare(p: JoinPlan) {
-        val cur = m3Cur ?: return
-        val b = m3Spare ?: makeM3().also { m3Spare = it }
-        b.duck = cur.duck; b.appVol = cur.appVol; b.fade = 0f
-        b.setBits(store.current.settings.m3Bits)
-        b.dsp.visOn = false
-        cur.dsp.copyTo(b.dsp, levelDelta(p.item))
-        p.startPos = (p.lead - 60L).coerceAtLeast(0L)
-        b.open(p.url, p.startPos, play = false)
-        p.opened = true
-    }
-
-    private fun startFade(p: JoinPlan) {
-        if (plan !== p) return
-        plan = null
-        val a = m3Cur ?: return; val b = m3Spare ?: return
-        val s = _state.value
-        if (s.item !== p.from || !a.isPlaying || !b.ready) { if (b !== fadeOut) b.stop(); return }   // ends as usual
-        val left = (s.length - a.time).coerceAtLeast(300L)
-        b.fade = 0f; b.play()
-        a.dsp.visOn = false; b.dsp.visOn = true
-        m3Cur = b; m3Spare = a
-        fadeOut = a; fadeMs = minOf(p.fadeMs, left); fadeT0 = nowMs()
-        main.post(fadeStep)
-        ServerLog.log("player", "crossfade", "", "", true, "\"${p.from.title}\" → \"${p.item.title}\": ${fadeMs / 100 / 10.0} s crossfade" +
-            (if (p.beat) " on a beat" else "") + (if (p.lead > 100) ", ${p.lead} ms of silence at its start skipped" else ""), p.item.uri)
-        // The song that finishes counts as heard whole; the next one is already sounding.
-        handoff = p.item; joinHold = true
-        if (s.length > 0) _state.value = s.copy(time = s.length)
-        endHandled = false
-        handleEnd(_state.value)
-        if (p.beat) main.postDelayed({ beatNudge(b, p.lead, p.beatWall) }, 700)
-    }
+    internal var fadeOut: Engine007? = null
+    internal var fadeT0 = 0L
+    internal var fadeMs = 0L
+    internal fun nowMs() = System.nanoTime() / 1_000_000L
 
     /** Equal-power fade: the song leaving at cos, the one coming in at sin of the same step (the sum keeps its loudness). */
-    private val fadeStep = object : Runnable {
+    internal val fadeStep = object : Runnable {
         override fun run() {
             val a = fadeOut ?: return
             val x = ((nowMs() - fadeT0).toFloat() / fadeMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
@@ -4113,99 +3492,6 @@ class PlayerController(private val context: Context, private val store: Store) {
             m3Cur?.fade = kotlin.math.sin(x * Math.PI.toFloat() / 2f)
             if (x >= 1f) finishFade() else main.postDelayed(this, 40)
         }
-    }
-
-    /** Ends a crossfade at once (done, or a pause / seek / another song): the song leaving stops, the new one at full. */
-    private fun finishFade() {
-        val a = fadeOut ?: return
-        fadeOut = null; main.removeCallbacks(fadeStep)
-        try { a.stop() } catch (_: Exception) {}
-        a.fade = 1f; a.dsp.visOn = true
-        m3Cur?.fade = 1f
-    }
-
-    private fun cancelPlan() {
-        val p = plan ?: return
-        plan = null
-        m3Spare?.let { if (it !== fadeOut && p.opened) try { it.stop() } catch (_: Exception) {} }
-    }
-
-    private fun cancelJoin() { finishFade(); cancelPlan(); gapItem = null; gapUrl = null; handoff = null; joinHold = false }
-
-    /** Beat sync, after the start: a song landed a little early or late (the output's start-up time) catches up with a
-     *  short 4 % speed change while it is still quiet — no time-stretching maths, Android's own speed setting. */
-    private fun beatNudge(b: Engine007, lead: Long, beatWall: Long) {
-        if (m3Cur !== b || !b.isPlaying || kotlin.math.abs(b.rate - 1f) > 0.001f) return
-        val want = lead + (nowMs() - beatWall)
-        val err = b.time - want
-        if (kotlin.math.abs(err) < 25 || kotlin.math.abs(err) > 400) return
-        b.setRate(if (err > 0) 0.96f else 1.04f)
-        main.postDelayed({ if (kotlin.math.abs(b.rate - 1f) < 0.05f) b.setRate(1f) }, kotlin.math.abs(err) * 25)
-    }
-
-    /**
-     * The song ended: play the next item of the folder / playlist / queue, or stop when nothing follows.
-     * (Playback stopped at the end of a song in a folder instead of going on with the next one.)
-     */
-    private fun handleEnd(s: PlayerState) {
-        if (endHandled) return
-        endHandled = true
-        // The ended song's picture goes at once — in the app and in the notification / lock screen, also in the background.
-        _state.value = _state.value.copy(songOver = true, artworkUrl = "")
-        if (s.sleepEndOfTrack) { sleepStop(); return }
-        s.item?.let { item -> store.update { st -> st.copy(recent = st.recent.filterNot { it.uri == item.uri }) } }
-        // Sleep after a number of songs: count down; when the queue / playlist runs out first, go on from its beginning.
-        var wrap = false
-        if (s.sleepSongs > 0) {
-            val left = s.sleepSongs - 1
-            if (left <= 0) { sleepStop(); _state.value = _state.value.copy(sleepSongs = 0); return }
-            _state.value = _state.value.copy(sleepSongs = left)
-            wrap = true
-        }
-        val n0 = nextIndex(_state.value, manual = false) ?: if (wrap && _state.value.queue.isNotEmpty()) 0 else null
-        // Repeat one plays the same item on purpose; otherwise never the same file again with 2+ items (19:15).
-        var n = if (n0 == null || store.current.settings.repeat == "one" || _state.value.item?.isRadio == true) n0 else otherThanCurrent(_state.value, n0, 1)
-        // The next video's NAS can't be reached (19:42): the pop-up, and on to the next video that can be played.
-        n?.let { k -> _state.value.queue.getOrNull(k)?.let { t -> if (isVideo(t) && nasOff(t)) { nasBlockedNote(t); n = usableFrom(_state.value, k + 1, 1) } } }
-        val nn = n
-        if (nn != null) main.post { startItem(nn, -1) }
-        else {
-            _state.value = _state.value.copy(isPlaying = false, ended = true)
-            // Nothing follows: stop and remove the notification.
-            main.postDelayed({ if (_state.value.ended) stop() }, 300)
-        }
-    }
-
-    /**
-     * 2026-12-06 16:03 ("the song from the NAS was unreachable, why didn't the player skip to the first local song?"):
-     * the NAS's port still answered (so it counted as on line) but it no longer opened or sent files — the player waited
-     * on the song forever. A NAS song that doesn't start within 20 s, or gives no sound for 20 s while it should play,
-     * now marks its NAS "not answering" for 2 minutes: its songs leave the queue and the next phone song plays (they
-     * come back when the NAS answers again).
-     */
-    @Volatile private var netOpenAt = 0L
-    @Volatile private var netNoSoundSince = 0L
-    private fun netStallCheck(s: PlayerState) {
-        val item = s.item ?: return
-        val u = item.uri
-        val net = !item.isRadio && u.contains("://") && !u.startsWith("content://") && !u.startsWith("file://") && !u.startsWith("http")
-        // Only while it should be sounding: not paused by anyone (you, a call, a notification, another app, an alarm).
-        val paused = try { eState == IMedia.State.Paused } catch (_: Throwable) { true }
-        val wants = !paused && !s.userPaused && !callPaused && !stopping && !startPaused && s.error.isEmpty()
-        if (!net || !wants || BatteryGuard.blocked(silent = true)) { netNoSoundSince = 0L; return }
-        val now = System.currentTimeMillis()
-        val moving = lastTick > 0 && now - lastTick < 2_500
-        if (moving) { netNoSoundSince = 0L; return }
-        if (netNoSoundSince == 0L) netNoSoundSince = if (lastTick == 0L) netOpenAt.takeIf { it > 0 } ?: now else now
-        val quiet = now - netNoSoundSince
-        if (quiet < 20_000) return
-        netNoSoundSince = 0L
-        val local = s.queue.any { q -> q.uri.startsWith("content://") || q.uri.startsWith("file://") }
-        ServerLog.log("player", "nas", "", "", false, "\"${item.title}\": no sound from the NAS for ${quiet / 1000} s " +
-            (if (lastTick == 0L) "(it never started)" else "(it stopped)") + " — NAS counted as off line for ${store.current.settings.nasOffSec} s" +
-            if (local) ", on to the next phone song" else "")
-        try { app.prj007.sources.library.NetIndex.notAnswering(item, store.current.settings.nasOffSec.coerceIn(30, 300) * 1000L) } catch (_: Exception) {}
-        pruneNas()
     }
 
     /** Watchdog: the time stopped moving right at the end of the song and no end came → treat it as the end. */

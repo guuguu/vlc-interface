@@ -34,6 +34,8 @@ import app.prj007.sources.Net
 import app.prj007.sources.Urls
 import app.prj007.sources.library.NetIndex
 import app.prj007.sources.replaygain.ReplayGain
+import app.prj007.player.pruneNas
+import app.prj007.player.restoreNas
 
 /**
  * Home NAS over a VPN (ZeroTier, WireGuard, OpenVPN … any virtual interface / tunnel):

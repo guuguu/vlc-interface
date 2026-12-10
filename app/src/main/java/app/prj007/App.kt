@@ -12,6 +12,8 @@ import app.prj007.player.MediaCenter
 import app.prj007.player.OutputKind
 import app.prj007.player.OutputRouter
 import app.prj007.player.PlayerController
+import app.prj007.player.muteFor
+import app.prj007.player.setAppVolume
 
 class App : Application() {
     lateinit var store: Store

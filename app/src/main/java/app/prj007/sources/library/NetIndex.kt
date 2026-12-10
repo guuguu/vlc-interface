@@ -32,6 +32,9 @@ import app.prj007.sources.net.SftpAccess
 import app.prj007.sources.net.VpnLink
 import app.prj007.sources.replaygain.ReplayGain
 import app.prj007.sources.replaygain.RgScanner
+import app.prj007.player.nasBack
+import app.prj007.player.pruneNas
+import app.prj007.player.restoreNas
 
 /**
  * Local index of the songs in pinned (★) LAN folders, subfolders included, with their tags — so searches
