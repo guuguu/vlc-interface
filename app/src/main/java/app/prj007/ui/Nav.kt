@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.Color
 import app.prj007.App
 import app.prj007.data.Source
 import app.prj007.data.Zone
-import app.prj007.sources.LocalFolder
+import app.prj007.sources.library.LocalFolder
 
 sealed interface Screen {
     /** tab: 0 Internal, 1 LAN, 2 Internet; sub (Internet): 0 Storage, 1 Radio, 2 Streams */

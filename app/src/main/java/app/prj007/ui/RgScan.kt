@@ -64,9 +64,9 @@ import app.prj007.App
 import app.prj007.data.Playlist
 import app.prj007.data.Source
 import app.prj007.player.PlayItem
-import app.prj007.sources.RgMode
-import app.prj007.sources.RgScanner
-import app.prj007.sources.RgTarget
+import app.prj007.sources.replaygain.RgMode
+import app.prj007.sources.replaygain.RgScanner
+import app.prj007.sources.replaygain.RgTarget
 import app.prj007.util.fmtTime
 
 /** ReplayGain scan options (foobar2000-style modes), then the progress page. */
@@ -87,7 +87,7 @@ fun RgScanDialog(nav: Navigator, collect: suspend () -> List<PlayItem>, initialM
         items = l
         if (l.size == 1) {
             single = l[0]
-            folder = app.prj007.sources.MusicLibrary.folderOf(ctx.applicationContext, l[0]).filter { it.isMusic }.takeIf { it.size > 1 }
+            folder = app.prj007.sources.library.MusicLibrary.folderOf(ctx.applicationContext, l[0]).filter { it.isMusic }.takeIf { it.size > 1 }
         }
     }
     LaunchedEffect(wholeFolder, folder) { val f = folder; val one = single; if (one != null) items = if (wholeFolder && f != null) f else listOf(one) }
@@ -223,10 +223,10 @@ fun RgScanScreen(nav: Navigator) {
 }
 
 /** Details of one song or video file: title, sections, note — for the pop-up and for sharing. */
-fun itemDetails(item: PlayItem, i: app.prj007.sources.MediaInfo.Info?): Triple<String, List<Pair<String, List<Pair<String, String>>>>, String> {
+fun itemDetails(item: PlayItem, i: app.prj007.sources.replaygain.MediaInfo.Info?): Triple<String, List<Pair<String, List<Pair<String, String>>>>, String> {
     fun g(v: Float?) = v?.let { "%+.2f dB".format(java.util.Locale.US, it) } ?: "—"
     fun pk(v: Float?) = v?.let { "%.6f".format(java.util.Locale.US, it) } ?: "—"
-    fun rg(r: app.prj007.sources.Rg?) = if (r == null || !r.any) listOf("Values" to "none")
+    fun rg(r: app.prj007.sources.replaygain.Rg?) = if (r == null || !r.any) listOf("Values" to "none")
         else listOf("Track gain" to g(r.trackGain), "Track peak" to pk(r.trackPeak), "Album gain" to g(r.albumGain), "Album peak" to pk(r.albumPeak))
     val file = listOfNotNull("Name" to item.title,
         item.artist.takeIf { it.isNotBlank() }?.let { "Artist" to it }, item.album.takeIf { it.isNotBlank() }?.let { "Album" to it },
@@ -256,8 +256,8 @@ fun itemDetails(item: PlayItem, i: app.prj007.sources.MediaInfo.Info?): Triple<S
 @Composable
 fun TagInfoDialog(item: PlayItem, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var info by remember { mutableStateOf<app.prj007.sources.MediaInfo.Info?>(null) }
-    LaunchedEffect(item.uri) { info = app.prj007.sources.MediaInfo.read(ctx.applicationContext, item) }
+    var info by remember { mutableStateOf<app.prj007.sources.replaygain.MediaInfo.Info?>(null) }
+    LaunchedEffect(item.uri) { info = app.prj007.sources.replaygain.MediaInfo.read(ctx.applicationContext, item) }
     val (title, secs, note) = itemDetails(item, info)
     DetailsDialog(title, secs, note = note, youtube = item.takeIf { !it.isMusic && !it.isRadio }, onDone = onDismiss)
 }
@@ -279,10 +279,10 @@ fun LibraryRgDialog(nav: Navigator, onDone: () -> Unit) {
         val pick = sources.filter { it.id in chosen }
         RgScanDialog(nav, {
             val all = ArrayList<PlayItem>()
-            if (phone) app.prj007.sources.InternalSource.folders(ctx).forEach { f -> all += app.prj007.sources.MusicLibrary.collectLocal(ctx, f, false) }
-            pick.forEach { s -> all += app.prj007.sources.MusicLibrary.collectRecursive(s, app.prj007.sources.Urls.forSource(s)) }
+            if (phone) app.prj007.sources.library.InternalSource.folders(ctx).forEach { f -> all += app.prj007.sources.library.MusicLibrary.collectLocal(ctx, f, false) }
+            pick.forEach { s -> all += app.prj007.sources.library.MusicLibrary.collectRecursive(s, app.prj007.sources.Urls.forSource(s)) }
             all.filter { it.isMusic }.distinctBy { it.uri }
-        }, app.prj007.sources.RgMode.ALBUMS_BY_TAGS, "ReplayGain — entire library", onDone)
+        }, app.prj007.sources.replaygain.RgMode.ALBUMS_BY_TAGS, "ReplayGain — entire library", onDone)
         return
     }
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
@@ -328,11 +328,11 @@ fun RgFailureReport(nav: Navigator) {
         } catch (_: Exception) { RgScanner.phonePermissionResult(false) }
     }
     // Indexing started by hand on a folder whose last indexing was interrupted (2026-11-22 07:36): resume or start over.
-    val idxAsk by app.prj007.sources.NetIndex.ask.collectAsState()
+    val idxAsk by app.prj007.sources.library.NetIndex.ask.collectAsState()
     idxAsk?.let { q ->
         val names = q.pins.joinToString(", ") { "\"" + it.trim('/').substringAfterLast('/') + "\"" }
         val whenT = remember(q) { app.prj007.util.Fmt.at("EEE d MMM, HH:mm", q.at) }
-        AlertDialog(onDismissRequest = { app.prj007.sources.NetIndex.ask.value = null }, containerColor = C.panel,
+        AlertDialog(onDismissRequest = { app.prj007.sources.library.NetIndex.ask.value = null }, containerColor = C.panel,
             title = { Text("Resume indexing?", color = C.text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,28 +342,28 @@ fun RgFailureReport(nav: Navigator) {
                         color = C.muted, fontSize = 13.sp)
                 }
             },
-            confirmButton = { STextButton({ app.prj007.sources.NetIndex.answer(resume = true) }) { Text("Resume", color = accent()) } },
-            dismissButton = { STextButton({ app.prj007.sources.NetIndex.answer(resume = false) }) { Text("Start over") } })
+            confirmButton = { STextButton({ app.prj007.sources.library.NetIndex.answer(resume = true) }) { Text("Resume", color = accent()) } },
+            dismissButton = { STextButton({ app.prj007.sources.library.NetIndex.answer(resume = false) }) { Text("Start over") } })
     }
     // Write access to a music folder (22:57): asked as a question first, then Android's folder picker on that folder.
-    val folderAsk by app.prj007.sources.MusicFolderAccess.ask.collectAsState()
+    val folderAsk by app.prj007.sources.library.MusicFolderAccess.ask.collectAsState()
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val a = app.prj007.sources.MusicFolderAccess.ask.value
+        val a = app.prj007.sources.library.MusicFolderAccess.ask.value
         val tree = r.data?.data
         if (r.resultCode == android.app.Activity.RESULT_OK && tree != null) {
-            app.prj007.sources.MusicFolderAccess.keep(ctx, tree)
+            app.prj007.sources.library.MusicFolderAccess.keep(ctx, tree)
             ShortNote.show("Write access given: " + (android.net.Uri.decode(tree.lastPathSegment ?: "").substringAfter(':').ifEmpty { "folder" }))
-        } else a?.let { app.prj007.sources.MusicFolderAccess.decline(it.path) }
+        } else a?.let { app.prj007.sources.library.MusicFolderAccess.decline(it.path) }
         a?.answer?.complete(r.resultCode == android.app.Activity.RESULT_OK)
-        app.prj007.sources.MusicFolderAccess.ask.value = null
+        app.prj007.sources.library.MusicFolderAccess.ask.value = null
     }
-    val choosingNow by app.prj007.sources.MusicFolderAccess.choosing.collectAsState()
+    val choosingNow by app.prj007.sources.library.MusicFolderAccess.choosing.collectAsState()
     if (choosingNow) folderAsk?.let { a ->
         ChooseMusicLocation(a.path, onPick = { p ->
-            app.prj007.sources.MusicFolderAccess.choosing.value = false
-            try { treeLauncher.launch(app.prj007.sources.MusicFolderAccess.pickerIntent(p)) }
-            catch (_: Exception) { a.answer?.complete(false); app.prj007.sources.MusicFolderAccess.ask.value = null }
-        }, onBack = { app.prj007.sources.MusicFolderAccess.choosing.value = false })
+            app.prj007.sources.library.MusicFolderAccess.choosing.value = false
+            try { treeLauncher.launch(app.prj007.sources.library.MusicFolderAccess.pickerIntent(p)) }
+            catch (_: Exception) { a.answer?.complete(false); app.prj007.sources.library.MusicFolderAccess.ask.value = null }
+        }, onBack = { app.prj007.sources.library.MusicFolderAccess.choosing.value = false })
     }
     if (!choosingNow) folderAsk?.let { a ->
         val name = a.path.substringAfterLast('/')
@@ -381,7 +381,7 @@ fun RgFailureReport(nav: Navigator) {
             },
             // Yes · No · Choose location (2026-11-22 07:43).
             confirmButton = {
-                val fa = app.prj007.sources.MusicFolderAccess
+                val fa = app.prj007.sources.library.MusicFolderAccess
                 val pick: (String) -> Unit = { path ->
                     try { treeLauncher.launch(fa.pickerIntent(path)) } catch (_: Exception) { a.answer?.complete(false); fa.ask.value = null }
                 }
@@ -428,8 +428,8 @@ fun RgFailureReport(nav: Navigator) {
 @Composable
 private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val fa = app.prj007.sources.MusicFolderAccess
-    var places by remember { mutableStateOf<List<app.prj007.sources.MusicFolderAccess.MusicPlace>?>(null) }
+    val fa = app.prj007.sources.library.MusicFolderAccess
+    var places by remember { mutableStateOf<List<app.prj007.sources.library.MusicFolderAccess.MusicPlace>?>(null) }
     LaunchedEffect(Unit) { places = try { fa.musicPlaces(ctx) } catch (_: Exception) { emptyList() } }
     var browse by remember { mutableStateOf<String?>(null) }      // null = the list; "" = storage tops; else a folder
     val all = places.orEmpty()

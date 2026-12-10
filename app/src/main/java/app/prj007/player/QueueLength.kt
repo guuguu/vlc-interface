@@ -94,22 +94,22 @@ object QueueLength {
                 finally { try { r.release() } catch (_: Exception) {} }
         }
         // Network: only at home (over the VPN nothing but playing), and only while its NAS can be used now.
-        if (app.prj007.sources.VpnLink.overVpn(u)) return 0
+        if (app.prj007.sources.net.VpnLink.overVpn(u)) return 0
         // Phone capabilities (2026-12-09): network look-ups only on Wi-Fi or while charging; asked again later.
         if (!app.prj007.phone.Governor.netLookupsOk()) { asked.remove(item.uri); return 0 }
-        if (app.prj007.sources.NetIndex.blockedNow(item)) return 0
+        if (app.prj007.sources.library.NetIndex.blockedNow(item)) return 0
         // 2026-12-06 16:29: two network reads in a row that didn't finish (the NAS not sending files) → network lookups
         // rest 3 minutes; those items are asked again later.
         if (System.currentTimeMillis() < netRestUntil) { asked.remove(item.uri); return 0 }
         val lib = App.instance.player.libVlc
         val url = when {
-            u.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
-                val sa = app.prj007.sources.SftpAccess; val s = sa.viaSftp(item)!!
-                app.prj007.sources.Sftp.urlFor(sa.toSftp(s, u), sa.user(s), sa.pass(s))
+            u.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
+                val sa = app.prj007.sources.net.SftpAccess; val s = sa.viaSftp(item)!!
+                app.prj007.sources.net.Sftp.urlFor(sa.toSftp(s, u), sa.user(s), sa.pass(s))
             }
-            u.startsWith("sftp://") -> app.prj007.sources.Sftp.urlFor(item, fill = false)
-            item.smbVersion == "SMB1" && u.startsWith("smb://") -> app.prj007.sources.SmbBridge.urlFor(u, "SMB1", item.user, item.password, item.domain)
-            else -> app.prj007.sources.VpnLink.route(u)
+            u.startsWith("sftp://") -> app.prj007.sources.net.Sftp.urlFor(item, fill = false)
+            item.smbVersion == "SMB1" && u.startsWith("smb://") -> app.prj007.sources.net.SmbBridge.urlFor(u, "SMB1", item.user, item.password, item.domain)
+            else -> app.prj007.sources.net.VpnLink.route(u)
         }
         val m = org.videolan.libvlc.Media(lib, Uri.parse(url))
         if (u.startsWith("smb://") && item.user.isNotEmpty()) { m.addOption(":smb-user=${item.user}"); m.addOption(":smb-pwd=${item.password}") }

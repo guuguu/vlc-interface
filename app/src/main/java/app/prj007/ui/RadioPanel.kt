@@ -100,13 +100,13 @@ import app.prj007.player.Origin
 import app.prj007.player.PlayItem
 import app.prj007.player.PlayerState
 import app.prj007.sources.Browse
-import app.prj007.sources.Cue
-import app.prj007.sources.CueResult
+import app.prj007.sources.library.Cue
+import app.prj007.sources.library.CueResult
 import app.prj007.sources.Entry
-import app.prj007.sources.MusicLibrary
-import app.prj007.sources.NasWriter
-import app.prj007.sources.PlaylistFiles
-import app.prj007.sources.SmbProbe
+import app.prj007.sources.library.MusicLibrary
+import app.prj007.sources.library.NasWriter
+import app.prj007.sources.net.PlaylistFiles
+import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import app.prj007.sources.ext
 import jcifs.smb.SmbFile
@@ -246,7 +246,7 @@ internal fun RadioPanel(nav: Navigator) {
                     Row(Modifier.then(favDrag.row(s.id)).fillMaxWidth().playingBand(on)
                         .combinedClickable(onClick = { player.playStation(s.name, s.url) }, onLongClick = { menu = s.id })
                         .padding(start = 6.dp, top = lrDp(4), bottom = lrDp(4)), verticalAlignment = Alignment.CenterVertically) {
-                        val rs = remember(s.url, s.meta) { app.prj007.sources.RadioStation("", s.name, s.url, "", 0, stationCountry(s.meta), "", s.favicon) }
+                        val rs = remember(s.url, s.meta) { app.prj007.sources.net.RadioStation("", s.name, s.url, "", 0, stationCountry(s.meta), "", s.favicon) }
                         StationFlag(rs)
                         MarqueeText((if (on) "▶ " else "") + s.name, if (on) accent() else C.text, Modifier.weight(1f), fontSize = 15.sp,
                             lineHeight = 17.sp, list = "radioFav")
@@ -299,14 +299,14 @@ fun StationSearch() {
     var language by remember { mutableStateOf("") }
     var codec by remember { mutableStateOf("") }
     var order by remember { mutableStateOf("clickcount") }
-    var results by remember { mutableStateOf<List<app.prj007.sources.RadioStation>?>(emptyList()) }
+    var results by remember { mutableStateOf<List<app.prj007.sources.net.RadioStation>?>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var open by remember { mutableStateOf("") }
     val ctxS = LocalContext.current
     fun run() {
         scope.launch {
             results = null; error = ""
-            app.prj007.sources.RadioBrowser.search(q, style, country, 40,
+            app.prj007.sources.net.RadioBrowser.search(q, style, country, 40,
                 bitrateMin = if (bitrate > 0) bitrate else 0, bitrateMax = if (bitrate < 0) 128 else 0,
                 language = language, codec = codec, order = order)
                 .onSuccess { results = it }.onFailure { results = emptyList(); error = it.message ?: "Search failed" }
@@ -569,12 +569,12 @@ internal fun ToneSliders() {
  * looking it up and when nothing is found). Used by the search results and the favourites.
  */
 @Composable
-fun StationFlag(r: app.prj007.sources.RadioStation) {
+fun StationFlag(r: app.prj007.sources.net.RadioStation) {
     val flag = flagOf(r.country)
     if (flag.isNotEmpty()) Text(flag, fontSize = 18.sp, lineHeight = 20.sp, modifier = Modifier.padding(end = 8.dp))
     else {
-        val globe by produceState(app.prj007.sources.Globe.known(r) ?: app.prj007.sources.Globe.EUROPE, r.url) {
-            if (app.prj007.sources.Globe.known(r) == null) value = app.prj007.sources.Globe.lookup(r)
+        val globe by produceState(app.prj007.sources.radio.Globe.known(r) ?: app.prj007.sources.radio.Globe.EUROPE, r.url) {
+            if (app.prj007.sources.radio.Globe.known(r) == null) value = app.prj007.sources.radio.Globe.lookup(r)
         }
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(globe), "Station location",
             Modifier.padding(end = 8.dp).size(20.dp))
@@ -625,7 +625,7 @@ fun StationDetailsDialog(station: app.prj007.data.Station, onDone: () -> Unit) {
     var live by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     LaunchedEffect(playing) { while (playing) { live = App.instance.player.streamInfo(); kotlinx.coroutines.delay(2000) } }
     var dir by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    LaunchedEffect(station.url) { dir = app.prj007.sources.RadioBrowser.details(station.url) }
+    LaunchedEffect(station.url) { dir = app.prj007.sources.net.RadioBrowser.details(station.url) }
     // Same style as every details pop-up (DetailsDialog).
     val secs = buildList {
         add("In the app" to saved)
@@ -673,7 +673,7 @@ private fun StationMenu(item: PlayItem, open: Boolean, part: String = "all", onC
     var savedList by remember { mutableStateOf(false) }
     if (savedList) SavedSongsDialog { savedList = false }
     if (links) SongLinksDialog(npArtist, npTitle, 0, "", null) { links = false }
-    val cap by app.prj007.sources.RadioCapture.status.collectAsState()
+    val cap by app.prj007.sources.radio.RadioCapture.status.collectAsState()
     SDropdownMenu(open, onClose) {
       // "song": the song now playing · "station": the station · "all": both.
       if (part != "station") {

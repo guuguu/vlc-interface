@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.prj007.App
-import app.prj007.sources.InternalSource
+import app.prj007.sources.library.InternalSource
 
 /** Find media folders (Settings), full page. */
 @Composable

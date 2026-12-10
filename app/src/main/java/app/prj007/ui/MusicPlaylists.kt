@@ -100,13 +100,13 @@ import app.prj007.player.Origin
 import app.prj007.player.PlayItem
 import app.prj007.player.PlayerState
 import app.prj007.sources.Browse
-import app.prj007.sources.Cue
-import app.prj007.sources.CueResult
+import app.prj007.sources.library.Cue
+import app.prj007.sources.library.CueResult
 import app.prj007.sources.Entry
-import app.prj007.sources.MusicLibrary
-import app.prj007.sources.NasWriter
-import app.prj007.sources.PlaylistFiles
-import app.prj007.sources.SmbProbe
+import app.prj007.sources.library.MusicLibrary
+import app.prj007.sources.library.NasWriter
+import app.prj007.sources.net.PlaylistFiles
+import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import app.prj007.sources.ext
 import jcifs.smb.SmbFile
@@ -548,7 +548,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             }
             if (sleepNote.isNotEmpty()) { Text(sleepNote, color = C.muted, fontSize = 12.sp); LaunchedEffect(sleepNote) { kotlinx.coroutines.delay(shortPopupMs()); sleepNote = "" } }
             // RG button state and its question live outside the auto-fitting row (that row is laid out more than once).
-            var rgAsk by remember { mutableStateOf<app.prj007.sources.Rg?>(null) }
+            var rgAsk by remember { mutableStateOf<app.prj007.sources.replaygain.Rg?>(null) }
             val rgScope = rememberCoroutineScope()
             rgAsk?.let { rg ->
                 AlertDialog(onDismissRequest = { rgAsk = null }, containerColor = C.panel,
@@ -625,7 +625,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                         // (speed from the Songs list autoscroll setting).
                         val ctxN = LocalContext.current
                         var line by remember(n.uri) { mutableStateOf(listOf(n.artist, n.album, n.title).filter { it.isNotBlank() }.joinToString(" - ")) }
-                        LaunchedEffect(n.uri) { app.prj007.sources.MediaInfo.upNextLine(ctxN.applicationContext, n)?.let { line = it } }
+                        LaunchedEffect(n.uri) { app.prj007.sources.replaygain.MediaInfo.upNextLine(ctxN.applicationContext, n)?.let { line = it } }
                         MarqueeText(line, if (now) accent() else C.text, Modifier.weight(1f).padding(end = 4.dp), fontSize = 15.sp, lineHeight = lrLine(15f))
                         // ≡ on the right, before the length, away from the screen edge (21:04): hold it a moment, then drag.
                         Text("≡", color = C.muted, fontSize = 18.sp, modifier = Modifier.then(upDrag.handle(n.uri,

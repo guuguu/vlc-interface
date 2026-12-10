@@ -91,12 +91,12 @@ import app.prj007.data.SubStyle
 import app.prj007.player.PlayItem
 import app.prj007.player.PlayerState
 import app.prj007.player.Track
-import app.prj007.sources.OpenSubtitles
-import app.prj007.sources.OsHash
-import app.prj007.sources.SubResult
-import app.prj007.sources.SubtitleFiles
+import app.prj007.sources.media.OpenSubtitles
+import app.prj007.sources.media.OsHash
+import app.prj007.sources.media.SubResult
+import app.prj007.sources.media.SubtitleFiles
 import app.prj007.sources.Urls
-import app.prj007.sources.guessTitle
+import app.prj007.sources.media.guessTitle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1675,19 +1675,19 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val player = App.instance.player
     val item = player.state.collectAsState().value.item ?: run { onDone(); return }
-    val start = remember(item.uri) { app.prj007.sources.SubtitleFiles.browseStart(item, player.phonePathOf(item)) }
+    val start = remember(item.uri) { app.prj007.sources.media.SubtitleFiles.browseStart(item, player.phonePathOf(item)) }
     val scope = rememberCoroutineScope()
     var where by remember(item.uri) { mutableStateOf(start?.second ?: "") }
     var zipFiles by remember { mutableStateOf<Pair<String, List<java.io.File>>?>(null) }
-    var list by remember { mutableStateOf<List<app.prj007.sources.SubtitleFiles.BEntry>?>(null) }
+    var list by remember { mutableStateOf<List<app.prj007.sources.media.SubtitleFiles.BEntry>?>(null) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(where) {
         if (start == null) return@LaunchedEffect
         list = null; err = ""
-        app.prj007.sources.SubtitleFiles.browse(start.first, where).onSuccess { l ->
+        app.prj007.sources.media.SubtitleFiles.browse(start.first, where).onSuccess { l ->
             // Files belonging to the video first (after the folders).
-            list = l.sortedWith(compareBy({ it.kind != 'd' }, { !(it.kind != 'd' && app.prj007.sources.SubtitleFiles.belongs(item, it.name)) }))
+            list = l.sortedWith(compareBy({ it.kind != 'd' }, { !(it.kind != 'd' && app.prj007.sources.media.SubtitleFiles.belongs(item, it.name)) }))
         }.onFailure { e -> list = emptyList(); err = "Could not open this folder: ${e.message ?: e.javaClass.simpleName}" }
     }
     fun use(f: java.io.File?) {
@@ -1722,8 +1722,8 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                     when {
                         busy -> CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         zf != null -> if (zf.second.isEmpty()) Text("No subtitle files in this archive.", color = C.muted, fontSize = 13.sp)
-                            else zf.second.sortedBy { !app.prj007.sources.SubtitleFiles.belongs(item, it.name) }.forEach { f ->
-                                val mine = app.prj007.sources.SubtitleFiles.belongs(item, f.name)
+                            else zf.second.sortedBy { !app.prj007.sources.media.SubtitleFiles.belongs(item, it.name) }.forEach { f ->
+                                val mine = app.prj007.sources.media.SubtitleFiles.belongs(item, f.name)
                                 Text("≣  " + f.name, color = if (mine) accent() else C.text, fontSize = 15.sp, maxLines = 2, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
                                     modifier = Modifier.fillMaxWidth().clickable { use(f) }.padding(vertical = 10.dp))
                             }
@@ -1731,15 +1731,15 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                         err.isNotEmpty() && list!!.isEmpty() -> Text(err, color = C.bad, fontSize = 13.sp)
                         list!!.isEmpty() -> Text("No folders or subtitle files here.", color = C.muted, fontSize = 13.sp)
                         else -> list!!.forEach { e ->
-                            val mine = e.kind != 'd' && app.prj007.sources.SubtitleFiles.belongs(item, e.name)
+                            val mine = e.kind != 'd' && app.prj007.sources.media.SubtitleFiles.belongs(item, e.name)
                             val icon = when (e.kind) { 'd' -> "▤"; 'z' -> "🗜"; else -> "≣" }
                             Text("$icon  " + e.name, color = if (mine) accent() else C.text, fontSize = 15.sp, maxLines = 2,
                                 fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     when (e.kind) {
                                         'd' -> where = e.uri.trimEnd('/') + if (start.first != null) "/" else ""
-                                        'z' -> { busy = true; scope.launch { val fs = app.prj007.sources.SubtitleFiles.unzip(ctx, item, start.first, e); busy = false; zipFiles = e.name to fs } }
-                                        else -> { busy = true; scope.launch { use(app.prj007.sources.SubtitleFiles.fetch(ctx, item, start.first, e)) } }
+                                        'z' -> { busy = true; scope.launch { val fs = app.prj007.sources.media.SubtitleFiles.unzip(ctx, item, start.first, e); busy = false; zipFiles = e.name to fs } }
+                                        else -> { busy = true; scope.launch { use(app.prj007.sources.media.SubtitleFiles.fetch(ctx, item, start.first, e)) } }
                                     }
                                 }.padding(vertical = 10.dp))
                         }

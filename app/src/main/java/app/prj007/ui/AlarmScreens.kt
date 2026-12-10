@@ -954,9 +954,9 @@ fun knownMusicRoot(): Pair<String, String>? {
 @Composable
 private fun RootFolderDialog(onDone: () -> Unit) {
     val ctx = LocalContext.current
-    var folders by remember { mutableStateOf<List<app.prj007.sources.LocalFolder>?>(null) }
+    var folders by remember { mutableStateOf<List<app.prj007.sources.library.LocalFolder>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        folders = try { app.prj007.sources.InternalSource.folders(ctx).filter { it.songs > 0 } } catch (_: Exception) { emptyList() }
+        folders = try { app.prj007.sources.library.InternalSource.folders(ctx).filter { it.songs > 0 } } catch (_: Exception) { emptyList() }
     }
     val g = Alarms.current.global
     // Top folders first (with all their songs), then each folder with songs.

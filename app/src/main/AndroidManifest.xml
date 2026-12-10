@@ -581,7 +581,7 @@
             </intent-filter>
         </receiver>
         <service
-            android:name=".sources.RgScanService"
+            android:name=".sources.replaygain.RgScanService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

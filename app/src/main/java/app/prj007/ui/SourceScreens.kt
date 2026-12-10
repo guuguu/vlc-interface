@@ -43,10 +43,10 @@ import app.prj007.App
 import app.prj007.data.Source
 import app.prj007.data.Zone
 import app.prj007.sources.Browse
-import app.prj007.sources.CheckResult
-import app.prj007.sources.ServerCheck
-import app.prj007.sources.ProbeResult
-import app.prj007.sources.SmbProbe
+import app.prj007.sources.net.CheckResult
+import app.prj007.sources.net.ServerCheck
+import app.prj007.sources.net.ProbeResult
+import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import kotlinx.coroutines.launch
 
@@ -127,14 +127,14 @@ fun EditSourceScreen(nav: Navigator, e: Screen.EditSource) {
                 scope.launch {
                     val started = System.currentTimeMillis()
                     val r = Browse.list(s, Urls.forSource(s))
-                    val v = app.prj007.sources.VpnLink
+                    val v = app.prj007.sources.net.VpnLink
                     // Away from home and no address for it on the VPN: say so, rather than a bare connection error.
                     val away = s.proto == "smb" && v.vpnUp.value && !v.atHome(s) && v.routeHost(s.host) == s.host
                     test = r.fold({ "✓ Connected · ${it.size} items" + if (v.routeHost(s.host) != s.host) " (through the VPN at ${v.routeHost(s.host)})" else "" },
                         { "✕ " + (if (away) "Away from home: ${s.host} is on your home network and no address of this NAS on the VPN is known. " +
                             "Settings → VPN → Search for NAS now (its file sharing must answer on port 445 over the VPN). " else "") +
-                            app.prj007.sources.SmbErrors.explain(it, s.user.isEmpty()) }); testing = false
-                    app.prj007.data.ServerLog.log(s.host, "test", s.proto.uppercase(), s.user, r.isSuccess, test.drop(2), r.exceptionOrNull()?.let { app.prj007.sources.SmbErrors.ntStatus(it) } ?: "", started)
+                            app.prj007.sources.net.SmbErrors.explain(it, s.user.isEmpty()) }); testing = false
+                    app.prj007.data.ServerLog.log(s.host, "test", s.proto.uppercase(), s.user, r.isSuccess, test.drop(2), r.exceptionOrNull()?.let { app.prj007.sources.net.SmbErrors.ntStatus(it) } ?: "", started)
                 }
             }, Modifier.weight(1f)) { if (testing) CircularProgressIndicator(Modifier.height(18.dp), color = accent()) else Text("Test connection") }
         }

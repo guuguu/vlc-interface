@@ -55,13 +55,13 @@ fun JumpDialog(playNext: Boolean = false, nav: Navigator? = null, videos: Boolea
     var query by remember { mutableStateOf("") }
     val dq = rememberDebounced(query)
     // Phone songs + indexed ★ LAN folders (servers reachable now); reloaded when the index changes.
-    val indexVer by app.prj007.sources.NetIndex.version.collectAsState()
-    val indexing by app.prj007.sources.NetIndex.busy.collectAsState()
-    LaunchedEffect(Unit) { app.prj007.sources.NetIndex.buildMissing() }
+    val indexVer by app.prj007.sources.library.NetIndex.version.collectAsState()
+    val indexing by app.prj007.sources.library.NetIndex.busy.collectAsState()
+    LaunchedEffect(Unit) { app.prj007.sources.library.NetIndex.buildMissing() }
     // [videos]: the video player's Find — the phone's videos and the indexed network videos.
     // The phone's songs first, at once; the NAS ones (only from a NAS that can be used now) join when checked (19:37).
     LaunchedEffect(indexVer) {
-        if (!videos && library == null && app.prj007.sources.NetIndex.anyNasDoubt()) library = SongsCache.phoneOnly(ctx.applicationContext)
+        if (!videos && library == null && app.prj007.sources.library.NetIndex.anyNasDoubt()) library = SongsCache.phoneOnly(ctx.applicationContext)
         library = if (videos) SongsCache.allVideos(ctx.applicationContext) else SongsCache.all(ctx.applicationContext)
     }
     // Followed live (2026-11-28 recheck): the "in queue" marks stay right when the queue changes while the box is open.
@@ -110,7 +110,7 @@ fun JumpDialog(playNext: Boolean = false, nav: Navigator? = null, videos: Boolea
                             // Results follow the menu settings (text size, row spacing, opacity).
                             Text(h.title, color = C.text, fontSize = UiPrefs.menuFontSp.sp, lineHeight = (UiPrefs.menuFontSp + 3).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text((if (videos) android.net.Uri.decode(h.folderKey.trimEnd('/').substringAfterLast('/')).substringAfterLast(':').ifEmpty { "—" } +
-                                    (if (app.prj007.sources.NetIndex.isLocal(h)) " · phone" else " · network")
+                                    (if (app.prj007.sources.library.NetIndex.isLocal(h)) " · phone" else " · network")
                                 else "${h.artist.ifEmpty { "Unknown artist" }} · ${h.album.ifEmpty { "—" }}") + if (queued) "  · in the queue" else "",
                                 color = if (queued) accent() else C.muted, fontSize = (UiPrefs.menuFontSp - 2).sp, lineHeight = (UiPrefs.menuFontSp + 1).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

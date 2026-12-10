@@ -60,7 +60,7 @@ object NetGuard {
         item.isRadio -> item.title
         item.uri.startsWith("smb://") || item.uri.startsWith("sftp://") ->
             item.uri.substringAfter("://").substringBefore('/').substringAfter('@') + " · " + item.uri.substringBefore("://").uppercase() +
-                (if (app.prj007.sources.VpnLink.route(item.uri) != item.uri) " over the VPN" else "")
+                (if (app.prj007.sources.net.VpnLink.route(item.uri) != item.uri) " over the VPN" else "")
         item.uri.startsWith("http") -> item.uri.substringAfter("://").substringBefore('/')
         else -> "phone"
     }
@@ -114,8 +114,8 @@ object NetGuard {
             val wasOn = online
             // Wi-Fi → mobile data, or the connection dropped: the radio recording is held — kept if the connection is
             // back within the radio buffer and nothing is missing, else deleted. Wi-Fi back: decided / started again.
-            if ((wasWifi && !w) || (wasOn && !on)) try { app.prj007.sources.RadioCapture.netLost() } catch (_: Exception) {}
-            if (w && on && (!wasWifi || !wasOn)) try { app.prj007.sources.RadioCapture.netBack() } catch (_: Exception) {}
+            if ((wasWifi && !w) || (wasOn && !on)) try { app.prj007.sources.radio.RadioCapture.netLost() } catch (_: Exception) {}
+            if (w && on && (!wasWifi || !wasOn)) try { app.prj007.sources.radio.RadioCapture.netBack() } catch (_: Exception) {}
             online = on
             wifi = w; cellular.value = c
             link.value = if (w) "wifi" else if (real.any { it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }) "mobile" else ""
@@ -164,7 +164,7 @@ object NetGuard {
         if (Regex("^(https?|ftps?|dav|davs|mms|rtsp|rtmp)://").containsMatchIn(u)) return true
         val host = android.net.Uri.parse(uri).host ?: return false
         // A home server reached through the VPN counts as internet only on mobile data (on any Wi-Fi it doesn't).
-        if (cellular.value && app.prj007.sources.VpnLink.routeHost(host) != host) return true
+        if (cellular.value && app.prj007.sources.net.VpnLink.routeHost(host) != host) return true
         return !(Regex("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|127\\.|169\\.254\\.)").containsMatchIn(host) ||
             host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home") || !host.contains('.'))
     }
@@ -186,10 +186,10 @@ object NetGuard {
             stoppedPlayback = true; p.pause()
             list += (if (item.isRadio) "Radio: " else "Playing: ") + item.title
         }
-        val rg = app.prj007.sources.RgScanner
+        val rg = app.prj007.sources.replaygain.RgScanner
         if (rg.state.value.running && rg.currentNeedsInternet()) { list += "ReplayGain scan (queue kept)" }
-        if (app.prj007.sources.NetIndex.internetBusy()) list += "Indexing of internet folders"
-        if (rg.state.value.running && rg.currentNeedsInternet() || app.prj007.sources.NetIndex.internetBusy()) {
+        if (app.prj007.sources.library.NetIndex.internetBusy()) list += "Indexing of internet folders"
+        if (rg.state.value.running && rg.currentNeedsInternet() || app.prj007.sources.library.NetIndex.internetBusy()) {
             if (!BackgroundWork.paused.value) { BackgroundWork.pause(); pausedWork = true }
         }
         // Radio recording (for saving songs) stops by itself on mobile data.
@@ -209,8 +209,8 @@ object NetGuard {
     @Volatile private var quietPaused = false
     private fun quietWork() {
         val q = quietNow(mobileOnly = true)
-        val rg = app.prj007.sources.RgScanner
-        val busy = (rg.state.value.running && rg.currentUsesNetwork()) || app.prj007.sources.NetIndex.busy.value.isNotEmpty()
+        val rg = app.prj007.sources.replaygain.RgScanner
+        val busy = (rg.state.value.running && rg.currentUsesNetwork()) || app.prj007.sources.library.NetIndex.busy.value.isNotEmpty()
         if (q && busy && !BackgroundWork.paused.value) {
             BackgroundWork.pause(); quietPaused = true
             app.prj007.data.ServerLog.log("network", "quiet", "", "", true, "Mobile data and nothing playing: network background work paused (kept)")
@@ -222,9 +222,9 @@ object NetGuard {
 
     /** The connection went: network background work pauses (kept) instead of failing file after file. */
     private fun netDropped() {
-        val rg = app.prj007.sources.RgScanner
+        val rg = app.prj007.sources.replaygain.RgScanner
         val scan = rg.state.value.running && rg.currentUsesNetwork()
-        val idx = app.prj007.sources.NetIndex.busy.value.isNotEmpty()
+        val idx = app.prj007.sources.library.NetIndex.busy.value.isNotEmpty()
         if ((scan || idx) && !BackgroundWork.paused.value) {
             BackgroundWork.pause(); pausedWork = true
             app.prj007.data.ServerLog.log("network", "lost", "", "", false, "Connection lost: " +
@@ -235,7 +235,7 @@ object NetGuard {
     /** The connection back (Wi-Fi): paused work goes on, interrupted indexing resumes now (not in 5 minutes). */
     private fun netBack() {
         if (pausedWork) { pausedWork = false; BackgroundWork.resume() }
-        try { app.prj007.sources.NetIndex.recheckReachable(); app.prj007.sources.NetIndex.resumeStopped() } catch (_: Exception) {}
+        try { app.prj007.sources.library.NetIndex.recheckReachable(); app.prj007.sources.library.NetIndex.resumeStopped() } catch (_: Exception) {}
     }
 
     /** Wi-Fi back: work paused because of it goes on (playback stays stopped until you press play). */
@@ -261,7 +261,7 @@ object NetGuard {
         val p = App.instance.player
         val wasBlocked = p.state.value.error.startsWith(BLOCKED)
         goOnMobile(); idleAsk.value = false
-        val v = app.prj007.sources.VpnLink
+        val v = app.prj007.sources.net.VpnLink
         v.clearSkip()
         if (v.useNas.value.isEmpty()) v.setUse(v.lastUsed.ifEmpty { v.lanServers().map { it.id }.toSet() })
         // Home servers are reached through the VPN: open it if it's off (the subnet check asks again if still needed).
@@ -274,7 +274,7 @@ object NetGuard {
 
     /** "Use NAS" with the chosen servers (from the button's list); empty = stop using the NAS. */
     fun useNas(ctx: Context, ids: Set<String>) {
-        val v = app.prj007.sources.VpnLink
+        val v = app.prj007.sources.net.VpnLink
         if (ids.isEmpty()) { v.setUse(emptySet()); mobileOk = false; return }
         v.setUse(ids); useNas(ctx)
         // No "Wi-Fi or mobile data?" question any more (2026-11-29 00:42): over the VPN only playback, whatever the network.
@@ -287,7 +287,7 @@ object NetGuard {
     fun idleAnswer(ctx: Context, accept: Boolean) {
         idleAsk.value = false
         if (accept) { useNas(ctx); return }
-        mobileOk = false; lastUsed = System.currentTimeMillis(); app.prj007.sources.VpnLink.setUse(emptySet())
+        mobileOk = false; lastUsed = System.currentTimeMillis(); app.prj007.sources.net.VpnLink.setUse(emptySet())
         stopInternet()
     }
 
@@ -297,8 +297,8 @@ object NetGuard {
         val s = p.state.value
         val item = s.item
         if (item != null && s.isPlaying && !item.isRadio && needsInternet(item.uri)) { stoppedPlayback = true; p.pause() }
-        val rg = app.prj007.sources.RgScanner
-        if ((rg.state.value.running && rg.currentNeedsInternet() || app.prj007.sources.NetIndex.internetBusy()) && !BackgroundWork.paused.value) {
+        val rg = app.prj007.sources.replaygain.RgScanner
+        if ((rg.state.value.running && rg.currentNeedsInternet() || app.prj007.sources.library.NetIndex.internetBusy()) && !BackgroundWork.paused.value) {
             BackgroundWork.pause(); pausedWork = true
         }
     }
@@ -319,12 +319,12 @@ object NetGuard {
                     val now = System.currentTimeMillis()
                     if (App.instance.player.state.value.isPlaying) lastUsed = now
                     // Playing session over (an hour without playing): the network transfer report, once.
-                    if (now - lastUsed >= IDLE_MS && !reported) { reported = true; app.prj007.sources.ParallelFetch.report() }
+                    if (now - lastUsed >= IDLE_MS && !reported) { reported = true; app.prj007.sources.net.ParallelFetch.report() }
                     if (now - lastUsed < IDLE_MS) reported = false
                     if (now - lastUsed >= IDLE_MS) radioNoticed = false          // a new play session: told again
                     if (!cellular.value) radioNoticed = false                  // back on Wi-Fi: told again next time on mobile
                     if (mobileOk && now - lastUsed >= IDLE_MS) {
-                        mobileOk = false; app.prj007.sources.VpnLink.useNas.value = emptySet()
+                        mobileOk = false; app.prj007.sources.net.VpnLink.useNas.value = emptySet()
                         app.prj007.data.ServerLog.log("network", "idle", "", "", true, "Player unused for an hour: mobile data has to be allowed again")
                         if (cellular.value) idleAsk.value = true
                     }

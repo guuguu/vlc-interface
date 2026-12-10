@@ -143,10 +143,10 @@ fun RgAskHost() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var skipTagged by androidx.compose.runtime.remember(it0.uri) { androidx.compose.runtime.mutableStateOf(true) }
     fun close() { App.instance.player.rgAsk.value = null }
-    fun start(items: List<app.prj007.player.PlayItem>, mode: app.prj007.sources.RgMode, title: String) {
+    fun start(items: List<app.prj007.player.PlayItem>, mode: app.prj007.sources.replaygain.RgMode, title: String) {
         val music = items.filter { it.isMusic }
         if (music.isEmpty()) return
-        app.prj007.sources.RgScanner.start(ctx.applicationContext, music, mode, app.prj007.sources.RgTarget.FILES,
+        app.prj007.sources.replaygain.RgScanner.start(ctx.applicationContext, music, mode, app.prj007.sources.replaygain.RgTarget.FILES,
             rescanTagged = !skipTagged, confirmTitle = title)
         ShortNote.show("ReplayGain scan started: ${music.size} file${if (music.size == 1) "" else "s"}")
     }
@@ -160,25 +160,25 @@ fun RgAskHost() {
                     SCheckbox(skipTagged, { skipTagged = it })
                     Text("Folder / playlist: skip files that already have ReplayGain", color = C.text, fontSize = 14.sp)
                 }
-                STextButton({ close(); start(listOf(it0), app.prj007.sources.RgMode.TRACK, it0.title) }) { Text("Scan this song", color = accent()) }
+                STextButton({ close(); start(listOf(it0), app.prj007.sources.replaygain.RgMode.TRACK, it0.title) }) { Text("Scan this song", color = accent()) }
                 STextButton({
                     close()
                     // Not tied to this pop-up: it closes at once, and a job tied to it was cancelled with it while the
                     // folder was still being listed (so the folder scan never started).
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + CrashLog.guard).launch {
-                        val folder = app.prj007.sources.MusicLibrary.folderOf(ctx.applicationContext, it0).ifEmpty { listOf(it0) }
-                        start(folder, app.prj007.sources.RgMode.ALBUMS_BY_TAGS, it0.album.ifEmpty { "this folder" })
+                        val folder = app.prj007.sources.library.MusicLibrary.folderOf(ctx.applicationContext, it0).ifEmpty { listOf(it0) }
+                        start(folder, app.prj007.sources.replaygain.RgMode.ALBUMS_BY_TAGS, it0.album.ifEmpty { "this folder" })
                     }
                 }) { Text("Scan the whole folder", color = accent()) }
                 // A playlist (or a list) is loaded: scan everything in it — songs only, radio links and videos ignored.
                 val ps = App.instance.player.state.value
                 val pl = if (ps.origin.kind == "playlist") App.instance.store.current.playlists.firstOrNull { it.id == ps.origin.playlistId } else null
-                val listItems = pl?.items?.map { app.prj007.sources.MusicLibrary.fromPlEntry(it) } ?: ps.queue
+                val listItems = pl?.items?.map { app.prj007.sources.library.MusicLibrary.fromPlEntry(it) } ?: ps.queue
                 val songs = listItems.filter { it.isMusic && !it.isRadio }.distinctBy { it.uri }
                 if (songs.size > 1) STextButton({
                     // Track gain only: a playlist rarely holds whole albums, and an album value from part of an album
                     // would be off. Album values come from folder / album scans.
-                    close(); start(songs, app.prj007.sources.RgMode.TRACK, pl?.name ?: "the queue")
+                    close(); start(songs, app.prj007.sources.replaygain.RgMode.TRACK, pl?.name ?: "the queue")
                 }) { Text("Scan the whole ${if (pl != null) "playlist" else "queue"} (${songs.size} songs)", color = accent()) }
                 STextButton({ close() }) { Text("Not now") }
             }
@@ -194,11 +194,11 @@ fun RgAskHost() {
  */
 @Composable
 fun RgAutoSummaryHost() {
-    val sum by app.prj007.sources.RgScanner.autoDone.collectAsState()
+    val sum by app.prj007.sources.replaygain.RgScanner.autoDone.collectAsState()
     val s = sum ?: return
-    androidx.compose.runtime.LaunchedEffect(s) { kotlinx.coroutines.delay(shortPopupMs()); app.prj007.sources.RgScanner.autoDone.value = null }
+    androidx.compose.runtime.LaunchedEffect(s) { kotlinx.coroutines.delay(shortPopupMs()); app.prj007.sources.replaygain.RgScanner.autoDone.value = null }
     val ok = s.songs.count { it.second != null }
-    androidx.compose.ui.window.Dialog(onDismissRequest = { app.prj007.sources.RgScanner.autoDone.value = null }) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = { app.prj007.sources.replaygain.RgScanner.autoDone.value = null }) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
             .border(1.dp, accent().copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
@@ -234,10 +234,10 @@ fun RgAutoSummaryHost() {
  */
 @Composable
 fun RgRecentAskHost() {
-    val ask by app.prj007.sources.RgScanner.recentAsk.collectAsState()
+    val ask by app.prj007.sources.replaygain.RgScanner.recentAsk.collectAsState()
     val a = ask ?: return
-    fun close() { app.prj007.sources.RgScanner.recentAsk.value = null }
-    androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(shortPopupMs()); if (app.prj007.sources.RgScanner.recentAsk.value === a) close() }
+    fun close() { app.prj007.sources.replaygain.RgScanner.recentAsk.value = null }
+    androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(shortPopupMs()); if (app.prj007.sources.replaygain.RgScanner.recentAsk.value === a) close() }
     val fmt = app.prj007.util.Fmt.of("d MMM yyyy, HH:mm")
     val (t, at) = a.songs.first()
     androidx.compose.ui.window.Dialog(onDismissRequest = { close() }) {
@@ -363,7 +363,7 @@ fun MobileIdleHost() {
  */
 @Composable
 fun UseNasButton() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val on by v.useNas.collectAsState()
     val vpn by v.vpnUp.collectAsState()
     var pick by remember { mutableStateOf(false) }
@@ -390,7 +390,7 @@ fun UseNasButton() {
         while (nasInUse) {
             val list = if (home) servers.filter { v.atHome(it) } else servers.filter { it.id in on }
             val viaDirect = directs.isNotEmpty() && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                try { app.prj007.sources.NetIndex.usableSources(directs.map { it.id }.toSet()).isNotEmpty() } catch (_: Exception) { false } }
+                try { app.prj007.sources.library.NetIndex.usableSources(directs.map { it.id }.toSet()).isNotEmpty() } catch (_: Exception) { false } }
             reach = when {
                 viaDirect -> true                      // reached over SFTP / FTP / WebDAV …: in use, whatever Samba does
                 !home && !vpn -> false                 // away from home without the VPN: the NAS can't be reached
@@ -440,7 +440,7 @@ fun UseNasButton() {
 /** The NAS / shares from Libraries → LAN: state (home, VPN, reachable) and which to use away from home. */
 @Composable
 fun NasPickDialog(onClose: () -> Unit) {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val st by App.instance.store.state.collectAsState()
     val vpn by v.vpnUp.collectAsState()
@@ -526,7 +526,7 @@ fun NasPickDialog(onClose: () -> Unit) {
 /** Away from the home subnet with the VPN on: use the NAS now, or later with the player's button. */
 @Composable
 fun NasUseQuestionHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val ask by v.askUse.collectAsState()
     if (!ask) return
     var pick by remember { mutableStateOf(false) }
@@ -556,7 +556,7 @@ fun OutputFallbackHost() {
 /** VPN-NAS switched on by hand: Wi-Fi (caching ahead and ReplayGain allowed) or mobile data (playback only)? */
 @Composable
 fun NasLinkQuestionHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val ask by v.askLink.collectAsState()
     if (!ask) return
     AlertDialog(onDismissRequest = {}, containerColor = C.panel,
@@ -570,7 +570,7 @@ fun NasLinkQuestionHost() {
 /** A file server found on the VPN that matches no NAS: set it up as a new one? */
 @Composable
 fun NewVpnServerHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val f by v.askNew.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     f?.let { found ->
@@ -591,7 +591,7 @@ fun NewVpnServerHost() {
 /** Short pop-up (3 s): which network is being searched for NAS. */
 @Composable
 fun NasScanNoteHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val note by v.scanNote.collectAsState()
     if (note.isEmpty()) return
     LaunchedEffect(note) { kotlinx.coroutines.delay(shortPopupMs()); v.scanNote.value = "" }
@@ -606,7 +606,7 @@ fun NasScanNoteHost() {
 /** NAS not found on the VPN: which network should be searched? The phone's networks now are offered, or type one. */
 @Composable
 fun SubnetQuestionHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val choices by v.askSubnet.collectAsState()
     if (choices.isEmpty()) return
     var typed by remember(choices) { mutableStateOf(choices.first()) }

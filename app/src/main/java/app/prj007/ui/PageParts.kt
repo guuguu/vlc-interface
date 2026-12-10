@@ -97,7 +97,7 @@ fun BackButton(nav: Navigator, tint: Color = C.text) {
 /** Exit: stops playback and any scan, removes the notifications and closes the app completely ([restart]: then starts it again fresh). */
 fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Boolean = false) {
     // Songs being saved from the radio: finished first (a pop-up shows them), then the app closes.
-    val rc = app.prj007.sources.RadioCapture
+    val rc = app.prj007.sources.radio.RadioCapture
     if (rc.hasWork() && !rc.exiting.value) { rc.finishThen { exitApp(restart, keepNotice, keepSaver) }; return }
     // The sleep timer (2026-12-06): the app's clock screen saver stays — it isn't switched off, and while it shows, the
     // app's process lives on (everything else closed) until the screen saver ends; Android's own one doesn't take over.
@@ -110,11 +110,11 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
         .putInt("pct", a.output.volumePercent()).putBoolean("cleanExit", !restart).commit() } catch (_: Exception) {}
     try { a.store.flush() } catch (_: Exception) {}
     try { app.prj007.BgStartNote.off(a) } catch (_: Exception) {}
-    try { app.prj007.sources.RgScanner.cancel() } catch (_: Exception) {}
+    try { app.prj007.sources.replaygain.RgScanner.cancel() } catch (_: Exception) {}
     // The radio buffer and any working copy: deleted.
-    try { app.prj007.sources.RadioCapture.wipe() } catch (_: Exception) {}
-    try { app.prj007.sources.Prefetch.clear() } catch (_: Exception) {}
-    try { app.prj007.sources.ParallelFetch.report() } catch (_: Exception) {}
+    try { app.prj007.sources.radio.RadioCapture.wipe() } catch (_: Exception) {}
+    try { app.prj007.sources.net.Prefetch.clear() } catch (_: Exception) {}
+    try { app.prj007.sources.net.ParallelFetch.report() } catch (_: Exception) {}
     // The queue and the position: kept for the next start.
     try { app.prj007.player.QueueKeeper.save(a.player.state.value, a.player.originalOrder()) } catch (_: Exception) {}
     // The process is ended by a plain thread in 1.5 s whatever happens next — even if stop() hangs on a network read
@@ -127,7 +127,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     // stopped first, and the clean-up is done again just before the process ends (a service could post once more).
     try { a.media.cancelAll(); a.media.session.release() } catch (_: Exception) {}
     try { a.stopService(android.content.Intent(a, app.prj007.player.PlaybackService::class.java)) } catch (_: Exception) {}
-    try { a.stopService(android.content.Intent(a, app.prj007.sources.RgScanService::class.java)) } catch (_: Exception) {}
+    try { a.stopService(android.content.Intent(a, app.prj007.sources.replaygain.RgScanService::class.java)) } catch (_: Exception) {}
     // The alarm service is kept only while an alarm rings / is snoozed or watched (Android would restart it, "sticky").
     // 18:20: the alarm side ends too (wake check, guard timer, service) — nothing of the app keeps running or comes back by
     // itself; only an alarm or a snooze due later starts it again at its time.
@@ -137,7 +137,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     // ended makes Android 10–14 start the service again — and so the app. The playback and ReplayGain services are now
     // switched off for Android before the process ends: Android drops every start or restart of them pending, and nothing
     // can start them until the app itself starts again (App.onCreate switches them back on).
-    if (!restart) for (c in listOf(app.prj007.player.PlaybackService::class.java, app.prj007.sources.RgScanService::class.java)) try {
+    if (!restart) for (c in listOf(app.prj007.player.PlaybackService::class.java, app.prj007.sources.replaygain.RgScanService::class.java)) try {
         a.packageManager.setComponentEnabledSetting(android.content.ComponentName(a, c),
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
     } catch (_: Exception) {}
@@ -238,11 +238,11 @@ object BackgroundWorkInfo {
 
     fun lines(): List<String> = buildList {
         val paused = app.prj007.player.BackgroundWork.paused.value
-        val rg = app.prj007.sources.RgScanner.state.value
+        val rg = app.prj007.sources.replaygain.RgScanner.state.value
         if (rg.running) add("ReplayGain scan: ${rg.done}/${rg.total} files · " + (left(rg.startedAt, rg.progress)?.let { eta(it) } ?: "estimating time left…"))
-        val rgQ = app.prj007.sources.RgScanner.queued.value
+        val rgQ = app.prj007.sources.replaygain.RgScanner.queued.value
         if (rgQ.isNotEmpty()) add("${rgQ.size} more ReplayGain scan${if (rgQ.size == 1) "" else "s"} queued: " + rgQ.joinToString(", "))
-        val rc = app.prj007.sources.RadioCapture
+        val rc = app.prj007.sources.radio.RadioCapture
         val q = rc.saveQueue.value
         if (q.isNotEmpty()) {
             val pr = rc.saveProgress.value
@@ -255,7 +255,7 @@ object BackgroundWorkInfo {
             }
         }
         rc.status.value.pending?.let { add("“${it.title}”: saved after it ends (still playing)") }
-        app.prj007.sources.NetIndex.busy.value.takeIf { it.isNotEmpty() }?.let { add("$it · time not known") }
+        app.prj007.sources.library.NetIndex.busy.value.takeIf { it.isNotEmpty() }?.let { add("$it · time not known") }
         if (paused && isNotEmpty()) add(0, "Background work is paused (red button)")
     }
 }

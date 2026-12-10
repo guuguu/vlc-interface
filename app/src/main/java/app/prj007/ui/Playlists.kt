@@ -100,13 +100,13 @@ import app.prj007.player.Origin
 import app.prj007.player.PlayItem
 import app.prj007.player.PlayerState
 import app.prj007.sources.Browse
-import app.prj007.sources.Cue
-import app.prj007.sources.CueResult
+import app.prj007.sources.library.Cue
+import app.prj007.sources.library.CueResult
 import app.prj007.sources.Entry
-import app.prj007.sources.MusicLibrary
-import app.prj007.sources.NasWriter
-import app.prj007.sources.PlaylistFiles
-import app.prj007.sources.SmbProbe
+import app.prj007.sources.library.MusicLibrary
+import app.prj007.sources.library.NasWriter
+import app.prj007.sources.net.PlaylistFiles
+import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import app.prj007.sources.ext
 import jcifs.smb.SmbFile
@@ -238,7 +238,7 @@ fun playListFast(all0: List<PlayItem>, index: Int, random: Boolean?, origin: Ori
     val order = if (shuffleIt && songs) (listOfNotNull(first) + all0.filterIndexed { i, _ -> i != index }.shuffled())
         else all0.drop(index.coerceIn(0, all0.size - 1)) + all0.take(index.coerceIn(0, all0.size - 1))
     // NAS on line (19:38): no splitting, no waiting — the whole list at once, exactly as before.
-    if (!app.prj007.sources.NetIndex.nasDoubt(order)) {
+    if (!app.prj007.sources.library.NetIndex.nasDoubt(order)) {
         if (random != null && random != App.instance.store.current.settings.shuffle)
             App.instance.store.update { it.copy(settings = it.settings.copy(shuffle = random)) }
         player.playQueue(order, 0, origin, keepOrder = true, wholeList = true)
@@ -246,7 +246,7 @@ fun playListFast(all0: List<PlayItem>, index: Int, random: Boolean?, origin: Ori
         return
     }
     val visible = App.instance.store.current.settings.upNextCount + 1
-    val now = order.filter { app.prj007.sources.NetIndex.knownUsable(it) }.take(visible)
+    val now = order.filter { app.prj007.sources.library.NetIndex.knownUsable(it) }.take(visible)
     val later = order.filter { o -> now.none { it.uri == o.uri } }
     kotlinx.coroutines.MainScope().launch {
         var head = now
@@ -273,7 +273,7 @@ suspend fun withoutUnusableNas(items: List<PlayItem>): List<PlayItem> {
     val net = items.filter { it.uri.contains("://") && !it.uri.startsWith("content://") && !it.uri.startsWith("file://") && !it.isRadio }
     if (net.isEmpty()) return items
     val srcOf = net.associate { it.uri to (MusicLibrary.sourceOf(it)?.id ?: "") }
-    val ok = app.prj007.sources.NetIndex.usableSources(srcOf.values.filter { it.isNotEmpty() }.toSet())
+    val ok = app.prj007.sources.library.NetIndex.usableSources(srcOf.values.filter { it.isNotEmpty() }.toSet())
     return items.filter { i -> srcOf[i.uri]?.let { id -> id.isEmpty() || id in ok } ?: true }
 }
 
@@ -334,9 +334,9 @@ fun PlaylistDetailScreen(nav: Navigator, d: Screen.PlaylistDetail) {
                         if (its.isEmpty())
                             ShortNote.show("No songs in this playlist")
                         else {
-                            val busy = app.prj007.sources.RgScanner.state.value.running
-                            app.prj007.sources.RgScanner.start(ctx.applicationContext, its, app.prj007.sources.RgMode.TRACK,
-                                app.prj007.sources.RgTarget.FILES, rescanTagged = false, onlyWithoutRg = true, confirmTitle = pl.name)
+                            val busy = app.prj007.sources.replaygain.RgScanner.state.value.running
+                            app.prj007.sources.replaygain.RgScanner.start(ctx.applicationContext, its, app.prj007.sources.replaygain.RgMode.TRACK,
+                                app.prj007.sources.replaygain.RgTarget.FILES, rescanTagged = false, onlyWithoutRg = true, confirmTitle = pl.name)
                             ShortNote.show(if (busy) "Queued: ReplayGain scan of ${its.size} songs" else "ReplayGain scan started: ${its.size} songs, those without RG get track gain")
                         }
                     })
@@ -499,7 +499,7 @@ fun PickCueScreen(nav: Navigator, p: Screen.PickCue) {
 private suspend fun readBytes(src: Source, uri: String): ByteArray? = withContext(Dispatchers.IO) {
     try {
         when {
-            uri.startsWith("smb://") -> SmbFile(app.prj007.sources.VpnLink.route(android.net.Uri.decode(uri)), SmbProbe.fileContext(src.smbVersion, src.user, src.password, src.domain)).openInputStream().use { it.readBytes() }
+            uri.startsWith("smb://") -> SmbFile(app.prj007.sources.net.VpnLink.route(android.net.Uri.decode(uri)), SmbProbe.fileContext(src.smbVersion, src.user, src.password, src.domain)).openInputStream().use { it.readBytes() }
             uri.startsWith("http") -> {
                 val req = okhttp3.Request.Builder().url(uri).apply { if (src.user.isNotEmpty()) header("Authorization", okhttp3.Credentials.basic(src.user, src.password)) }.build()
                 app.prj007.sources.Net.http.newCall(req).execute().use { it.body?.bytes() }

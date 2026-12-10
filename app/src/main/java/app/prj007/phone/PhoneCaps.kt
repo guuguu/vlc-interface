@@ -305,8 +305,8 @@ object PhoneCaps {
                 else {
                     val (item, url) = t
                     val host = item.uri.substringAfter("://").substringBefore('/').substringAfter('@')
-                    res.put("host", host).put("proto", if (item.uri.startsWith("sftp://") || app.prj007.sources.SftpAccess.viaSftp(item) != null) "SFTP" else "SMB")
-                        .put("vpn", app.prj007.sources.VpnLink.overVpn(item.uri)).put("file", item.title)
+                    res.put("host", host).put("proto", if (item.uri.startsWith("sftp://") || app.prj007.sources.net.SftpAccess.viaSftp(item) != null) "SFTP" else "SMB")
+                        .put("vpn", app.prj007.sources.net.VpnLink.overVpn(item.uri)).put("file", item.title)
                     val client = app.prj007.sources.Net.client(15)
                     val t0 = System.nanoTime(); var got = 0L; var firstAt = 0L
                     if (url.startsWith("/")) res.put("error", "the song is on the phone (cached), nothing to test")

@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.sp
 import app.prj007.App
 import app.prj007.data.Playlist
 import app.prj007.player.PlayItem
-import app.prj007.sources.InternalSource
-import app.prj007.sources.MusicLibrary
+import app.prj007.sources.library.InternalSource
+import app.prj007.sources.library.MusicLibrary
 import app.prj007.sources.Urls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,7 +62,7 @@ import app.prj007.util.fmtTime
 internal object SongsCache {
     /** Songs on the phone (read once). Setting it also refreshes the "same song on the phone" lookup. */
     var phone: List<PlayItem>? = null
-        set(v) { field = v; byKey = v?.mapNotNull { p -> app.prj007.sources.NetIndex.songKey(p)?.let { it to p } }?.toMap() ?: emptyMap() }
+        set(v) { field = v; byKey = v?.mapNotNull { p -> app.prj007.sources.library.NetIndex.songKey(p)?.let { it to p } }?.toMap() ?: emptyMap() }
     var network: List<PlayItem> = emptyList()
     /** The Songs list exactly as last shown. */
     var lastShown: List<PlayItem> = emptyList()
@@ -70,7 +70,7 @@ internal object SongsCache {
 
     /** The phone's copy of a network song (same artist, album and title), if there is one. */
     fun localTwin(p: PlayItem): PlayItem? =
-        if (app.prj007.sources.NetIndex.isLocal(p)) null else app.prj007.sources.NetIndex.songKey(p)?.let { byKey[it] }
+        if (app.prj007.sources.library.NetIndex.isLocal(p)) null else app.prj007.sources.library.NetIndex.songKey(p)?.let { byKey[it] }
 
     /** The folder key of a phone song (by its address), from the phone's song list. */
     suspend fun phoneFolderOf(ctx: android.content.Context, uri: String): String? =
@@ -78,7 +78,7 @@ internal object SongsCache {
 
         suspend fun loadPhone(ctx: android.content.Context): List<PlayItem> {
         if (phone == null) phone = (InternalSource.folders(ctx).flatMap { f -> MusicLibrary.collectLocal(ctx, f, false) } +
-            app.prj007.sources.AllFiles.extras(ctx)).filter { it.isMusic }         // + what only All files access finds (01:14)
+            app.prj007.sources.library.AllFiles.extras(ctx)).filter { it.isMusic }         // + what only All files access finds (01:14)
         return phone!!
     }
 
@@ -86,9 +86,9 @@ internal object SongsCache {
     var phoneVideos: List<PlayItem>? = null
     suspend fun allVideos(ctx: android.content.Context): List<PlayItem> {
         if (phoneVideos == null) phoneVideos = (InternalSource.folders(ctx).flatMap { f -> MusicLibrary.collectLocal(ctx, f, false) } +
-            app.prj007.sources.AllFiles.extras(ctx)).filter { !it.isMusic && !it.isRadio }
+            app.prj007.sources.library.AllFiles.extras(ctx)).filter { !it.isMusic && !it.isRadio }
         val hidden = App.instance.store.current.settings.hiddenUris
-        return (phoneVideos!! + app.prj007.sources.NetIndex.videosReachable()).distinctBy { it.uri }
+        return (phoneVideos!! + app.prj007.sources.library.NetIndex.videosReachable()).distinctBy { it.uri }
             .filter { it.uri !in hidden && it.folderKey !in hidden && !app.prj007.sources.Ignore.dotName(it.fileName) && !app.prj007.sources.Ignore.unreadable(it.uri, it.fileName, it.title) }
             .sortedBy { it.title.ifEmpty { it.fileName }.lowercase() }
     }
@@ -108,7 +108,7 @@ internal object SongsCache {
         val hidden = App.instance.store.current.settings.hiddenUris
         // Songs read from the network in the Songs list: only from locations usable now (19:37), like the index.
         val net = if (network.isEmpty()) network else app.prj007.ui.withoutUnusableNas(network)
-        return app.prj007.sources.NetIndex.preferLocal(loadPhone(ctx) + app.prj007.sources.NetIndex.songsReachable() + net)
+        return app.prj007.sources.library.NetIndex.preferLocal(loadPhone(ctx) + app.prj007.sources.library.NetIndex.songsReachable() + net)
             .filter { it.uri !in hidden && it.folderKey !in hidden && "local:" + it.folderKey.removePrefix("local:") !in hidden &&
                 !app.prj007.sources.Ignore.dotName(it.fileName) && !app.prj007.sources.Ignore.unreadable(it.uri, it.fileName, it.title) && !app.prj007.sources.Ignore.dotPath(it.uri.substringAfter("://")) }
     }
@@ -125,7 +125,7 @@ fun SongsTab(nav: Navigator) {
     val scope = rememberCoroutineScope()
     // The list as last shown (same order), so coming back keeps your place; then refreshed.
     var songs by remember { mutableStateOf(SongsCache.lastShown) }
-    val indexVer by app.prj007.sources.NetIndex.version.collectAsState()
+    val indexVer by app.prj007.sources.library.NetIndex.version.collectAsState()
     var loading by remember { mutableStateOf(SongsCache.phone == null) }
     var netBusy by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<String>()) }
@@ -138,14 +138,14 @@ fun SongsTab(nav: Navigator) {
     // Phone songs + songs of the indexed ★ LAN folders (+ any read with "+ LAN/Internet"); a song on both = phone file.
     LaunchedEffect(indexVer) {
         // Nothing shown yet: the phone's songs at once, the NAS ones join when their NAS is checked (19:37).
-        if (songs.isEmpty() && app.prj007.sources.NetIndex.anyNasDoubt()) songs = sorted(SongsCache.phoneOnly(ctx.applicationContext))
+        if (songs.isEmpty() && app.prj007.sources.library.NetIndex.anyNasDoubt()) songs = sorted(SongsCache.phoneOnly(ctx.applicationContext))
         val fresh = sorted(SongsCache.all(ctx.applicationContext))
         if (fresh != songs) songs = fresh
         SongsCache.lastShown = fresh; loading = false
     }
     // Folders pinned before indexing existed (or never indexed yet): indexed now, in the background.
     LaunchedEffect(Unit) {
-        app.prj007.sources.NetIndex.buildMissing()
+        app.prj007.sources.library.NetIndex.buildMissing()
     }
     val chosen = songs.filter { it.uri in selected }
     val total = chosen.sumOf { it.durationMs.coerceAtLeast(0) }
@@ -277,7 +277,7 @@ fun SongsTab(nav: Navigator) {
         }
         // The found song stays marked for a few seconds.
         LaunchedEffect(focus) { if (focus.isNotEmpty()) { delay(4_000); focus = "" } }
-        val indexing by app.prj007.sources.NetIndex.busy.collectAsState()
+        val indexing by app.prj007.sources.library.NetIndex.busy.collectAsState()
         if (indexing.isNotEmpty()) Text("★ $indexing", color = accent(), fontSize = 11.sp)
         Text("Tap songs to select them · long-press: the song's menu (with songs selected: play time and a new playlist)", color = C.muted, fontSize = 11.sp)
         if (loading) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent()) }
@@ -286,8 +286,8 @@ fun SongsTab(nav: Navigator) {
         var notAdded by remember { mutableStateOf(0) }
         LaunchedEffect(Unit) {
             notAdded = try {
-                app.prj007.sources.InternalSource.roots(ctx.applicationContext).filter { r ->
-                    !app.prj007.sources.InternalSource.approved(r.key) }.sumOf { it.songs }
+                app.prj007.sources.library.InternalSource.roots(ctx.applicationContext).filter { r ->
+                    !app.prj007.sources.library.InternalSource.approved(r.key) }.sumOf { it.songs }
             } catch (_: Exception) { 0 }
         }
         if (notAdded > 0) Text("+ $notAdded more songs on the phone in places not in the Library — add them",
@@ -488,7 +488,7 @@ internal object SongsIo {
 
     /** Finds each listed song among the known ones (address, file path, or "Artist - Title"). */
     private suspend fun match(ctx: android.content.Context, lines: List<Line>): List<Pair<Line, PlayItem?>> {
-        val known = SongsCache.loadPhone(ctx.applicationContext) + app.prj007.sources.NetIndex.songsReachable() + SongsCache.network
+        val known = SongsCache.loadPhone(ctx.applicationContext) + app.prj007.sources.library.NetIndex.songsReachable() + SongsCache.network
         val byUri = known.associateBy { it.uri }
         val byName = known.groupBy { it.fileName.lowercase() }
         val byLabel = known.associateBy { (it.artist + " - " + it.title).lowercase() }
@@ -526,7 +526,7 @@ internal object SongsIo {
                         val folder = "/" + android.net.Uri.decode(u.substringAfter("://").substringAfter('/', "")).substringBeforeLast('/').trimEnd('/')
                         if (folder !in st.current.sources.first { it.id == src.id }.pins) {
                             st.update { x -> x.copy(sources = x.sources.map { if (it.id == src.id) it.copy(pins = it.pins + folder) else it }) }
-                            app.prj007.sources.NetIndex.buildManual(st.current.sources.first { it.id == src.id }, folder); pinned++
+                            app.prj007.sources.library.NetIndex.buildManual(st.current.sources.first { it.id == src.id }, folder); pinned++
                         }
                     }
                     p != null && p.folderKey.isNotEmpty() -> {

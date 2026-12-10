@@ -169,7 +169,7 @@ fun SettingsScreen(nav: Navigator) {
                 Divider()
                 ValueRow("Playback", "libVLC — LGPL", "") {}
                 Divider()
-                ValueRow("MP3 encoder", "LAME ${app.prj007.sources.Mp3Encoder.version} — LGPL, bundled unchanged as libmp3lame.so (lame.sourceforge.io); saves radio songs as MP3", "") {}
+                ValueRow("MP3 encoder", "LAME ${app.prj007.sources.radio.Mp3Encoder.version} — LGPL, bundled unchanged as libmp3lame.so (lame.sourceforge.io); saves radio songs as MP3", "") {}
             }
             Box(Modifier.height((16 * sg()).dp))
         }
@@ -442,7 +442,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 }
                 // Saving root: raw/ and mp3/ are made inside it. Default: the root of the phone music library.
                 var root by remember { mutableStateOf("") }
-                LaunchedEffect(Unit) { root = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.RadioCapture.libraryRoot(sctx).second } }
+                LaunchedEffect(Unit) { root = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.radio.RadioCapture.libraryRoot(sctx).second } }
                 val chosen = s.saveFolder.isNotEmpty()
                 val rootShown = (if (chosen) android.net.Uri.decode(s.saveFolder).substringAfterLast(':').ifEmpty { "Chosen folder" } else root.ifEmpty { "…" }).trimEnd('/') + "/"
                 ValueRow("Saving root: $rootShown",
@@ -973,16 +973,16 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) afTick++ }
                     afOwner.lifecycle.addObserver(obs); onDispose { afOwner.lifecycle.removeObserver(obs) }
                 }
-                val granted = remember(afTick) { app.prj007.sources.AllFiles.granted() }
+                val granted = remember(afTick) { app.prj007.sources.library.AllFiles.granted() }
                 var was by remember { mutableStateOf(granted) }
-                LaunchedEffect(granted) { if (granted != was) { was = granted; app.prj007.sources.AllFiles.forget(); SongsCache.phone = null; SongsCache.phoneVideos = null } }
+                LaunchedEffect(granted) { if (granted != was) { was = granted; app.prj007.sources.library.AllFiles.forget(); SongsCache.phone = null; SongsCache.phoneVideos = null } }
                 // Helpers on: the helper first, Android's page when it's closed.
                 val helpersAF = app.prj007.alarm.Alarms.state.collectAsState().value.global.helpers
                 var afHelp by remember { mutableStateOf(false) }
                 ToggleRow("All files access (like VLC)", if (granted) "On: the whole storage is read — also folders Android leaves out of its media list"
-                    else "Off: the app sees what Android lists as media", granted) { _ -> if (helpersAF && AutoHelp.ok("library", "allfiles")) afHelp = true else app.prj007.sources.AllFiles.open(ctxV) }
+                    else "Off: the app sees what Android lists as media", granted) { _ -> if (helpersAF && AutoHelp.ok("library", "allfiles")) afHelp = true else app.prj007.sources.library.AllFiles.open(ctxV) }
                 if (afHelp) HelperDialog("All files access (like VLC)", SettingHelp.text("All files access (like VLC)", "")) {
-                    afHelp = false; app.prj007.sources.AllFiles.open(ctxV) }
+                    afHelp = false; app.prj007.sources.library.AllFiles.open(ctxV) }
             }
             // Indexing again (2026-11-22 08:19): how pinned network folders are kept up to date.
             SectionTitle("Indexing")
@@ -1016,10 +1016,10 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 ToggleRow("Album pictures from the internet", "For albums with no picture (MusicBrainz / Cover Art Archive); artist or band photo when the album has none (Wikimedia). Resized for the phone and saved in the album folder (cover.jpg / artist.jpg) when that folder holds one album; songs in folders mixing albums use the pictures folder below", s.coverDownload) { set(s.copy(coverDownload = it)) }
                 Divider()
                 ValueRow("Pictures folder", "For songs not in a one-album folder: each picture saved as <unique id>.jpg, tied to the song it was downloaded for (and its album / artist) in " +
-                    app.prj007.sources.CoverArt.store.path, "") {}
+                    app.prj007.sources.media.CoverArt.store.path, "") {}
                 Divider()
                 val ctx = LocalContext.current
-                var granted by remember { mutableStateOf(app.prj007.sources.CoverArt.phoneAccessGranted(ctx)) }
+                var granted by remember { mutableStateOf(app.prj007.sources.media.CoverArt.phoneAccessGranted(ctx)) }
                 val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
                     if (uri != null) try {
                         ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -1064,7 +1064,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             // VPN: home NAS through ZeroTier / Tailscale … (their own app keeps the login: nothing to enter here).
             SectionTitle("VPN")
             CardBox {
-                val vl = app.prj007.sources.VpnLink
+                val vl = app.prj007.sources.net.VpnLink
                 val up by vl.vpnUp.collectAsState()
                 val busy by vl.searching.collectAsState()
                 ToggleRow("VPN on", if (up) "A VPN is on (switched in the VPN app)" else "No VPN on (switched in the VPN app)", up) {}
@@ -1301,7 +1301,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 ValueRow("Clear all caches", "Radio buffer, songs being saved, radio pictures, temporary files" +
                     if (cacheSize >= 0) " · ${"%.1f".format(java.util.Locale.US, cacheSize / 1048576.0)} MB" else "", "Clear") { askClear = true }
                 if (askClear) {
-                    val busy = app.prj007.sources.RadioCapture.hasWork()
+                    val busy = app.prj007.sources.radio.RadioCapture.hasWork()
                     AlertDialog(onDismissRequest = { askClear = false }, containerColor = C.panel,
                         title = { Text("Clear all caches?", color = C.text) },
                         text = { Text((if (busy) "Songs being saved from the radio are stopped and lost. " else "") +
@@ -1309,7 +1309,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             color = if (busy) C.bad else C.muted, fontSize = 13.sp) },
                         confirmButton = { STextButton({
                             askClear = false
-                            val freed = app.prj007.sources.RadioCapture.clearAllCaches(cctx)
+                            val freed = app.prj007.sources.radio.RadioCapture.clearAllCaches(cctx)
                             ShortNote.show("Caches cleared: ${"%.1f".format(java.util.Locale.US, freed / 1048576.0)} MB freed")
                         }, danger = true) { Text("Clear", color = C.bad, fontWeight = FontWeight.Bold) } },
                         dismissButton = { STextButton({ askClear = false }) { Text("Cancel") } })

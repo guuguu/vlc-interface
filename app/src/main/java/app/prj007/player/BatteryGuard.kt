@@ -109,11 +109,11 @@ object BatteryGuard {
     /** Every player / background service ends: playback stopped, ReplayGain scan cancelled, their notifications gone. */
     private fun killServices() {
         val a = App.instance
-        try { app.prj007.sources.RgScanner.cancelAll() } catch (_: Exception) {}
+        try { app.prj007.sources.replaygain.RgScanner.cancelAll() } catch (_: Exception) {}
         try { a.player.stop() } catch (_: Exception) {}
         try { a.media.cancelAll() } catch (_: Exception) {}
         try { a.stopService(Intent(a, PlaybackService::class.java)) } catch (_: Exception) {}
-        try { a.stopService(Intent(a, app.prj007.sources.RgScanService::class.java)) } catch (_: Exception) {}
+        try { a.stopService(Intent(a, app.prj007.sources.replaygain.RgScanService::class.java)) } catch (_: Exception) {}
     }
 
     /**
@@ -129,11 +129,11 @@ object BatteryGuard {
     /** 15 %: background work ends at once (indexing, ReplayGain scan); playback goes on. */
     private fun stopBackgroundWork() {
         val a = App.instance
-        try { app.prj007.sources.NetIndex.stopAll() } catch (_: Exception) {}
+        try { app.prj007.sources.library.NetIndex.stopAll() } catch (_: Exception) {}
         try {
-            if (app.prj007.sources.RgScanner.state.value.running) {
-                app.prj007.sources.RgScanner.cancelAll()
-                a.stopService(Intent(a, app.prj007.sources.RgScanService::class.java))
+            if (app.prj007.sources.replaygain.RgScanner.state.value.running) {
+                app.prj007.sources.replaygain.RgScanner.cancelAll()
+                a.stopService(Intent(a, app.prj007.sources.replaygain.RgScanService::class.java))
             }
         } catch (_: Exception) {}
     }

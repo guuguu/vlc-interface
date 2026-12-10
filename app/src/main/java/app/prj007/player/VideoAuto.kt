@@ -159,7 +159,7 @@ object VideoFileCleanup {
         set.forEach { u ->
             val written = VideoAuto.subs(u); val dl = VideoAuto.downloaded(u)
             if (dl.isNotEmpty()) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + CrashLog.guard).launch {
-                try { app.prj007.sources.SubtitleFiles.forgetVideo(app0, u, written, dl) } catch (_: Exception) {}
+                try { app.prj007.sources.media.SubtitleFiles.forgetVideo(app0, u, written, dl) } catch (_: Exception) {}
             }
         }
         set.forEach { VideoAuto.forget(it) }

@@ -100,13 +100,13 @@ import app.prj007.player.Origin
 import app.prj007.player.PlayItem
 import app.prj007.player.PlayerState
 import app.prj007.sources.Browse
-import app.prj007.sources.Cue
-import app.prj007.sources.CueResult
+import app.prj007.sources.library.Cue
+import app.prj007.sources.library.CueResult
 import app.prj007.sources.Entry
-import app.prj007.sources.MusicLibrary
-import app.prj007.sources.NasWriter
-import app.prj007.sources.PlaylistFiles
-import app.prj007.sources.SmbProbe
+import app.prj007.sources.library.MusicLibrary
+import app.prj007.sources.library.NasWriter
+import app.prj007.sources.net.PlaylistFiles
+import app.prj007.sources.net.SmbProbe
 import app.prj007.sources.Urls
 import app.prj007.sources.ext
 import jcifs.smb.SmbFile
@@ -213,7 +213,7 @@ fun LogPageScreen(nav: Navigator, key: String) {
 /** What's ticked while browsing (kept across folder pages). Folders are added with all their subfolders. */
 object PickBasket {
     data class Pick(val key: String, val label: String, val isDir: Boolean, val sourceId: String, val uri: String,
-                    val local: app.prj007.sources.LocalFolder? = null, val entry: Entry? = null)
+                    val local: app.prj007.sources.library.LocalFolder? = null, val entry: Entry? = null)
     var playlistId = ""
     val picks = androidx.compose.runtime.mutableStateListOf<Pick>()
     fun reset(id: String) { playlistId = id; picks.clear() }
@@ -227,7 +227,7 @@ fun PickMediaScreen(nav: Navigator, p: Screen.PickMedia) {
     val st by App.instance.store.state.collectAsState()
     val pl = st.playlists.firstOrNull { it.id == p.playlistId }
     val scope = rememberCoroutineScope()
-    var localFolders by remember { mutableStateOf<List<app.prj007.sources.LocalFolder>?>(null) }
+    var localFolders by remember { mutableStateOf<List<app.prj007.sources.library.LocalFolder>?>(null) }
     var entries by remember(p.uri) { mutableStateOf<List<Entry>?>(null) }
     var error by remember(p.uri) { mutableStateOf("") }
     var adding by remember { mutableStateOf("") }
@@ -235,15 +235,15 @@ fun PickMediaScreen(nav: Navigator, p: Screen.PickMedia) {
     val src = st.sources.firstOrNull { it.id == p.sourceId }
     LaunchedEffect(p.sourceId, p.uri) {
         when {
-            p.sourceId == "phone" && p.uri.isEmpty() -> localFolders = app.prj007.sources.InternalSource.folders(ctx)
+            p.sourceId == "phone" && p.uri.isEmpty() -> localFolders = app.prj007.sources.library.InternalSource.folders(ctx)
             p.sourceId == "phone" -> {
-                val f = localFolders?.firstOrNull { it.id == p.uri } ?: app.prj007.sources.InternalSource.folders(ctx).firstOrNull { it.id == p.uri }
-                entries = if (f != null) MusicLibrary.playOrder(app.prj007.sources.InternalSource.files(ctx, f), f.name) else emptyList()
+                val f = localFolders?.firstOrNull { it.id == p.uri } ?: app.prj007.sources.library.InternalSource.folders(ctx).firstOrNull { it.id == p.uri }
+                entries = if (f != null) MusicLibrary.playOrder(app.prj007.sources.library.InternalSource.files(ctx, f), f.name) else emptyList()
             }
             src != null -> Browse.list(src, p.uri).onSuccess { l ->
                 val tagged = MusicLibrary.withCachedTags(l)
                 entries = tagged.filter { it.isDir } + MusicLibrary.playOrder(tagged, Urls.nameOf(p.uri))
-            }.onFailure { error = app.prj007.sources.SmbErrors.explain(it, src.user.isEmpty()) }
+            }.onFailure { error = app.prj007.sources.net.SmbErrors.explain(it, src.user.isEmpty()) }
         }
     }
     fun addAll() {

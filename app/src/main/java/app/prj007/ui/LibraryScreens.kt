@@ -74,14 +74,14 @@ import app.prj007.player.Origin
 import app.prj007.player.PlayItem
 import app.prj007.sources.Browse
 import app.prj007.sources.Entry
-import app.prj007.sources.InternalSource
-import app.prj007.sources.LocalFolder
-import app.prj007.sources.M3u
-import app.prj007.sources.MusicLibrary
+import app.prj007.sources.library.InternalSource
+import app.prj007.sources.library.LocalFolder
+import app.prj007.sources.net.M3u
+import app.prj007.sources.library.MusicLibrary
 import app.prj007.sources.Net
-import app.prj007.sources.RadioBrowser
-import app.prj007.sources.RadioStation
-import app.prj007.sources.SmbErrors
+import app.prj007.sources.net.RadioBrowser
+import app.prj007.sources.net.RadioStation
+import app.prj007.sources.net.SmbErrors
 import app.prj007.sources.Urls
 import app.prj007.sources.VlcBrowse
 import kotlinx.coroutines.launch
@@ -486,8 +486,8 @@ fun FolderScreen(nav: Navigator, folder: LocalFolder, highlight: String, video: 
         val own = if (rel.isEmpty()) emptyList() else InternalSource.files(ctx, folder)
         val subFiles = if (!video) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                (java.io.File(app.prj007.sources.MusicFolderAccess.pathFor(folder.volume, rel)).listFiles() ?: emptyArray())
-                    .filter { it.isFile && (app.prj007.sources.SubtitleFiles.isSub(it.name) || app.prj007.sources.SubtitleFiles.isSeasonArchive(it.name)) && !it.name.startsWith(".") }
+                (java.io.File(app.prj007.sources.library.MusicFolderAccess.pathFor(folder.volume, rel)).listFiles() ?: emptyArray())
+                    .filter { it.isFile && (app.prj007.sources.media.SubtitleFiles.isSub(it.name) || app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name)) && !it.name.startsWith(".") }
                     .map { Entry(it.name, it.path, false, it.length()) }
             } catch (_: Exception) { emptyList() }
         }
@@ -525,16 +525,16 @@ fun FolderScreen(nav: Navigator, folder: LocalFolder, highlight: String, video: 
 fun useSubtitle(nav: Navigator, ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, src: Source?, e: Entry) {
     val player = App.instance.player
     val item = player.state.value.item?.takeIf { !it.isMusic && !it.isRadio } ?: run { ShortNote.show("No video is playing"); return }
-    ShortNote.show(if (app.prj007.sources.SubtitleFiles.isZip(e.name)) "Opening ${e.name}…" else "Loading subtitles…")
+    ShortNote.show(if (app.prj007.sources.media.SubtitleFiles.isZip(e.name)) "Opening ${e.name}…" else "Loading subtitles…")
     scope.launch {
         // A season archive: its subtitles listed to pick from (this episode's first).
-        if (app.prj007.sources.SubtitleFiles.isZip(e.name)) {
-            val inside = app.prj007.sources.SubtitleFiles.unzip(ctx, item, src, app.prj007.sources.SubtitleFiles.BEntry(e.name, e.uri, 'z'))
+        if (app.prj007.sources.media.SubtitleFiles.isZip(e.name)) {
+            val inside = app.prj007.sources.media.SubtitleFiles.unzip(ctx, item, src, app.prj007.sources.media.SubtitleFiles.BEntry(e.name, e.uri, 'z'))
             if (inside.isEmpty()) { ShortNote.show("No subtitles inside ${e.name}"); return@launch }
-            SubZipPick.files.value = e.name to inside.sortedWith(compareBy({ !app.prj007.sources.SubtitleFiles.belongs(item, it.name) }, { it.name.lowercase() }))
+            SubZipPick.files.value = e.name to inside.sortedWith(compareBy({ !app.prj007.sources.media.SubtitleFiles.belongs(item, it.name) }, { it.name.lowercase() }))
             return@launch
         }
-        val f = app.prj007.sources.SubtitleFiles.fetch(ctx, item, src, app.prj007.sources.SubtitleFiles.BEntry(e.name, e.uri, 's'))
+        val f = app.prj007.sources.media.SubtitleFiles.fetch(ctx, item, src, app.prj007.sources.media.SubtitleFiles.BEntry(e.name, e.uri, 's'))
         if (f == null) { ShortNote.show("Could not read ${e.name}"); return@launch }
         player.addSubtitleFile(android.net.Uri.fromFile(f), keep = true)
         ShortNote.show("Subtitles on: ${e.name}")
@@ -556,7 +556,7 @@ fun SubZipPickDialog(nav: Navigator) {
         text = {
             Column(Modifier.heightIn(max = 420.dp).vScroll()) {
                 files.forEach { f ->
-                    val mine = item != null && app.prj007.sources.SubtitleFiles.belongs(item, f.name)
+                    val mine = item != null && app.prj007.sources.media.SubtitleFiles.belongs(item, f.name)
                     Text(f.name, color = if (mine) accent() else C.text, fontSize = 14.sp, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.fillMaxWidth().clickable {
                             SubZipPick.files.value = null
@@ -629,7 +629,7 @@ object PlacesReach {
     private val at = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     suspend fun check(s: Source): Boolean {
         at[s.id]?.let { (t, v) -> if (System.currentTimeMillis() - t < 20_000) return v }
-        val ok = try { Net.reachable(app.prj007.sources.VpnLink.routeHost(Urls.hostOnly(s.host)), if (s.port > 0) s.port else s.defaultPort) } catch (_: Exception) { false }
+        val ok = try { Net.reachable(app.prj007.sources.net.VpnLink.routeHost(Urls.hostOnly(s.host)), if (s.port > 0) s.port else s.defaultPort) } catch (_: Exception) { false }
         at[s.id] = System.currentTimeMillis() to ok
         return ok
     }
@@ -794,7 +794,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
         if (s.proto == "smb" && !twin) AccessSection(s) { help = it }
         // LAN servers: which address to use. Long-press an added address to remove it.
         if (s.zone == Zone.LAN && s.proto != "upnp" && !twin) {
-            val vl = app.prj007.sources.VpnLink
+            val vl = app.prj007.sources.net.VpnLink
             val vpnOn by vl.vpnUp.collectAsState()
             val inUse = remember(s, vpnOn, online) { vl.hostNow(s) }
             var adding by remember { mutableStateOf(false) }
@@ -856,8 +856,8 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
         }
         // Folders: one row each, its own 🔍 Index on the right.
         if (s.pins.isNotEmpty()) CardSection("Folders")
-        val idxBusy by app.prj007.sources.NetIndex.busy.collectAsState()
-        val idxVer by app.prj007.sources.NetIndex.version.collectAsState()
+        val idxBusy by app.prj007.sources.library.NetIndex.busy.collectAsState()
+        val idxVer by app.prj007.sources.library.NetIndex.version.collectAsState()
         s.pins.forEachIndexed { i, pin ->
             val name = pin.trim('/').substringAfterLast('/')
             if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(C.line.copy(alpha = 0.5f)))
@@ -865,10 +865,10 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                 // A pin holds the folder's full path on the server (share included): built from the server alone.
                 Text("▤ $name", color = C.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).clickable { nav.go(Screen.Browse(s.id, Urls.forSource(s.copy(path = ""), pin), name)) }.padding(vertical = 6.dp))
-                val indexed = remember(idxVer) { app.prj007.sources.NetIndex.has(s, pin) }
-                val stopped = remember(idxVer, idxBusy) { app.prj007.sources.NetIndex.hasStopped(s, pin) }
+                val indexed = remember(idxVer) { app.prj007.sources.library.NetIndex.has(s, pin) }
+                val stopped = remember(idxVer, idxBusy) { app.prj007.sources.library.NetIndex.hasStopped(s, pin) }
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (indexed || stopped) a else C.line, RoundedCornerShape(8.dp)).clickable {
-                    app.prj007.sources.NetIndex.buildManual(s, pin)
+                    app.prj007.sources.library.NetIndex.buildManual(s, pin)
                     ShortNote.show("Indexing $name for search…")
                 }.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     if (idxBusy.contains(name)) CircularProgressIndicator(color = a, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
@@ -884,7 +884,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
             if (s.proto != "upnp") CardBtn("+ Folder", a, a, Modifier.weight(1f)) { pickFolder = true }
             CardBtn("↻ Rescan", a, C.line, Modifier.weight(1f)) {
                 App.instance.store.update { st -> st.copy(sources = st.sources.map { if (it.id == s.id) it.copy(lastScan = System.currentTimeMillis()) else it }) }
-                app.prj007.sources.NetIndex.rebuild(s)          // its pinned folders' index too
+                app.prj007.sources.library.NetIndex.rebuild(s)          // its pinned folders' index too
                 nav.go(Screen.Browse(s.id, Urls.forSource(s), s.name, highlight = "\u0000rescan"))
             }
             // Delete the location from the app (01:14), after a question; the twin is deleted with its LAN card.
@@ -899,7 +899,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
             confirmButton = { STextButton({
                 askDel = false
                 App.instance.store.update { st -> st.copy(sources = st.sources.filterNot { it.id == s.id }) }
-                try { app.prj007.sources.NetIndex.forgetSource(s.id) } catch (_: Exception) {}
+                try { app.prj007.sources.library.NetIndex.forgetSource(s.id) } catch (_: Exception) {}
             }, danger = true) { Text("Delete", color = C.bad) } },
             dismissButton = { STextButton({ askDel = false }) { Text("Cancel") } })
         if (s.proto == "smb" && !twin) { CardSection(""); WriteAccessRow(s) }
@@ -922,13 +922,13 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
         val started = System.currentTimeMillis()
         // From the video player: subtitle files listed too (with the folders, videos and songs).
         val r = if (b.video) Browse.listAll(src, b.uri, "browse").map { l -> l.filter { (it.isDir || app.prj007.sources.isPlayable(it.name) ||
-                app.prj007.sources.SubtitleFiles.isSub(it.name) || app.prj007.sources.SubtitleFiles.isSeasonArchive(it.name)) &&
+                app.prj007.sources.media.SubtitleFiles.isSub(it.name) || app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name)) &&
                 !app.prj007.sources.Ignore.entry(it) } }
             else Browse.list(src, b.uri, if (reload > 0) "rescan" else "browse")
         r.onSuccess { l ->
             entries = MusicLibrary.withCachedTags(l).also { ListCache.put(b.uri, it) }
             // "Index again: when a new file appears" (08:19): a file here not in the index → this folder is indexed again.
-            app.prj007.sources.NetIndex.noticeListing(src, b.uri, l)
+            app.prj007.sources.library.NetIndex.noticeListing(src, b.uri, l)
             // Videos of this folder that are gone: what was kept for them (settings, position, delays…) is forgotten.
             app.prj007.player.VideoFileCleanup.folderListed(b.uri, l.map { it.uri })
             // Tags are read only on a manual Rescan (no automatic scanning).
@@ -951,20 +951,20 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
                 SymButton({
                     App.instance.store.update { s -> s.copy(sources = s.sources.map { if (it.id == src.id) it.copy(pins = if (pinned) it.pins - path else it.pins + path) else it }) }
                     // Pinned folders are indexed (songs searchable from the Songs list / player); unpinned → index dropped.
-                    if (pinned) app.prj007.sources.NetIndex.remove(src, path) else {
-                        app.prj007.sources.NetIndex.buildManual(src, path)
+                    if (pinned) app.prj007.sources.library.NetIndex.remove(src, path) else {
+                        app.prj007.sources.library.NetIndex.buildManual(src, path)
                         ShortNote.show("Pinned — indexing its songs for search in the background")
                     }
                 }) { SymIcon(Icons.Filled.Star, if (pinned) "Unpin folder" else "Pin folder", tint = if (pinned) accent() else C.muted) }
                 // Index this folder now (songs + tags, subfolders) for search; pins it too if it isn't yet.
-                val indexing by app.prj007.sources.NetIndex.busy.collectAsState()
+                val indexing by app.prj007.sources.library.NetIndex.busy.collectAsState()
                 SymButton({
                     if (!pinned) App.instance.store.update { s -> s.copy(sources = s.sources.map { if (it.id == src.id) it.copy(pins = it.pins + path) else it }) }
-                    app.prj007.sources.NetIndex.buildManual(src, path)
+                    app.prj007.sources.library.NetIndex.buildManual(src, path)
                     ShortNote.show("Indexing this folder for search…")
                 }) {
                     if (indexing.isNotEmpty()) CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                    else SymIcon(Icons.Filled.Search, "Index this folder for search", tint = if (app.prj007.sources.NetIndex.has(src, path)) accent() else C.muted)
+                    else SymIcon(Icons.Filled.Search, "Index this folder for search", tint = if (app.prj007.sources.library.NetIndex.has(src, path)) accent() else C.muted)
                 }
             }
             SymButton({ reload++ }) {
@@ -1258,7 +1258,7 @@ private fun WriteAccessRow(s: Source) {
             }
             Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, C.line, RoundedCornerShape(8.dp)).clickable(enabled = !busy) {
                 busy = true; result = ""
-                scope.launch { result = app.prj007.sources.WriteGuard.check(s).joinToString("\n"); busy = false }
+                scope.launch { result = app.prj007.sources.net.WriteGuard.check(s).joinToString("\n"); busy = false }
             }.padding(horizontal = 12.dp, vertical = 7.dp)) {
                 if (busy) CircularProgressIndicator(color = accent(), strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 else Text("Check", color = accent(), fontSize = 13.sp)
@@ -1317,7 +1317,7 @@ private fun AddFolderDialog(src: app.prj007.data.Source, onDone: () -> Unit) {
                 // A location found on the LAN and not saved yet is saved now, with this folder.
                 App.instance.store.update { st -> if (st.sources.any { it.id == src.id }) st.copy(sources = st.sources.map { if (it.id == src.id) it.copy(pins = it.pins + path) else it })
                     else st.copy(sources = st.sources + src.copy(pins = listOf(path))) }
-                app.prj007.sources.NetIndex.buildManual(App.instance.store.current.sources.firstOrNull { it.id == src.id } ?: src, path)
+                app.prj007.sources.library.NetIndex.buildManual(App.instance.store.current.sources.firstOrNull { it.id == src.id } ?: src, path)
                 ShortNote.show("Added: " + path.trim('/').substringAfterLast('/').ifEmpty { path } + " — indexing for search")
             }
             onDone()
@@ -1346,11 +1346,11 @@ object LanSeen {
 @Composable
 private fun AccessSection(s: Source, onHelp: (String) -> Unit) {
     val a = accent()
-    val sa = app.prj007.sources.SftpAccess
+    val sa = app.prj007.sources.net.SftpAccess
     var edit by remember { mutableStateOf(false) }
     var check by remember(s.id) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val vpnOn by app.prj007.sources.VpnLink.vpnUp.collectAsState()
+    val vpnOn by app.prj007.sources.net.VpnLink.vpnUp.collectAsState()
     fun save(x: Source) = App.instance.store.update { st -> st.copy(sources = st.sources.map { if (it.id == x.id) x else it }) }
     CardSection("Access")
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1381,7 +1381,7 @@ private fun AccessSection(s: Source, onHelp: (String) -> Unit) {
                 check = "checking…"
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     val root = "smb://" + Urls.hostOnly(s.host) + "/" + android.net.Uri.encode(sa.shareOf(s) ?: "")
-                    val r = app.prj007.sources.Sftp.list(sa.toSftp(s, root), sa.user(s), sa.pass(s))
+                    val r = app.prj007.sources.net.Sftp.list(sa.toSftp(s, root), sa.user(s), sa.pass(s))
                     check = r.fold({ "✓ answers · ${it.size} entries" }, { e -> "✗ " + (e.message ?: "no answer") })
                 }
             }

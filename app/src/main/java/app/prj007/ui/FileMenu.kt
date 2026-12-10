@@ -144,7 +144,7 @@ fun FileDialogsHost(nav: Navigator) {
     val ctx = LocalContext.current
     FileDialogs.share?.let { it0 ->
         androidx.compose.runtime.LaunchedEffect(it0) {
-            val info = try { app.prj007.sources.MediaInfo.read(ctx.applicationContext, it0) } catch (_: Exception) { null }
+            val info = try { app.prj007.sources.replaygain.MediaInfo.read(ctx.applicationContext, it0) } catch (_: Exception) { null }
             val (t, secs, note) = itemDetails(it0, info)
             FileDialogs.share = null
             shareDetails(ctx, t, detailsText(t, secs, note))
@@ -196,7 +196,7 @@ fun DeleteFileDialog(onDone: () -> Unit) {
     var phoneDelete by remember { mutableStateOf<Pair<FolderHit, List<String>>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         // Phone songs at once only while a NAS is in doubt (19:37 / 19:38); NAS on line: the whole list at once.
-        if (app.prj007.sources.NetIndex.anyNasDoubt()) library = SongsCache.phoneOnly(ctx.applicationContext)
+        if (app.prj007.sources.library.NetIndex.anyNasDoubt()) library = SongsCache.phoneOnly(ctx.applicationContext)
         library = SongsCache.all(ctx.applicationContext)
     }
     androidx.compose.runtime.LaunchedEffect(folders) { if (folders && folderList == null) folderList = allFolders(ctx.applicationContext) }
@@ -289,16 +289,16 @@ fun DeleteFileDialog(onDone: () -> Unit) {
                     val target = f; pick = null
                     scope.launch {
                         // Read-only share: nothing is sent; the file can still be hidden from the lists.
-                        if (app.prj007.sources.WriteGuard.isReadOnly(target)) {
+                        if (app.prj007.sources.net.WriteGuard.isReadOnly(target)) {
                             note = "Not deleted: the share is read-only. Use Hide in the file's menu to take it out of the lists (\"Check write access\" on the server tests the share again)."
                             return@launch
                         }
                         val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             try {
-                                jcifs.smb.SmbFile(app.prj007.sources.VpnLink.route(Uri.decode(target.uri)), app.prj007.sources.SmbProbe.fileContext(target.smbVersion, target.user, target.password, target.domain))
+                                jcifs.smb.SmbFile(app.prj007.sources.net.VpnLink.route(Uri.decode(target.uri)), app.prj007.sources.net.SmbProbe.fileContext(target.smbVersion, target.user, target.password, target.domain))
                                     .use { it.delete() }; true
                             } catch (e: Exception) {
-                                if (app.prj007.sources.WriteGuard.isDenied(e)) app.prj007.sources.WriteGuard.markReadOnly(target.sourceId, target.uri, e.message ?: "refused")
+                                if (app.prj007.sources.net.WriteGuard.isDenied(e)) app.prj007.sources.net.WriteGuard.markReadOnly(target.sourceId, target.uri, e.message ?: "refused")
                                 note = "Not deleted: ${e.message ?: e.javaClass.simpleName}"
                                 app.prj007.data.ServerLog.log(app.prj007.data.ServerLog.DELETED, "delete", "SMB", target.user, false,
                                     "Not deleted ${Uri.decode(target.uri)}: ${e.message ?: e.javaClass.simpleName}", target.uri)
@@ -326,7 +326,7 @@ fun DeleteFileDialog(onDone: () -> Unit) {
                 if (f.src != null) scope.launch {
                     val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         try {
-                            jcifs.smb.SmbFile(app.prj007.sources.VpnLink.route(Uri.decode(f.uri).trimEnd('/') + "/"), app.prj007.sources.SmbProbe.fileContext(f.src.smbVersion, f.src.user, f.src.password, f.src.domain))
+                            jcifs.smb.SmbFile(app.prj007.sources.net.VpnLink.route(Uri.decode(f.uri).trimEnd('/') + "/"), app.prj007.sources.net.SmbProbe.fileContext(f.src.smbVersion, f.src.user, f.src.password, f.src.domain))
                                 .use { it.delete() }; null
                         } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
                     }
@@ -428,19 +428,19 @@ suspend fun lanFolderFiles(src: app.prj007.data.Source, uri: String, depth: Int 
 }
 
 /** Phone folder: its media files (content URIs) and their full paths, subfolders included. */
-suspend fun phoneFolderFiles(ctx: android.content.Context, f: app.prj007.sources.LocalFolder): List<Pair<String, String>> {
+suspend fun phoneFolderFiles(ctx: android.content.Context, f: app.prj007.sources.library.LocalFolder): List<Pair<String, String>> {
     val root = if (f.volume == android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY) "/storage/emulated/0/" else "/storage/${f.volume.uppercase()}/"
-    return app.prj007.sources.InternalSource.files(ctx, f, true, includeHidden = true).map { it.uri to (root + it.meta + it.name) }
+    return app.prj007.sources.library.InternalSource.files(ctx, f, true, includeHidden = true).map { it.uri to (root + it.meta + it.name) }
 }
 
 
 /** A folder that can be deleted from Settings: on the phone ([phone]) or on a LAN server ([src] + [uri]). */
-class FolderHit(val path: String, val uri: String, val phone: app.prj007.sources.LocalFolder? = null, val src: app.prj007.data.Source? = null)
+class FolderHit(val path: String, val uri: String, val phone: app.prj007.sources.library.LocalFolder? = null, val src: app.prj007.data.Source? = null)
 
 /** Phone folders + LAN folders known from the index and the bookmarks (with their parent folders). */
 private suspend fun allFolders(ctx: android.content.Context): List<FolderHit> {
     val out = ArrayList<FolderHit>()
-    app.prj007.sources.InternalSource.folders(ctx).forEach { f ->
+    app.prj007.sources.library.InternalSource.folders(ctx).forEach { f ->
         val root = if (f.volume == android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY) "/storage/emulated/0/" else "/storage/${f.volume.uppercase()}/"
         out += FolderHit(root + f.relativePath, "local:${f.id}", phone = f)
     }
@@ -453,7 +453,7 @@ private suspend fun allFolders(ctx: android.content.Context): List<FolderHit> {
             u = u.substringBeforeLast('/')
         }
     }
-    app.prj007.sources.NetIndex.songs().forEach { s ->
+    app.prj007.sources.library.NetIndex.songs().forEach { s ->
         val src = sources.firstOrNull { it.id == s.sourceId } ?: return@forEach
         if (s.folderKey.contains("://")) addChain(src, s.folderKey, app.prj007.sources.Urls.forSource(src.copy(path = "")))
     }

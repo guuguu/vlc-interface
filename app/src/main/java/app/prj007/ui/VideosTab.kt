@@ -41,8 +41,8 @@ import app.prj007.util.fmtTime
 @Composable
 fun VideosTab(nav: Navigator) {
     val ctx = LocalContext.current
-    val indexVer by app.prj007.sources.NetIndex.version.collectAsState()
-    val indexing by app.prj007.sources.NetIndex.busy.collectAsState()
+    val indexVer by app.prj007.sources.library.NetIndex.version.collectAsState()
+    val indexing by app.prj007.sources.library.NetIndex.busy.collectAsState()
     var all by remember { mutableStateOf<List<PlayItem>?>(null) }
     LaunchedEffect(indexVer) { all = SongsCache.allVideos(ctx.applicationContext) }
     var q by remember { mutableStateOf("") }
@@ -71,7 +71,7 @@ fun VideosTab(nav: Navigator) {
                     Column(Modifier.weight(1f)) {
                         MarqueeText(v.title.ifEmpty { v.fileName }, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = "videos")
                         val folder = android.net.Uri.decode(v.folderKey.trimEnd('/').substringAfterLast('/')).substringAfterLast(':')
-                        val where = if (app.prj007.sources.NetIndex.isLocal(v)) "Phone" else
+                        val where = if (app.prj007.sources.library.NetIndex.isLocal(v)) "Phone" else
                             App.instance.store.current.sources.firstOrNull { it.id == v.sourceId }?.name ?: "Network"
                         Text(listOfNotNull(folder.ifEmpty { null }, where, if (v.durationMs > 0) fmtTime(v.durationMs) else null).joinToString(" · "),
                             color = C.muted, fontSize = 12.sp, maxLines = 1)

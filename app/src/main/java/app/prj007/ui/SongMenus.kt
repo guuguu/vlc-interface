@@ -42,12 +42,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.prj007.player.PlayItem
-import app.prj007.sources.RadioCapture
-import app.prj007.sources.SongLinks
+import app.prj007.sources.radio.RadioCapture
+import app.prj007.sources.library.SongLinks
 import app.prj007.util.fmtTime
 
-/** The file's place on the phone / network, readable (see [app.prj007.sources.PhysicalPath]). */
-fun filePathOf(ctx: Context, item: PlayItem): String = app.prj007.sources.PhysicalPath.of(ctx, item)
+/** The file's place on the phone / network, readable (see [app.prj007.sources.library.PhysicalPath]). */
+fun filePathOf(ctx: Context, item: PlayItem): String = app.prj007.sources.library.PhysicalPath.of(ctx, item)
 
 private fun copy(ctx: Context, text: String, what: String) {
     ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(what, text))
@@ -371,35 +371,35 @@ fun SaveEndQuestionHost() {
 @Composable
 fun SavedSongsDialog(onDone: () -> Unit) {
     val ctx = LocalContext.current
-    val list by app.prj007.sources.SavedSongs.list.collectAsState()
+    val list by app.prj007.sources.library.SavedSongs.list.collectAsState()
     var chosen by remember { mutableStateOf(setOf<String>()) }
-    var confirm by remember { mutableStateOf<List<app.prj007.sources.SavedSongs.Entry>?>(null) }
+    var confirm by remember { mutableStateOf<List<app.prj007.sources.library.SavedSongs.Entry>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var pendingAsk by remember { mutableStateOf<List<app.prj007.sources.SavedSongs.Entry>>(emptyList()) }
+    var pendingAsk by remember { mutableStateOf<List<app.prj007.sources.library.SavedSongs.Entry>>(emptyList()) }
     // Files Android wants confirmed (saved before into the media library by another way): its own question.
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r ->
         val items = pendingAsk; pendingAsk = emptyList()
-        if (r.resultCode == android.app.Activity.RESULT_OK) scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.SavedSongs.forgetDeleted(ctx, items) }
+        if (r.resultCode == android.app.Activity.RESULT_OK) scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.library.SavedSongs.forgetDeleted(ctx, items) }
     }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            app.prj007.sources.SavedSongs.prune(ctx); app.prj007.sources.SavedSongs.discover(ctx)
+            app.prj007.sources.library.SavedSongs.prune(ctx); app.prj007.sources.library.SavedSongs.discover(ctx)
         }
     }
-    fun delete(items: List<app.prj007.sources.SavedSongs.Entry>) {
+    fun delete(items: List<app.prj007.sources.library.SavedSongs.Entry>) {
         busy = true
         scope.launch {
-            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.SavedSongs.delete(ctx, items) }
-            val left = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { items.filter { app.prj007.sources.SavedSongs.exists(ctx, it) } }
+            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.library.SavedSongs.delete(ctx, items) }
+            val left = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { items.filter { app.prj007.sources.library.SavedSongs.exists(ctx, it) } }
             busy = false; chosen = emptySet()
-            val uris = app.prj007.sources.SavedSongs.needsConfirm(ctx, left)
+            val uris = app.prj007.sources.library.SavedSongs.needsConfirm(ctx, left)
             if (uris.isNotEmpty()) {
                 pendingAsk = left
                 try {
-                    val sender = app.prj007.sources.PhoneDelete.request(ctx, uris)
+                    val sender = app.prj007.sources.library.PhoneDelete.request(ctx, uris)
                     if (sender != null) ask.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build())
-                    else { pendingAsk = emptyList(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.SavedSongs.forgetDeleted(ctx, left) } }
+                    else { pendingAsk = emptyList(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.library.SavedSongs.forgetDeleted(ctx, left) } }
                 } catch (_: Exception) {}
             }
             if (n > 0) ShortNote.show("$n deleted")
@@ -494,7 +494,7 @@ fun SearchResultMenu(item: PlayItem, open: Boolean, nav: Navigator?, onClose: ()
  */
 @Composable
 fun VpnQuestionsHost() {
-    val v = app.prj007.sources.VpnLink
+    val v = app.prj007.sources.net.VpnLink
     val ctx = LocalContext.current
     val same by v.ask.collectAsState()
     same?.let { (s, f) ->

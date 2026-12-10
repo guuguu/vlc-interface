@@ -380,14 +380,14 @@ object SoundCheck {
                 u.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(u), null)
                 u.startsWith("file://") -> ex.setDataSource(Uri.parse(u).path!!)
                 u.startsWith("/") -> ex.setDataSource(u)
-                u.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
-                    val sa = app.prj007.sources.SftpAccess; val src = sa.viaSftp(item)!!
-                    ex.setDataSource(app.prj007.sources.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
+                u.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
+                    val sa = app.prj007.sources.net.SftpAccess; val src = sa.viaSftp(item)!!
+                    ex.setDataSource(app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
                 }
-                u.startsWith("smb://") -> { ds = app.prj007.sources.RgScanner.SmbSource(jcifs.smb.SmbFile(app.prj007.sources.VpnLink.route(Uri.decode(u)),
-                    app.prj007.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
+                u.startsWith("smb://") -> { ds = app.prj007.sources.replaygain.RgScanner.SmbSource(jcifs.smb.SmbFile(app.prj007.sources.net.VpnLink.route(Uri.decode(u)),
+                    app.prj007.sources.net.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain))); ex.setDataSource(ds) }
                 u.startsWith("http") -> ex.setDataSource(u, emptyMap())
-                u.startsWith("sftp://") -> ex.setDataSource(app.prj007.sources.Sftp.urlFor(item, fill = false), emptyMap())
+                u.startsWith("sftp://") -> ex.setDataSource(app.prj007.sources.net.Sftp.urlFor(item, fill = false), emptyMap())
                 else -> { r += "File" to "can't be read here"; return r }
             }
             val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
@@ -421,18 +421,18 @@ object SoundCheck {
                 u.startsWith("content://") -> ex.setDataSource(ctx, Uri.parse(u), null)
                 u.startsWith("file://") -> ex.setDataSource(Uri.parse(u).path!!)
                 u.startsWith("/") -> ex.setDataSource(u)
-                u.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
-                    val sa = app.prj007.sources.SftpAccess; val src = sa.viaSftp(item)!!
-                    ex.setDataSource(app.prj007.sources.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
+                u.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
+                    val sa = app.prj007.sources.net.SftpAccess; val src = sa.viaSftp(item)!!
+                    ex.setDataSource(app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, u), sa.user(src), sa.pass(src)), emptyMap())
                 }
                 u.startsWith("smb://") -> {
-                    ds = app.prj007.sources.RgScanner.SmbSource(jcifs.smb.SmbFile(app.prj007.sources.VpnLink.route(Uri.decode(u)),
-                        app.prj007.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)))
+                    ds = app.prj007.sources.replaygain.RgScanner.SmbSource(jcifs.smb.SmbFile(app.prj007.sources.net.VpnLink.route(Uri.decode(u)),
+                        app.prj007.sources.net.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)))
                     ex.setDataSource(ds)
                 }
                 u.startsWith("http") -> ex.setDataSource(u, if (item.user.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(item.user, item.password)) else emptyMap())
                 // SFTP (2026-11-29 13:15: "couldn't open this file (sftp)"): through the app's SFTP bridge.
-                u.startsWith("sftp://") -> ex.setDataSource(app.prj007.sources.Sftp.urlFor(item, fill = false), emptyMap())
+                u.startsWith("sftp://") -> ex.setDataSource(app.prj007.sources.net.Sftp.urlFor(item, fill = false), emptyMap())
                 else -> return null
             }
             val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null

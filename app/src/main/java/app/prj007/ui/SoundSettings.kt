@@ -352,10 +352,10 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
         // Music folders the app may write ReplayGain into (22:57): Android's folder permission, given per folder.
         run {
             val ctxA = androidx.compose.ui.platform.LocalContext.current
-            var grants by remember { mutableStateOf(app.prj007.sources.MusicFolderAccess.grants(ctxA)) }
+            var grants by remember { mutableStateOf(app.prj007.sources.library.MusicFolderAccess.grants(ctxA)) }
             val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-                r.data?.data?.let { t -> if (r.resultCode == android.app.Activity.RESULT_OK) app.prj007.sources.MusicFolderAccess.keep(ctxA, t) }
-                grants = app.prj007.sources.MusicFolderAccess.grants(ctxA)
+                r.data?.data?.let { t -> if (r.resultCode == android.app.Activity.RESULT_OK) app.prj007.sources.library.MusicFolderAccess.keep(ctxA, t) }
+                grants = app.prj007.sources.library.MusicFolderAccess.grants(ctxA)
             }
             Column(Modifier.explain("Music folders with write access").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((4 * sg()).dp)) {
                 Text("Music folders with write access", color = C.text, modifier = Modifier.anchor("Music folders with write access"), fontSize = 15.sp)
@@ -365,10 +365,10 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
                 grants.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("▤  " + g.path.removePrefix("/storage/emulated/0").ifEmpty { "/" }, color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2)
-                        STextButton({ app.prj007.sources.MusicFolderAccess.remove(ctxA, g); grants = app.prj007.sources.MusicFolderAccess.grants(ctxA) }, danger = true) { Text("Remove", color = C.bad) }
+                        STextButton({ app.prj007.sources.library.MusicFolderAccess.remove(ctxA, g); grants = app.prj007.sources.library.MusicFolderAccess.grants(ctxA) }, danger = true) { Text("Remove", color = C.bad) }
                     }
                 }
-                STextButton({ try { pick.launch(app.prj007.sources.MusicFolderAccess.pickerIntent("/storage/emulated/0/Music")) } catch (_: Exception) {} }) {
+                STextButton({ try { pick.launch(app.prj007.sources.library.MusicFolderAccess.pickerIntent("/storage/emulated/0/Music")) } catch (_: Exception) {} }) {
                     Text("+ Add a music folder…", color = accent())
                 }
             }

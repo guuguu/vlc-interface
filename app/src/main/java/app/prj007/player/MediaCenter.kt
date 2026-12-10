@@ -152,7 +152,7 @@ class MediaCenter(private val ctx: Context, private val player: PlayerController
             when {
                 url.startsWith("file://") -> BitmapFactory.decodeFile(Uri.parse(url).path)
                 url.startsWith("/") -> BitmapFactory.decodeFile(url)
-                url.startsWith("mem:") -> app.prj007.sources.CoverArt.memory(url.removePrefix("mem:").let { u -> if (u.contains("#v")) u.substringBeforeLast("#v") else u })
+                url.startsWith("mem:") -> app.prj007.sources.media.CoverArt.memory(url.removePrefix("mem:").let { u -> if (u.contains("#v")) u.substringBeforeLast("#v") else u })
                 else -> null
             }
         } catch (_: Exception) { null }

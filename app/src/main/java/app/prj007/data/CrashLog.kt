@@ -24,7 +24,7 @@ object CrashLog {
                     context() + "\nScreen: $screen" + appFrames(e) + "\n\n" + android.util.Log.getStackTraceString(e))
             } catch (_: Throwable) {}
             // The radio buffer goes with the crash (also cleared at the next start).
-            try { app.prj007.sources.RadioCapture.wipeOnCrash(ctx) } catch (_: Throwable) {}
+            try { app.prj007.sources.radio.RadioCapture.wipeOnCrash(ctx) } catch (_: Throwable) {}
             notifyProblem(ctx, "crashed")
             previous?.uncaughtException(t, e)
         }

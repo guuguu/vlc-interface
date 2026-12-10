@@ -285,7 +285,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
                         val bytes = body.source().let { src -> src.request(65_536); src.buffer.readByteArray(minOf(src.buffer.size, 65_536L)) }
                         val text = String(bytes, Charsets.UTF_8)
                         if (text.contains("#EXT-X-")) { found = target; hls = true; return@use }
-                        val st = app.prj007.sources.StreamLinks.parse(text)
+                        val st = app.prj007.sources.net.StreamLinks.parse(text)
                         if (st == null) why = "no stream address inside" else { found = st.url; target = st.url }
                         Unit
                     }

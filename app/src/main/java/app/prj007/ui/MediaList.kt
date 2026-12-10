@@ -62,11 +62,11 @@ import app.prj007.data.Playlist
 import app.prj007.data.Source
 import app.prj007.player.Origin
 import app.prj007.player.PlayItem
-import app.prj007.sources.AlbumGroup
+import app.prj007.sources.library.AlbumGroup
 import app.prj007.sources.Entry
-import app.prj007.sources.InternalSource
-import app.prj007.sources.LocalFolder
-import app.prj007.sources.MusicLibrary
+import app.prj007.sources.library.InternalSource
+import app.prj007.sources.library.LocalFolder
+import app.prj007.sources.library.MusicLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,13 +86,13 @@ fun Cover(url: String, sizeDp: Int, modifier: Modifier = Modifier, item: PlayIte
         looked = false
         value = withContext(Dispatchers.IO) {
             // A picture chosen by hand (refresh) wins over the one inside the file.
-            val own = if (refresh > 0 || (item != null && app.prj007.sources.CoverArt.bannedFile(item, url))) null else try {
+            val own = if (refresh > 0 || (item != null && app.prj007.sources.media.CoverArt.bannedFile(item, url))) null else try {
                 when {
                     url.startsWith("content://") -> ctx.contentResolver.loadThumbnail(Uri.parse(url), Size(512, 512), null)
                     url.startsWith("file://") -> BitmapFactory.decodeFile(Uri.parse(url).path)
                     url.startsWith("/") -> BitmapFactory.decodeFile(url)
                     // Station logos (web address): kept in the temporary radio pictures folder.
-                    url.startsWith("http") -> app.prj007.sources.CoverArt.webPicture(ctx, url)?.let { BitmapFactory.decodeFile(it.path) }
+                    url.startsWith("http") -> app.prj007.sources.media.CoverArt.webPicture(ctx, url)?.let { BitmapFactory.decodeFile(it.path) }
                     else -> null
                 }
             } catch (_: Exception) { null }
@@ -100,10 +100,10 @@ fun Cover(url: String, sizeDp: Int, modifier: Modifier = Modifier, item: PlayIte
             // in the player also from the internet (album, then artist / band), saved into that folder.
             own ?: item?.let { it0 ->
                 if (download) {
-                    val r = app.prj007.sources.CoverArt.forPlayer(ctx, it0, it0.artist, it0.album, online || retry > 0, force = retry > 0)
+                    val r = app.prj007.sources.media.CoverArt.forPlayer(ctx, it0, it0.artist, it0.album, online || retry > 0, force = retry > 0)
                     withContext(Dispatchers.Main) { if (r.note.isNotEmpty()) onNote(r.note); if (r.bitmap != null) onFound() }
                     r.bitmap
-                } else app.prj007.sources.CoverArt.folderOnly(ctx, it0)
+                } else app.prj007.sources.media.CoverArt.folderOnly(ctx, it0)
             }
         }
         looked = true
@@ -155,7 +155,7 @@ fun MediaList(
     val kind = kindOverride ?: App.instance.store.state.collectAsState().value.settings.libraryKind
     val hidden = App.instance.store.state.collectAsState().value.settings.hiddenUris
     val list = remember(entries, kind, hidden) { (entries ?: emptyList()).filter { (it.isDir || (if (kind == "video") it.isVideo else it.isAudio) ||
-        (onSubtitle != null && (app.prj007.sources.SubtitleFiles.isSub(it.name) || app.prj007.sources.SubtitleFiles.isSeasonArchive(it.name)))) && it.uri !in hidden } }
+        (onSubtitle != null && (app.prj007.sources.media.SubtitleFiles.isSub(it.name) || app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name)))) && it.uri !in hidden } }
     val groups = remember(list) { MusicLibrary.group(list, folderName) }
     val order = remember(list) { MusicLibrary.playOrder(list, folderName) }
     val rows = remember(list) {
@@ -166,9 +166,9 @@ fun MediaList(
             if (onSubtitle != null) {
                 // This season's archives first, then the subtitle files.
                 val season = App.instance.player.state.value.item?.let { app.prj007.player.Episodes.parse(Uri.decode(it.uri.substringAfterLast('/')))?.season }
-                list.filter { !it.isDir && app.prj007.sources.SubtitleFiles.isSeasonArchive(it.name) }
-                    .sortedBy { if (app.prj007.sources.SubtitleFiles.seasonOf(it.name) == season) 0 else 1 }.forEach { add(Row0.Sub(it)) }
-                list.filter { !it.isDir && app.prj007.sources.SubtitleFiles.isSub(it.name) }.forEach { add(Row0.Sub(it)) }
+                list.filter { !it.isDir && app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name) }
+                    .sortedBy { if (app.prj007.sources.media.SubtitleFiles.seasonOf(it.name) == season) 0 else 1 }.forEach { add(Row0.Sub(it)) }
+                list.filter { !it.isDir && app.prj007.sources.media.SubtitleFiles.isSub(it.name) }.forEach { add(Row0.Sub(it)) }
             }
         }
     }
@@ -223,7 +223,7 @@ fun MediaList(
                 folderKey.startsWith("local:") -> {
                     val vol = folderKey.removePrefix("local:").substringBefore(':')
                     val rel = folderKey.removePrefix("local:").substringAfter(':')
-                    MusicLibrary.collectLocal(ctx, app.prj007.sources.LocalFolder("$vol:$rel", folderName, rel, 0, vol), true)
+                    MusicLibrary.collectLocal(ctx, app.prj007.sources.library.LocalFolder("$vol:$rel", folderName, rel, 0, vol), true)
                 }
                 else -> emptyList()
             }.filter { it.uri !in have }.let { ofKind(it) }
@@ -239,7 +239,7 @@ fun MediaList(
             // A phone subfolder ("localdir:<volume>:<relative path>"): everything under it.
             e.uri.startsWith("localdir:") -> {
                 val id = e.uri.removePrefix("localdir:"); val vol = id.substringBefore(':'); val rel = id.substringAfter(':')
-                MusicLibrary.collectLocal(ctx, app.prj007.sources.LocalFolder(id, e.name, rel, 0, vol), true)
+                MusicLibrary.collectLocal(ctx, app.prj007.sources.library.LocalFolder(id, e.name, rel, 0, vol), true)
             }
             else -> emptyList()
         })
@@ -385,11 +385,11 @@ fun MediaList(
                     is Row0.Sub -> Row(Modifier.fillMaxWidth().heightIn(min = lrDp(52)).clip(RoundedCornerShape(8.dp))
                         .combinedClickable(onClick = { onSubtitle?.invoke(r.e) }, onLongClick = { onSubtitle?.invoke(r.e) }), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.padding(start = 2.dp, end = 10.dp).clip(RoundedCornerShape(4.dp)).background(C.card2).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                            Text(if (app.prj007.sources.SubtitleFiles.isZip(r.e.name)) "ZIP" else "CC", color = accent(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(if (app.prj007.sources.media.SubtitleFiles.isZip(r.e.name)) "ZIP" else "CC", color = accent(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f)) {
                             MarqueeText(r.e.name, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = "videos")
-                            Text(if (app.prj007.sources.SubtitleFiles.isZip(r.e.name)) "Season ${app.prj007.sources.SubtitleFiles.seasonOf(r.e.name)} subtitles archive · tap to pick one"
+                            Text(if (app.prj007.sources.media.SubtitleFiles.isZip(r.e.name)) "Season ${app.prj007.sources.media.SubtitleFiles.seasonOf(r.e.name)} subtitles archive · tap to pick one"
                                 else "Subtitles · tap to use with the video playing", color = C.muted, fontSize = 12.sp)
                         }
                     }
@@ -545,7 +545,7 @@ fun DeleteDialog(uris: List<String>, name: String, totalBytes: Long, count: Int,
                 try {
                     // Android 10 has no delete request (crashed there — lint 2026-11-28): the files are deleted directly;
                     // a file another app owns asks once through Android's own permission prompt.
-                    val sender = app.prj007.sources.PhoneDelete.request(ctx, uris.map { Uri.parse(it) })
+                    val sender = app.prj007.sources.library.PhoneDelete.request(ctx, uris.map { Uri.parse(it) })
                     if (sender == null) onDone(true) else launcher.launch(IntentSenderRequest.Builder(sender).build())
                 } catch (e: Exception) { onDone(false) }
             }, danger = true) { Text("Delete", color = C.bad) }
@@ -606,7 +606,7 @@ private fun openItemFolderAt(nav: Navigator, item: PlayItem, keepStack: Boolean,
         fk.contains("://") && item.sourceId.isNotEmpty() && store.current.sources.any { it.id == item.sourceId } -> {
             if (!keepStack) nav.home(); nav.go(Screen.Browse(item.sourceId, fk, Uri.decode(fk.trimEnd('/').substringAfterLast('/')), item.uri, video))
         }
-        video -> { if (!keepStack) nav.home(); nav.go(Screen.Folder(app.prj007.sources.LocalFolder(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY + ":", "Phone", "", 0, android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), "", true)) }
+        video -> { if (!keepStack) nav.home(); nav.go(Screen.Folder(app.prj007.sources.library.LocalFolder(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY + ":", "Phone", "", 0, android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), "", true)) }
         else -> if (keepStack) ShortNote.show("This file has no folder to browse — open one from the Library") else nav.go(if (item.isMusic) Screen.Music else Screen.Player)
     }
 }
@@ -616,4 +616,4 @@ fun ofKind(items: List<PlayItem>): List<PlayItem> =
     if (App.instance.store.current.settings.libraryKind == "video") items.filter { !it.isMusic } else items.filter { it.isMusic }
 
 /** Scan mode for one album picked by its title. */
-val RgModeSingle = app.prj007.sources.RgMode.SINGLE_ALBUM
+val RgModeSingle = app.prj007.sources.replaygain.RgMode.SINGLE_ALBUM

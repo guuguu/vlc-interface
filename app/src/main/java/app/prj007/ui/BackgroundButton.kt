@@ -23,9 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.prj007.player.BackgroundWork
-import app.prj007.sources.NetIndex
-import app.prj007.sources.RadioCapture
-import app.prj007.sources.RgScanner
+import app.prj007.sources.library.NetIndex
+import app.prj007.sources.radio.RadioCapture
+import app.prj007.sources.replaygain.RgScanner
 
 private val Red = Color(0xFFFF3B30)
 

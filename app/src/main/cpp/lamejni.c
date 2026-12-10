@@ -5,7 +5,7 @@
 #include "lame.h"
 
 JNIEXPORT jlong JNICALL
-Java_app_prj007_sources_Mp3Encoder_nInit(JNIEnv *env, jclass c, jint rate, jint channels, jint vbrQuality) {
+Java_app_prj007_sources_radio_Mp3Encoder_nInit(JNIEnv *env, jclass c, jint rate, jint channels, jint vbrQuality) {
     (void)env; (void)c;
     lame_global_flags *g = lame_init();
     if (!g) return 0;
@@ -23,7 +23,7 @@ Java_app_prj007_sources_Mp3Encoder_nInit(JNIEnv *env, jclass c, jint rate, jint 
 
 /* pcm: interleaved 16-bit samples; frames: samples per channel. Returns the MP3 bytes made so far. */
 JNIEXPORT jbyteArray JNICALL
-Java_app_prj007_sources_Mp3Encoder_nEncode(JNIEnv *env, jclass c, jlong h, jshortArray pcm, jint frames, jint channels) {
+Java_app_prj007_sources_radio_Mp3Encoder_nEncode(JNIEnv *env, jclass c, jlong h, jshortArray pcm, jint frames, jint channels) {
     (void)c;
     lame_global_flags *g = (lame_global_flags *)(intptr_t)h;
     int cap = (int)(1.25 * frames + 7200);
@@ -40,7 +40,7 @@ Java_app_prj007_sources_Mp3Encoder_nEncode(JNIEnv *env, jclass c, jlong h, jshor
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_app_prj007_sources_Mp3Encoder_nFlush(JNIEnv *env, jclass c, jlong h) {
+Java_app_prj007_sources_radio_Mp3Encoder_nFlush(JNIEnv *env, jclass c, jlong h) {
     (void)c;
     lame_global_flags *g = (lame_global_flags *)(intptr_t)h;
     unsigned char out[7200];
@@ -53,7 +53,7 @@ Java_app_prj007_sources_Mp3Encoder_nFlush(JNIEnv *env, jclass c, jlong h) {
 
 /* The finished Xing/LAME header frame: written over the first frame of the file once encoding is done. */
 JNIEXPORT jbyteArray JNICALL
-Java_app_prj007_sources_Mp3Encoder_nTag(JNIEnv *env, jclass c, jlong h) {
+Java_app_prj007_sources_radio_Mp3Encoder_nTag(JNIEnv *env, jclass c, jlong h) {
     (void)c;
     lame_global_flags *g = (lame_global_flags *)(intptr_t)h;
     unsigned char buf[2880];
@@ -64,13 +64,13 @@ Java_app_prj007_sources_Mp3Encoder_nTag(JNIEnv *env, jclass c, jlong h) {
 }
 
 JNIEXPORT void JNICALL
-Java_app_prj007_sources_Mp3Encoder_nClose(JNIEnv *env, jclass c, jlong h) {
+Java_app_prj007_sources_radio_Mp3Encoder_nClose(JNIEnv *env, jclass c, jlong h) {
     (void)env; (void)c;
     if (h) lame_close((lame_global_flags *)(intptr_t)h);
 }
 
 JNIEXPORT jstring JNICALL
-Java_app_prj007_sources_Mp3Encoder_nVersion(JNIEnv *env, jclass c) {
+Java_app_prj007_sources_radio_Mp3Encoder_nVersion(JNIEnv *env, jclass c) {
     (void)c;
     return (*env)->NewStringUTF(env, get_lame_version());
 }

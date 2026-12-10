@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.prj007.player.PlayItem
-import app.prj007.sources.CoverArt
+import app.prj007.sources.media.CoverArt
 import kotlinx.coroutines.launch
 
 /**

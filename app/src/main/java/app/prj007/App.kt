@@ -98,14 +98,14 @@ class App : Application() {
         }
         TagCache.init(this)
         try { app.prj007.ui.ScreenOn.load() } catch (_: Exception) {}
-        app.prj007.sources.RgStore.init(this)
+        app.prj007.sources.replaygain.RgStore.init(this)
         app.prj007.player.BatteryGuard.init(this)   // 15 % warning, stop at 10 %
         app.prj007.player.ToneStore.init(this)      // loudness / treble per song
         app.prj007.player.NetGuard.init(this)       // radio: Wi-Fi lost → ask; mobile data counter
-        app.prj007.sources.RgScanner.flushPendingSoon(this)   // cached ReplayGain writes left from last time
-        app.prj007.sources.CoverArt.init(this)
-        app.prj007.sources.NetIndex.init(this)
-        app.prj007.sources.RgScanner.restore(this)   // ReplayGain scans left from last time (2026-11-30 20:07)
+        app.prj007.sources.replaygain.RgScanner.flushPendingSoon(this)   // cached ReplayGain writes left from last time
+        app.prj007.sources.media.CoverArt.init(this)
+        app.prj007.sources.library.NetIndex.init(this)
+        app.prj007.sources.replaygain.RgScanner.restore(this)   // ReplayGain scans left from last time (2026-11-30 20:07)
         // Home-network indexing starts when the app's screen is opened (uiOpened), not when Android starts the process in
         // the background for an alarm, a broadcast or a job (13:20: 149 % CPU in a process nobody had opened).
         // The volume is kept only when the app was restarted by a short hiccup of Bluetooth / the sound system (back within
@@ -150,11 +150,11 @@ class App : Application() {
         app.prj007.phone.PowerProfile.start(this)          // Phone capabilities: use measured while something plays / the app is shown
         output = OutputRouter(this)
         media = MediaCenter(this, player)
-        app.prj007.sources.RadioCapture.init(this)
-        app.prj007.sources.Prefetch.init(this)            // next network song cached ahead
-        app.prj007.sources.RgScanner.recoverPatches(this) // an interrupted in-place tag update put right
+        app.prj007.sources.radio.RadioCapture.init(this)
+        app.prj007.sources.net.Prefetch.init(this)            // next network song cached ahead
+        app.prj007.sources.replaygain.RgScanner.recoverPatches(this) // an interrupted in-place tag update put right
         app.prj007.player.QueueKeeper.init(this)          // queue and song kept over a restart
-        try { app.prj007.sources.SftpAccess.mergeTwins() } catch (_: Exception) {}   // NAS saved twice → one share (Samba + SFTP)
+        try { app.prj007.sources.net.SftpAccess.mergeTwins() } catch (_: Exception) {}   // NAS saved twice → one share (Samba + SFTP)
         // 2026-12-06 17:34 (Android 12, error log: after Exit "the playback service started again" 16:46, 16:55, 17:19, 17:31):
         // a start of the process after Exit (by Android, a broadcast, a timer …) loaded the kept queue at once — which starts
         // the playback service, and the guard then had to close the app. After Exit the queue is now loaded only when the
@@ -173,7 +173,7 @@ class App : Application() {
         try { app.prj007.alarm.ShortAlarms.scheduleAll(this) } catch (_: Exception) {}
         try { app.prj007.alarm.ClockTimer.load(this); app.prj007.alarm.ClockTimer.rearm(this) } catch (_: Exception) {}
         if (app.prj007.alarm.Alarms.active.isNotEmpty()) app.prj007.alarm.AlarmEngine.guardCheck(this)
-        app.prj007.sources.VpnLink.init(this)          // home NAS over a VPN (ZeroTier …)   // radio: keeps the playing station ready to save songs
+        app.prj007.sources.net.VpnLink.init(this)          // home NAS over a VPN (ZeroTier …)   // radio: keeps the playing station ready to save songs
         player.currentOutputName = output.active?.name ?: ""
         // Started in the background with nothing to do (13:20): no screen opened, nothing played, no alarm ringing / snoozed,
         // no screen saver, no ReplayGain scan, no radio recording — after 90 s the process ends itself (logged). Alarms still
@@ -183,7 +183,7 @@ class App : Application() {
                 if (uiStarted || everPlayed) return
                 val busy = try {
                     app.prj007.alarm.AlarmEngine.ui.value.phase != "idle" || app.prj007.alarm.ClockDream.on ||
-                        app.prj007.sources.RgScanner.state.value.running || app.prj007.sources.RadioCapture.status.value.running
+                        app.prj007.sources.replaygain.RgScanner.state.value.running || app.prj007.sources.radio.RadioCapture.status.value.running
                 } catch (_: Exception) { true }
                 if (busy) { h.postDelayed(this, 60_000); return }
                 BgStartNote.killSelf()
@@ -298,7 +298,7 @@ class App : Application() {
 
     /** The playback and ReplayGain services available to Android again (switched off by Exit); called right before use. */
     fun servicesOn() {
-        for (c in listOf(app.prj007.player.PlaybackService::class.java, app.prj007.sources.RgScanService::class.java)) try {
+        for (c in listOf(app.prj007.player.PlaybackService::class.java, app.prj007.sources.replaygain.RgScanService::class.java)) try {
             val cn = android.content.ComponentName(this, c)
             if (packageManager.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
                 packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP)
@@ -376,7 +376,7 @@ class App : Application() {
             if (uiStarted) return
             uiStarted = true
             try { app.prj007.player.BatteryGuard.onUiOpened(instance) } catch (_: Exception) {}
-            try { app.prj007.sources.NetIndex.autoStart() } catch (_: Exception) {}
+            try { app.prj007.sources.library.NetIndex.autoStart() } catch (_: Exception) {}
         }
         /** This build's version (2026-12-06: was a fixed "0.3.0"; now the installed version, e.g. 1.143.0). */
         val VERSION: String get() = try {

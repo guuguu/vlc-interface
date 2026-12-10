@@ -153,8 +153,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
-        if (i?.getBooleanExtra(app.prj007.sources.RgScanService.EXTRA_OPEN_RGSCAN, false) == true) {
-            i.removeExtra(app.prj007.sources.RgScanService.EXTRA_OPEN_RGSCAN)
+        if (i?.getBooleanExtra(app.prj007.sources.replaygain.RgScanService.EXTRA_OPEN_RGSCAN, false) == true) {
+            i.removeExtra(app.prj007.sources.replaygain.RgScanService.EXTRA_OPEN_RGSCAN)
             if (nav.top !is Screen.RgScan) nav.go(Screen.RgScan)
             return
         }
@@ -180,24 +180,24 @@ class MainActivity : ComponentActivity() {
         if (i?.action == Intent.ACTION_VIEW) {
             val data = i.data ?: return
             // SHOUTcast / Icecast links (.pls, .m3u, .xspf or a bare stream URL): play as a radio station.
-            if (app.prj007.sources.StreamLinks.isRadioLink(data, i.type)) {
+            if (app.prj007.sources.net.StreamLinks.isRadioLink(data, i.type)) {
                 val mime = i.type
                 i.data = null
                 lifecycleScope.launch(CrashLog.guard) {
-                    val st = app.prj007.sources.StreamLinks.resolve(this@MainActivity, data, mime)
+                    val st = app.prj007.sources.net.StreamLinks.resolve(this@MainActivity, data, mime)
                     App.instance.player.playStation(st.name, st.url)
                     if (nav.top !is Screen.Music) nav.go(Screen.Music)
                 }
                 return
             }
-            val name = app.prj007.sources.fileNameOf(this, data.toString())
+            val name = app.prj007.sources.library.fileNameOf(this, data.toString())
             val given = PlayItem(data.toString(), name.ifEmpty { data.lastPathSegment ?: "Video" }, fileName = name)
             // What the players had before stays theirs (2026-11-29 19:06): the song queue is kept for the Songs button.
             app.prj007.ui.PlayerSwitch.keepNow()
             lifecycleScope.launch(CrashLog.guard) {
                 // The same file as Android's media list knows it: browsable folder, per-file choices (19:06 / 19:07).
                 val item = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    app.prj007.sources.ExternalOpen.resolve(this@MainActivity, data, given.fileName) } ?: given
+                    app.prj007.sources.library.ExternalOpen.resolve(this@MainActivity, data, given.fileName) } ?: given
                 App.instance.player.play(item)
                 nav.go(if (item.isMusic) Screen.Music else Screen.Player)
             }

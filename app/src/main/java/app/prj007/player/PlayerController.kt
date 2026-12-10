@@ -18,7 +18,7 @@ import app.prj007.data.ServerLog
 import app.prj007.data.Store
 import app.prj007.data.SubStyle
 import app.prj007.sources.AUDIO_EXT
-import app.prj007.sources.SmbBridge
+import app.prj007.sources.net.SmbBridge
 import app.prj007.sources.ext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -216,13 +216,13 @@ class PlayerController(private val context: Context, private val store: Store) {
      * A scan just measured the playing song: its value is used at once, for this song only (until its file is
      * written back). The next song loads its own value as usual.
      */
-    @Volatile private var scannedRg: Pair<String, app.prj007.sources.Rg>? = null
+    @Volatile private var scannedRg: Pair<String, app.prj007.sources.replaygain.Rg>? = null
     fun applyScannedRg(uri: String, values: Map<String, String>) {
         fun f(k: String) = values[k]?.replace("dB", "")?.trim()?.toFloatOrNull()
-        val rg = app.prj007.sources.Rg(f("REPLAYGAIN_TRACK_GAIN"), f("REPLAYGAIN_TRACK_PEAK"), f("REPLAYGAIN_ALBUM_GAIN"), f("REPLAYGAIN_ALBUM_PEAK"))
+        val rg = app.prj007.sources.replaygain.Rg(f("REPLAYGAIN_TRACK_GAIN"), f("REPLAYGAIN_TRACK_PEAK"), f("REPLAYGAIN_ALBUM_GAIN"), f("REPLAYGAIN_ALBUM_PEAK"))
         main.post {
             val s = _state.value; val item = s.item ?: return@post
-            if (!app.prj007.sources.sameSong(item.uri, uri)) return@post
+            if (!app.prj007.sources.replaygain.sameSong(item.uri, uri)) return@post
             // One change only (18:58): the first measured value is used for the rest of this song; the scan's later
             // reports for it (the same track value again, or the album value at the end of an album scan) are not —
             // the next play of the song uses whatever was written.
@@ -236,11 +236,11 @@ class PlayerController(private val context: Context, private val store: Store) {
     suspend fun rgOf(item: PlayItem) = rgFor(item)
 
     private suspend fun rgFor(item: PlayItem) = scannedRg?.takeIf { it.first == item.uri }?.second
-        ?: app.prj007.sources.ReplayGain.read(context, item.uri, item.user, item.password, item.domain, item.smbVersion)
+        ?: app.prj007.sources.replaygain.ReplayGain.read(context, item.uri, item.user, item.password, item.domain, item.smbVersion)
 
     /** The song the level in [rgDb] belongs to. */
     @Volatile private var rgUri = ""
-    private fun overVpnNoRg(item: PlayItem) = app.prj007.sources.VpnLink.overVpn(item.uri)
+    private fun overVpnNoRg(item: PlayItem) = app.prj007.sources.net.VpnLink.overVpn(item.uri)
     /** A song without ReplayGain: one global setting (default −7 dB), at home and over the VPN alike (2026-11-28 10:56). */
     @Suppress("UNUSED_PARAMETER")
     private fun noRgDb(item: PlayItem): Float = store.current.settings.noRgDb
@@ -278,7 +278,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             // correction while ReplayGain is on — nothing is read, scanned or written for it.
             _state.value = _state.value.copy(noRgShownDb = if (item.isRadio && set.rgMode != "off") set.noRgDb else 0f)
             rgDb = if (!item.isMusic || set.rgMode == "off" || !appDsp()) 0f else {
-                val k = app.prj007.sources.ReplayGain.known(item.uri)
+                val k = app.prj007.sources.replaygain.ReplayGain.known(item.uri)
                 val album = rgModeFor(s) == "album"
                 val g = if (album) k?.albumGain ?: k?.trackGain else k?.trackGain ?: k?.albumGain
                 val pk = if (album) k?.albumPeak ?: k?.trackPeak else k?.trackPeak ?: k?.albumPeak
@@ -498,18 +498,18 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** Where engine007 reads the song: phone files directly, NAS songs through the app's SMB / SFTP bridges. */
     private fun m3UrlFor(item: PlayItem, noCache: Boolean = false): String {
         if (item.isRadio) return item.uri                       // the engine reads playlists / HLS itself
-        val cached = if (noCache) null else app.prj007.sources.Prefetch.localFor(item.uri)
+        val cached = if (noCache) null else app.prj007.sources.net.Prefetch.localFor(item.uri)
         return when {
             item.uri.startsWith("content://") -> { if (cardMissing(item)) throw java.io.IOException("SD card not available"); item.uri }
-            item.uri.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
-                val src = app.prj007.sources.SftpAccess.viaSftp(item)!!; val sa = app.prj007.sources.SftpAccess
-                app.prj007.sources.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)
+            item.uri.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
+                val src = app.prj007.sources.net.SftpAccess.viaSftp(item)!!; val sa = app.prj007.sources.net.SftpAccess
+                app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)
             }
             cached != null -> cached.absolutePath
-            item.uri.startsWith("smb://") -> SmbBridge.urlFor(app.prj007.sources.VpnLink.route(item.uri), item.smbVersion.ifEmpty { "SMB2" }, item.user, item.password, item.domain)
-            item.uri.startsWith("sftp://") -> app.prj007.sources.Sftp.urlFor(item)
+            item.uri.startsWith("smb://") -> SmbBridge.urlFor(app.prj007.sources.net.VpnLink.route(item.uri), item.smbVersion.ifEmpty { "SMB2" }, item.user, item.password, item.domain)
+            item.uri.startsWith("sftp://") -> app.prj007.sources.net.Sftp.urlFor(item)
             item.uri.startsWith("/") || item.uri.startsWith("file://") -> item.uri.removePrefix("file://")
-            else -> app.prj007.sources.VpnLink.route(item.uri)
+            else -> app.prj007.sources.net.VpnLink.route(item.uri)
         }
     }
 
@@ -588,7 +588,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (s.isPlaying) { toneTick(lastTick); clipTick(lastTick) }
             val it0 = s.item
             if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {
-                nasSeenAt = lastTick; try { app.prj007.sources.NetIndex.sawWorking(it0) } catch (_: Exception) {}
+                nasSeenAt = lastTick; try { app.prj007.sources.library.NetIndex.sawWorking(it0) } catch (_: Exception) {}
             }
         }
         override fun m3Length(ms: Long) {
@@ -1184,14 +1184,14 @@ class PlayerController(private val context: Context, private val store: Store) {
     }
 
     /** A picture (from the song's file) marked wrong for its album. */
-    private fun artBanned(item: PlayItem, path: String) = path.isNotEmpty() && try { app.prj007.sources.CoverArt.bannedFile(item, path) } catch (_: Exception) { false }
+    private fun artBanned(item: PlayItem, path: String) = path.isNotEmpty() && try { app.prj007.sources.media.CoverArt.bannedFile(item, path) } catch (_: Exception) { false }
 
     /**
      * "Wrong picture" on the playing song: that picture is never used for its album again; another is looked for
      * (album, else the artist's photo). [clear]: pictures marked wrong for the album allowed again.
      */
     fun replacePicture(item: PlayItem, clear: Boolean = false, onDone: (String) -> Unit) {
-        val ca = app.prj007.sources.CoverArt
+        val ca = app.prj007.sources.media.CoverArt
         bg.launch {
             val note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 if (clear) ca.clearBans(context, item, item.artist, item.album)
@@ -1842,8 +1842,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         val cur = _state.value.item?.uri ?: return false
         // 2026-11-29 00:37: an SFTP song plays from the app's local bridge (http://127.0.0.1:…/token/…): its error was
         // taken for another file's and went to the Indexing log. The bridge address is turned back into the song's.
-        @Suppress("NAME_SHADOWING") val mrl = app.prj007.sources.Sftp.originOf(mrl) ?: app.prj007.sources.SmbBridge.originOf(mrl) ?: mrl
-        fun n(u: String) = android.net.Uri.decode(app.prj007.sources.VpnLink.unroute(u)).substringAfter("://").substringAfter('@').trimEnd('/').lowercase()
+        @Suppress("NAME_SHADOWING") val mrl = app.prj007.sources.net.Sftp.originOf(mrl) ?: app.prj007.sources.net.SmbBridge.originOf(mrl) ?: mrl
+        fun n(u: String) = android.net.Uri.decode(app.prj007.sources.net.VpnLink.unroute(u)).substringAfter("://").substringAfter('@').trimEnd('/').lowercase()
         val a = n(mrl); val b = n(cur)
         return a == b || a.substringAfter('/') == b.substringAfter('/')
     }
@@ -1939,8 +1939,8 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (now - nasOffMemoAt > 1_000) { nasOffMemo.clear(); nasOffMemoAt = now }
             nasOffMemo[key]?.let { v -> return v }
         }
-        val v = app.prj007.sources.VpnLink.waitsForUse(u) || app.prj007.sources.VpnLink.ignored(u) ||
-            try { app.prj007.sources.NetIndex.blockedNow(it) } catch (_: Exception) { false }
+        val v = app.prj007.sources.net.VpnLink.waitsForUse(u) || app.prj007.sources.net.VpnLink.ignored(u) ||
+            try { app.prj007.sources.library.NetIndex.blockedNow(it) } catch (_: Exception) { false }
         synchronized(nasOffMemo) { nasOffMemo[key] = v }
         return v
     }
@@ -2051,7 +2051,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // The whole list kept with the queue (its NAS songs too, 17:57), else the queue as it was.
         // No whole list kept (a queue kept before 2026-12-08 18:07) but it came from a saved playlist: the playlist itself.
         val fromPlaylist = if (full0 == null && origin.kind == "playlist" && origin.playlistId.isNotEmpty()) try {
-            store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.MusicLibrary.fromPlEntry(it) }
+            store.current.playlists.firstOrNull { it.id == origin.playlistId }?.items?.map { app.prj007.sources.library.MusicLibrary.fromPlEntry(it) }
                 ?.filter { !it.isRadio && readable(it) }?.takeIf { it.size > q.size }
         } catch (_: Exception) { null } else null
         fullList = (full0?.filter { readable(it) }?.takeIf { it.isNotEmpty() } ?: fromPlaylist ?: ordered ?: q).filter { !it.isRadio }
@@ -2258,7 +2258,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         fun ms(v: Long) = if (v <= 0) "" else hms(v)
         fun size(b: Long) = if (b <= 0) "" else app.prj007.player.NetGuard.fmt(b) + " (" + "%,d".format(java.util.Locale.US, b) + " bytes)"
         val uri = item.uri
-        val shown = app.prj007.sources.VpnLink.route(uri).replace(Regex("//[^/@]*@"), "//")
+        val shown = app.prj007.sources.net.VpnLink.route(uri).replace(Regex("//[^/@]*@"), "//")
         // File name and size.
         var name = item.fileName; var bytes = 0L
         try {
@@ -2281,7 +2281,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 add("Size" to size(bytes))
                 add("Duration" to ms(if (s.length > 0) s.length else item.durationMs))
                 add("Folder" to Uri.decode(shown.substringBeforeLast('/')))
-                if (uri.startsWith("content://")) add("Place on the phone" to (try { app.prj007.sources.PhysicalPath.of(context, item) } catch (_: Exception) { "" }))
+                if (uri.startsWith("content://")) add("Place on the phone" to (try { app.prj007.sources.library.PhysicalPath.of(context, item) } catch (_: Exception) { "" }))
             }
             sec("Source") {
                 val src = store.current.sources.firstOrNull { it.id == item.sourceId }
@@ -2451,7 +2451,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (inQueue >= 2) return
         seriesTried = item.uri
         bg.launch {
-            val found = try { app.prj007.sources.MusicLibrary.folderDeepOf(context, item) } catch (_: Exception) { emptyList() }
+            val found = try { app.prj007.sources.library.MusicLibrary.folderDeepOf(context, item) } catch (_: Exception) { emptyList() }
                 .filter { !it.isMusic && !it.isRadio && readable(it) }
             val series = Episodes.series(found, item) ?: return@launch
             main.post {
@@ -2472,7 +2472,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun addAlbumToQueue(item: PlayItem) {
         queueTouched()
         bg.launch {
-            val album = try { app.prj007.sources.MusicLibrary.folderOf(context, item) } catch (_: Exception) { emptyList() }
+            val album = try { app.prj007.sources.library.MusicLibrary.folderOf(context, item) } catch (_: Exception) { emptyList() }
                 .filter { it.isMusic && readable(it) && !nasOff(it) }
             main.post {
                 val s = _state.value
@@ -2533,12 +2533,12 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun askRgWriteAccess(item: PlayItem) {
         if (!item.uri.startsWith("content://") || !store.current.settings.rgAutoFolder) return
         bg.launch {
-            val fa = app.prj007.sources.MusicFolderAccess
+            val fa = app.prj007.sources.library.MusicFolderAccess
             val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 if (fa.covered(context, item)) null else fa.folderToAsk(context, item)
             } ?: return@launch
             if (fa.declinedFor(f) || !rgWriteAsked.add(f)) return@launch
-            if (fa.ask.value == null) fa.ask.value = app.prj007.sources.MusicFolderAccess.Ask(f, null) else rgWriteAsked.remove(f)   // another question open: next song
+            if (fa.ask.value == null) fa.ask.value = app.prj007.sources.library.MusicFolderAccess.Ask(f, null) else rgWriteAsked.remove(f)   // another question open: next song
         }
     }
 
@@ -2561,7 +2561,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             if (s.queue.size < 2 || s.index !in s.queue.indices) return@launch
             val next = s.queue[(s.index + 1) % s.queue.size]
             if (!next.isMusic || next.uri == s.item?.uri) return@launch
-            if (app.prj007.sources.VpnLink.overVpn(next.uri)) return@launch
+            if (app.prj007.sources.net.VpnLink.overVpn(next.uri)) return@launch
             val rg = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rgFor(next) } } catch (_: Exception) { null }
             if (rg?.trackGain == null) {
                 app.prj007.data.ServerLog.log(app.prj007.data.ServerLog.REPLAYGAIN, "replaygain", "", "", true,
@@ -2583,26 +2583,26 @@ class PlayerController(private val context: Context, private val store: Store) {
         // home) keep the old behaviour: the question, since scanning over the VPN is slow.
         val net = item.uri.contains("://") && !item.uri.startsWith("content://") && !item.uri.startsWith("file://")
         // Over the VPN nothing but playing (2026-11-29 00:42): no scan and no question.
-        if (net && app.prj007.sources.VpnLink.overVpn(item.uri)) return
+        if (net && app.prj007.sources.net.VpnLink.overVpn(item.uri)) return
         if (store.current.settings.rgAutoFolder) {
             bg.launch {
                 // The whole album, disc folders included (11:40: an album split in CD1 / CD2 was only scanned for one disc).
-                val found = try { app.prj007.sources.MusicLibrary.albumOf(context, item) } catch (_: Exception) { emptyList() }
+                val found = try { app.prj007.sources.library.MusicLibrary.albumOf(context, item) } catch (_: Exception) { emptyList() }
                 // Its folder couldn't be read now (server busy, network): tried again the next time a song of it plays.
                 if (found.size <= 1) rgAsked.remove(key)
                 val folder = found.ifEmpty { listOf(item) }
                 val name = item.folderKey.ifEmpty { android.net.Uri.decode(item.uri).substringBeforeLast('/') }.trimEnd('/').substringAfterLast('/')
                     .ifEmpty { item.album.ifEmpty { "this folder" } }
                 // ReplayGain per song — track gain, and album gain for the songs of the same album (2026-11-30 15:33).
-                app.prj007.sources.RgScanner.start(context, folder.filter { it.isMusic }, app.prj007.sources.RgMode.ALBUMS_BY_TAGS,
+                app.prj007.sources.replaygain.RgScanner.start(context, folder.filter { it.isMusic }, app.prj007.sources.replaygain.RgMode.ALBUMS_BY_TAGS,
                     // Written into the files' tags (2026-11-21 22:51 / 22:53), NAS and phone alike. The playing song is written when it
                     // ends; phone files: Android asks once per folder (declined → kept in the app); a read-only share keeps them in the app.
-                    app.prj007.sources.RgTarget.FILES,
+                    app.prj007.sources.replaygain.RgTarget.FILES,
                     rescanTagged = false, onlyWithoutRg = true, confirmTitle = name, silent = true)
             }
             return
         }
-        if (app.prj007.sources.RgScanner.state.value.running) return
+        if (app.prj007.sources.replaygain.RgScanner.state.value.running) return
         rgAsk.value = item
     }
 
@@ -2615,7 +2615,7 @@ class PlayerController(private val context: Context, private val store: Store) {
      */
     /** Songs (no repeats) in first-played order, radio stations always last. */
     private fun sessionMerge(old: List<app.prj007.data.PlEntry>, add: List<app.prj007.data.PlEntry>): List<app.prj007.data.PlEntry> {
-        val mark = app.prj007.sources.MusicLibrary.RADIO_MARK
+        val mark = app.prj007.sources.library.MusicLibrary.RADIO_MARK
         val songs = old.filter { it.sourceId != mark }.toMutableList()
         val radios = old.filter { it.sourceId == mark }.toMutableList()
         add.forEach { e ->
@@ -2640,8 +2640,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         val c = java.util.Calendar.getInstance()
         val day = "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
         val hour = c.get(java.util.Calendar.HOUR_OF_DAY)
-        val playedE = played?.takeIf { it.isMusic || it.isRadio }?.let { listOf(app.prj007.sources.MusicLibrary.toPlEntry(it)) } ?: emptyList()
-        val addE = add.map { app.prj007.sources.MusicLibrary.toPlEntry(it) }
+        val playedE = played?.takeIf { it.isMusic || it.isRadio }?.let { listOf(app.prj007.sources.library.MusicLibrary.toPlEntry(it)) } ?: emptyList()
+        val addE = add.map { app.prj007.sources.library.MusicLibrary.toPlEntry(it) }
         if (playedE.isEmpty() && addE.isEmpty() && !manual) return
         store.update { st0 ->
             var st = st0
@@ -2796,8 +2796,8 @@ class PlayerController(private val context: Context, private val store: Store) {
             u.startsWith("content://") -> context.contentResolver.openFileDescriptor(Uri.parse(u), "r")?.use { true } ?: false
             u.startsWith("file://") -> java.io.File(Uri.parse(u).path ?: "").exists()
             u.startsWith("/") -> java.io.File(u).exists()
-            u.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> true
-            u.startsWith("smb://") -> jcifs.smb.SmbFile(app.prj007.sources.VpnLink.route(Uri.decode(u)), app.prj007.sources.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)).use { it.exists() }
+            u.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> true
+            u.startsWith("smb://") -> jcifs.smb.SmbFile(app.prj007.sources.net.VpnLink.route(Uri.decode(u)), app.prj007.sources.net.SmbProbe.fileContext(item.smbVersion, item.user, item.password, item.domain)).use { it.exists() }
             u.startsWith("http") -> {
                 val rq = okhttp3.Request.Builder().url(u).head().apply {
                     if (item.user.isNotEmpty()) header("Authorization", okhttp3.Credentials.basic(item.user, item.password))
@@ -2858,7 +2858,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     private fun addSeriesAround(added: PlayItem) {
         val me = Episodes.parse(added.fileName.ifEmpty { android.net.Uri.decode(added.uri.substringAfterLast('/')) }) ?: return
         bg.launch {
-            val found = try { app.prj007.sources.MusicLibrary.folderDeepOf(context, added) } catch (_: Exception) { emptyList() }
+            val found = try { app.prj007.sources.library.MusicLibrary.folderDeepOf(context, added) } catch (_: Exception) { emptyList() }
                 .filter { !it.isMusic && !it.isRadio && readable(it) && !nasOff(it) }
             val series = Episodes.series(found + added, added) ?: return@launch
             main.post {
@@ -2917,7 +2917,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             val cur = s.item
             store.update { st -> st.copy(playlists = st.playlists.map { pl ->
                 if (pl.id != s.origin.playlistId) pl else {
-                    val e = app.prj007.sources.MusicLibrary.toPlEntry(item)
+                    val e = app.prj007.sources.library.MusicLibrary.toPlEntry(item)
                     if (pl.items.any { it.key == e.key }) pl else {
                         val ci = pl.items.indexOfFirst { it.uri == cur.uri && it.startMs == cur.startMs }
                         pl.copy(items = pl.items.toMutableList().also { it.add(if (ci >= 0) ci + 1 else it.size, e) })
@@ -3062,9 +3062,9 @@ class PlayerController(private val context: Context, private val store: Store) {
         toneLeaving()                                   // loudness / treble changed during the last song: kept with it
         saveProgress()
         // ReplayGain values waiting for a file the player had open: written now that it moves on.
-        app.prj007.sources.RgScanner.flushPendingSoon(context)
+        app.prj007.sources.replaygain.RgScanner.flushPendingSoon(context)
         // A network file that isn't indexed yet: its folder is indexed now (08:19), in the background.
-        _state.value.queue.getOrNull(i0)?.let { try { app.prj007.sources.NetIndex.onPlayed(it) } catch (_: Exception) {} }
+        _state.value.queue.getOrNull(i0)?.let { try { app.prj007.sources.library.NetIndex.onPlayed(it) } catch (_: Exception) {} }
         var i = i0
         // Today's list: the song being left was heard whole, or skipped (then it's taken out).
         _state.value.let { pv -> if (pv.item != null && pv.queue.getOrNull(i0) !== pv.item) sessionLeaving(pv.item, pv.time, pv.length) }
@@ -3079,7 +3079,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         }
         // The same song is on the phone too (same artist, album, title): the phone file is played instead.
         // (The phone's song list is read once in the background the first time a network song plays.)
-        if (app.prj007.ui.SongsCache.phone == null && _state.value.queue.getOrNull(i)?.let { !app.prj007.sources.NetIndex.isLocal(it) } == true)
+        if (app.prj007.ui.SongsCache.phone == null && _state.value.queue.getOrNull(i)?.let { !app.prj007.sources.library.NetIndex.isLocal(it) } == true)
             bg.launch(kotlinx.coroutines.Dispatchers.IO) { try { app.prj007.ui.SongsCache.loadPhone(context) } catch (_: Exception) {} }
         _state.value.queue.getOrNull(i)?.let { q ->
             app.prj007.ui.SongsCache.localTwin(q)?.let { local ->
@@ -3104,8 +3104,8 @@ class PlayerController(private val context: Context, private val store: Store) {
         // No Wi-Fi and mobile data not allowed yet: what needs internet waits for "Use NAS" on the player.
         if (item.isRadio) NetGuard.radioStarted(item)
         // Radio isn't NAS: it never waits for "Use NAS" (mobile data for radio follows its own Wi-Fi / mobile rules).
-        if (!item.isRadio && !app.prj007.sources.VpnLink.ignored(item.uri) &&
-            (app.prj007.sources.VpnLink.waitsForUse(item.uri) || NetGuard.blocked() && NetGuard.needsInternet(item.uri))) {
+        if (!item.isRadio && !app.prj007.sources.net.VpnLink.ignored(item.uri) &&
+            (app.prj007.sources.net.VpnLink.waitsForUse(item.uri) || NetGuard.blocked() && NetGuard.needsInternet(item.uri))) {
             stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
@@ -3114,13 +3114,13 @@ class PlayerController(private val context: Context, private val store: Store) {
             return
         }
         // "Not this session" (no VPN away from home): network songs are skipped at once.
-        if (app.prj007.sources.VpnLink.ignored(item.uri)) {
+        if (app.prj007.sources.net.VpnLink.ignored(item.uri)) {
             stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
             _state.value = s0.copy(item = item, index = i, isPlaying = false, time = 0, length = item.durationMs, ended = false,
                 metaArtist = item.artist, metaAlbum = item.album, artworkUrl = item.artwork, rgInfo = "",
                 error = "Skipped ${item.title}: network songs off for this session")
             endHandled = false
-            if (s0.queue.all { app.prj007.sources.VpnLink.ignored(it.uri) }) return       // nothing else to play
+            if (s0.queue.all { app.prj007.sources.net.VpnLink.ignored(it.uri) }) return       // nothing else to play
             main.postDelayed({ if (_state.value.item === item && !endHandled) handleEnd(_state.value) }, 200)
             return
         }
@@ -3203,7 +3203,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // No picture in the file: looked up here too (folder, pictures store, online), so the notification and lock
         // screen get it even while the app is in the background.
         if (item.isMusic && (artBanned(item, item.artwork) || !item.artwork.startsWith("/") && !item.artwork.startsWith("file://") && !item.artwork.startsWith("content://"))) bg.launch {
-            val r = try { app.prj007.sources.CoverArt.forPlayer(context, item, item.artist, item.album, store.current.settings.coverDownload) } catch (_: Exception) { null }
+            val r = try { app.prj007.sources.media.CoverArt.forPlayer(context, item, item.artist, item.album, store.current.settings.coverDownload) } catch (_: Exception) { null }
             if (r?.bitmap != null) useDownloadedArtwork(item, "mem:" + item.uri)
         }
         NativeAudio.deepBuffer(item.isMusic || item.isRadio)
@@ -3272,12 +3272,12 @@ class PlayerController(private val context: Context, private val store: Store) {
     /** The phone path of a video, for the in-app subtitle browser (null for network items or without a real path). */
     fun phonePathOf(item: PlayItem): String? = phonePath(item)
     private fun phonePath(item: PlayItem): String? = try {
-        app.prj007.sources.PhysicalPath.of(context, item).takeIf { it.startsWith("/") && java.io.File(it).canRead() }
+        app.prj007.sources.library.PhysicalPath.of(context, item).takeIf { it.startsWith("/") && java.io.File(it).canRead() }
     } catch (_: Exception) { null }
 
     /** "SD card not available" when the file is on a removable card that isn't mounted. */
     private fun cardMissing(item: PlayItem): Boolean {
-        val p = try { app.prj007.sources.PhysicalPath.of(context, item) } catch (_: Exception) { return false }
+        val p = try { app.prj007.sources.library.PhysicalPath.of(context, item) } catch (_: Exception) { return false }
         val m = Regex("^/storage/([0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})/").find(p) ?: return false
         val sm = context.getSystemService(android.os.storage.StorageManager::class.java)
         val mounted = try { sm.storageVolumes.any { it.uuid.equals(m.groupValues[1], true) && it.state == android.os.Environment.MEDIA_MOUNTED } } catch (_: Exception) { true }
@@ -3286,7 +3286,7 @@ class PlayerController(private val context: Context, private val store: Store) {
 
     private fun makeMedia(item: PlayItem, s: PlayerState, useBridge: Boolean): Media {
         // Looked up once: the cache may drop the file between two lookups.
-        val cached = app.prj007.sources.Prefetch.localFor(item.uri)
+        val cached = app.prj007.sources.net.Prefetch.localFor(item.uri)
         val media = when {
             // Phone / SD card files: by their real path (like VLC's own app); the file handle only as the fallback.
             item.uri.startsWith("content://") -> {
@@ -3301,10 +3301,10 @@ class PlayerController(private val context: Context, private val store: Store) {
                 }
             }
             // A Samba share read through SFTP now (Access SFTP, or Auto over the VPN — 2026-11-29 13:29).
-            item.uri.startsWith("smb://") && app.prj007.sources.SftpAccess.viaSftp(item) != null -> {
-                val src = app.prj007.sources.SftpAccess.viaSftp(item)!!
-                val sa = app.prj007.sources.SftpAccess
-                Media(libVlc, Uri.parse(app.prj007.sources.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)))
+            item.uri.startsWith("smb://") && app.prj007.sources.net.SftpAccess.viaSftp(item) != null -> {
+                val src = app.prj007.sources.net.SftpAccess.viaSftp(item)!!
+                val sa = app.prj007.sources.net.SftpAccess
+                Media(libVlc, Uri.parse(app.prj007.sources.net.Sftp.urlFor(sa.toSftp(src, item.uri), sa.user(src), sa.pass(src), fill = true)))
             }
             useBridge && item.uri.startsWith("smb://") ->
                 Media(libVlc, Uri.parse(SmbBridge.urlFor(item.uri, item.smbVersion.ifEmpty { "SMB1" }, item.user, item.password, item.domain)))
@@ -3312,10 +3312,10 @@ class PlayerController(private val context: Context, private val store: Store) {
             cached != null -> Media(libVlc, cached.absolutePath)
             // SFTP: streamed by the app's own SFTP client (libVLC's SSH library is too old for many servers).
             item.uri.startsWith("sftp://") -> {
-                Media(libVlc, Uri.parse(app.prj007.sources.Sftp.urlFor(item)))
+                Media(libVlc, Uri.parse(app.prj007.sources.net.Sftp.urlFor(item)))
             }
             // LAN servers: their VPN address while away from home with the VPN on.
-            else -> Media(libVlc, Uri.parse(app.prj007.sources.VpnLink.route(item.uri)))
+            else -> Media(libVlc, Uri.parse(app.prj007.sources.net.VpnLink.route(item.uri)))
         }
         val ps = store.current.settings
         // Settings → Video → Decoding: automatic (hardware, software when it can't), hardware only, software only.
@@ -3347,7 +3347,7 @@ class PlayerController(private val context: Context, private val store: Store) {
             media.addOption(":no-sub-autodetect-file")
             bg.launch {
                 // Every file named after the video ("…en.srt", "…en.2.srt" too): the preferred language switched on, the rest as choices.
-                val refs = try { app.prj007.sources.SubtitleFiles.findSidecars(context, item) } catch (_: Exception) { emptyList() }
+                val refs = try { app.prj007.sources.media.SubtitleFiles.findSidecars(context, item) } catch (_: Exception) { emptyList() }
                 refs.forEachIndexed { i, r -> if (_state.value.item?.uri == item.uri) addSubtitleFile(Uri.fromFile(r.local), select = i == 0) }
             }
         }
@@ -3355,7 +3355,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         // subtitle pop-up and Subs/Change (not switched on by themselves). Network videos and phone videos with a path.
         if (isVideo) bg.launch {
             val pp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (netVideo) null else phonePath(item) }
-            val found = try { app.prj007.sources.SubtitleFiles.findInSubfolders(context, item, pp) } catch (_: Exception) { emptyList() }
+            val found = try { app.prj007.sources.media.SubtitleFiles.findInSubfolders(context, item, pp) } catch (_: Exception) { emptyList() }
             for (r in found) { if (_state.value.item?.uri != item.uri) break; addSubtitleFile(Uri.fromFile(r.local), select = false) }
             if (found.isNotEmpty()) android.util.Log.i("PlayerController", "${found.size} subtitle file(s) in subfolders of ${item.title}: " + found.joinToString { it.remoteName })
         }
@@ -3470,7 +3470,7 @@ class PlayerController(private val context: Context, private val store: Store) {
     fun stop() {
         toneLeaving()
         stopping = true; endHandled = true
-        app.prj007.sources.RgScanner.flushPendingSoon(context)
+        app.prj007.sources.replaygain.RgScanner.flushPendingSoon(context)
         saveProgress()
         syncPicture()
         eStop()
@@ -3559,7 +3559,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val before = _state.value.spuTracks.map { it.id }.toSet()
         bg.launch {
             val use = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                app.prj007.sources.SubColors.cleanedCopy(context, uri, st.color, st.outlineColor)
+                app.prj007.sources.media.SubColors.cleanedCopy(context, uri, st.color, st.outlineColor)
             } ?: uri
             ops.execute {
                 try { mp.addSlave(IMedia.Slave.Type.Subtitle, use, select || keep) } catch (_: Throwable) {}
@@ -3980,7 +3980,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val st = store.current; val set = st.settings
         var rg = 0f; var peak = 0f
         if (set.rgMode != "off") {
-            val k = app.prj007.sources.ReplayGain.known(n.uri)
+            val k = app.prj007.sources.replaygain.ReplayGain.known(n.uri)
             val album = rgModeFor(_state.value.copy(item = n)) == "album"
             val g = if (album) k?.albumGain ?: k?.trackGain else k?.trackGain ?: k?.albumGain
             val pk = if (album) k?.albumPeak ?: k?.trackPeak else k?.trackPeak ?: k?.albumPeak
@@ -4204,7 +4204,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         ServerLog.log("player", "nas", "", "", false, "\"${item.title}\": no sound from the NAS for ${quiet / 1000} s " +
             (if (lastTick == 0L) "(it never started)" else "(it stopped)") + " — NAS counted as off line for ${store.current.settings.nasOffSec} s" +
             if (local) ", on to the next phone song" else "")
-        try { app.prj007.sources.NetIndex.notAnswering(item, store.current.settings.nasOffSec.coerceIn(30, 300) * 1000L) } catch (_: Exception) {}
+        try { app.prj007.sources.library.NetIndex.notAnswering(item, store.current.settings.nasOffSec.coerceIn(30, 300) * 1000L) } catch (_: Exception) {}
         pruneNas()
     }
 
@@ -4280,7 +4280,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 // A NAS song playing on is proof its NAS answers (08:54): noted every 10 s, no network check needed.
                 val it0 = s.item
                 if (it0 != null && it0.uri.startsWith("smb://") && lastTick - nasSeenAt > 10_000) {
-                    nasSeenAt = lastTick; try { app.prj007.sources.NetIndex.sawWorking(it0) } catch (_: Exception) {}
+                    nasSeenAt = lastTick; try { app.prj007.sources.library.NetIndex.sawWorking(it0) } catch (_: Exception) {}
                 }
             }
             MediaPlayer.Event.LengthChanged -> {
@@ -4323,7 +4323,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                     val way = if (phoneByPath) "its path" else "a file handle"
                     phoneByPath = !phoneByPath
                     ServerLog.log("phone", "play", "FILE", "", false, "libVLC could not open ${item.title} by $way, retrying the other way",
-                        app.prj007.sources.PhysicalPath.of(context, item))
+                        app.prj007.sources.library.PhysicalPath.of(context, item))
                     main.post {
                         stopping = true
                         val old = currentPfd; currentPfd = null
@@ -4345,7 +4345,7 @@ class PlayerController(private val context: Context, private val store: Store) {
                 } else {
                     if (item != null && item.uri.startsWith("content://")) ServerLog.log("phone", "play", "FILE", "", false,
                         "libVLC could not open ${item.title} (by path and by file handle)" + if (cardMissing(item)) ": SD card not available" else "",
-                        app.prj007.sources.PhysicalPath.of(context, item))
+                        app.prj007.sources.library.PhysicalPath.of(context, item))
                     // A phone file that can't be opened either way (card present): unreadable — hidden from now on (01:08).
                     if (item != null && item.uri.startsWith("content://") && !cardMissing(item)) {
                         app.prj007.sources.Ignore.markUnreadable(item.uri)
@@ -4526,7 +4526,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         if (np.isBlank()) { _state.value = _state.value.copy(artworkUrl = item.artwork); return }
         bg.launch {
             // Network work off the main thread (it used to run on it, which Android refuses: no picture ever came).
-            val f = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.CoverArt.radioSong(context, np) } } catch (e: Exception) {
+            val f = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.media.CoverArt.radioSong(context, np) } } catch (e: Exception) {
                 ServerLog.log("radio-pictures", "picture", "web", "", false, "Picture lookup failed for \"$np\": ${e.message}"); null }
             val s = _state.value
             if (s.item === item && s.nowPlaying == np) _state.value = s.copy(artworkUrl = f?.absolutePath ?: item.artwork)
@@ -4597,7 +4597,7 @@ class PlayerController(private val context: Context, private val store: Store) {
         val item = s.item ?: return 0
         val fk = item.folderKey
         val src = store.current.sources.firstOrNull { it.id == item.sourceId }
-        val songs: List<PlayItem> = app.prj007.sources.MusicLibrary.folderOf(context, item)   // same folder reading as everywhere
+        val songs: List<PlayItem> = app.prj007.sources.library.MusicLibrary.folderOf(context, item)   // same folder reading as everywhere
         val album = songs.filter { it.isMusic && (item.album.isBlank() || it.album.equals(item.album, true)) }
         val at = album.indexOfFirst { it.uri == item.uri }
         val cur = _state.value
