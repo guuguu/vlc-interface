@@ -5,11 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
-import android.media.AudioFormat
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.view.Display
@@ -214,42 +209,15 @@ object PhoneCaps {
     private fun decodeBench(o: JSONObject) {
         val items = try { App.instance.player.state.value.queue } catch (_: Throwable) { emptyList() }
         val it = items.firstOrNull { p -> p.isMusic && (p.uri.startsWith("content://") || p.uri.startsWith("file://") || p.uri.startsWith("/")) } ?: return
-        val ex = MediaExtractor(); var c: MediaCodec? = null
-        try {
-            if (it.uri.startsWith("/")) ex.setDataSource(it.uri) else ex.setDataSource(App.instance, Uri.parse(it.uri), null)
-            val tr = (0 until ex.trackCount).firstOrNull { k -> ex.getTrackFormat(k).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return
-            ex.selectTrack(tr)
-            val f = ex.getTrackFormat(tr)
-            val codec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME)!!); c = codec
-            codec.configure(f, null, null, 0); codec.start()
-            val info = MediaCodec.BufferInfo()
-            var rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE); var ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1); var bytes = 2
-            var frames = 0L; var inDone = false
-            val t0 = System.nanoTime()
-            while (frames < rate * 10L && System.nanoTime() - t0 < 8_000_000_000L) {
-                if (!inDone) {
-                    val ii = codec.dequeueInputBuffer(2_000)
-                    if (ii >= 0) {
-                        val sz = ex.readSampleData(codec.getInputBuffer(ii)!!, 0)
-                        if (sz < 0) { codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
-                        else { codec.queueInputBuffer(ii, 0, sz, ex.sampleTime.coerceAtLeast(0), 0); ex.advance() }
-                    }
-                }
-                val oi = codec.dequeueOutputBuffer(info, 2_000)
-                if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    val of = codec.outputFormat
-                    rate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
-                    bytes = if (of.containsKey(MediaFormat.KEY_PCM_ENCODING) && of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
-                } else if (oi >= 0) {
-                    frames += info.size / (bytes * ch)
-                    codec.releaseOutputBuffer(oi, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                }
-            }
-            val sec = (System.nanoTime() - t0) / 1e9
-            if (frames > rate && sec > 0) o.put("decodeX", frames.toDouble() / rate / sec).put("decodeOf", it.ext.uppercase().ifEmpty { "song" } + " · " + rate / 1000.0 + " kHz")
-        } catch (_: Exception) {
-        } finally { try { c?.stop() } catch (_: Exception) {}; try { c?.release() } catch (_: Exception) {}; try { ex.release() } catch (_: Exception) {} }
+        var frames = 0L; var rate = 0
+        val t0 = System.nanoTime()
+        app.prj007.player.PcmDecode.run(App.instance, it.uri, maxMs = 8_000, waitUs = 2_000) { ob, f ->
+            rate = f.rate
+            frames += ob.remaining() / f.frameBytes
+            frames < f.rate * 10L
+        }
+        val sec = (System.nanoTime() - t0) / 1e9
+        if (rate > 0 && frames > rate && sec > 0) o.put("decodeX", frames.toDouble() / rate / sec).put("decodeOf", it.ext.uppercase().ifEmpty { "song" } + " · " + rate / 1000.0 + " kHz")
     }
 
     /** A plain processor loop on one core: milliseconds (lower = faster). */
