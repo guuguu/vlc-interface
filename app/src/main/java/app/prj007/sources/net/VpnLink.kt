@@ -443,8 +443,12 @@ object VpnLink {
             else "NAS used this session: " + lanServers().filter { it.id in ids }.joinToString { it.name.ifBlank { it.host } })
     }
 
-    /** Reachable now at the address in use (port 445). Blocking: call off the main thread. */
-    fun reachableNow(s: Source): Boolean = reachable(hostNow(s), 445, 1500)
+    /**
+     * Reachable now at the address in use: port 445, or the SFTP port when the share is read through SFTP now
+     * (2026-12-11: SFTP over the VPN was shown "NAS unreachable" when Samba didn't answer there). Blocking.
+     */
+    fun reachableNow(s: Source): Boolean = reachable(Urls.hostOnly(hostNow(s)).substringBefore(':'),
+        if (SftpAccess.now(s) == SftpAccess.SFTP) s.sftpPort.takeIf { it > 0 } ?: 22 else 445, 1500)
 
     /** The server's addresses on the VPN's network (stored ones). */
     fun vpnAddresses(s: Source): List<String> = (listOf(s.vpnHost) + s.altHosts)
@@ -459,6 +463,12 @@ object VpnLink {
         if (!vpnUp.value) return false to "VPN off"
         val addrs = vpnAddresses(s)
         if (addrs.isEmpty()) return false to "no VPN address known for it yet"
+        // 2026-12-11: a share read through SFTP over the VPN is checked on its SSH port, not on Samba's.
+        if (SftpAccess.now(s) == SftpAccess.SFTP) {
+            val p = s.sftpPort.takeIf { it > 0 } ?: 22
+            addrs.firstOrNull { reachable(it, p, 1500) }?.let { return true to "$it · SFTP reachable over the VPN" }
+            return false to "${addrs.first()} · SFTP (port $p) not reachable over the VPN"
+        }
         addrs.firstOrNull { reachable(it, 445, 1500) }?.let { return true to "$it · reachable over the VPN" }
         val a = addrs.first()
         return false to if (reachable(a, 22, 1200) || reachable(a, 80, 1200) || reachable(a, 443, 1200))

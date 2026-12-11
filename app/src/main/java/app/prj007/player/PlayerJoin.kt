@@ -266,7 +266,9 @@ internal fun PlayerController.netStallCheck(s: PlayerState) {
     if (moving) { netNoSoundSince = 0L; return }
     if (netNoSoundSince == 0L) netNoSoundSince = if (lastTick == 0L) netOpenAt.takeIf { it > 0 } ?: now else now
     val quiet = now - netNoSoundSince
-    if (quiet < 20_000) return
+    // SFTP (2026-12-11): an SSH connection over the VPN can take up to 20 s on its own — 45 s before it counts.
+    val limit = if (u.startsWith("sftp://") || app.prj007.sources.net.SftpAccess.viaSftp(item) != null) 45_000 else 20_000
+    if (quiet < limit) return
     netNoSoundSince = 0L
     val local = s.queue.any { q -> q.uri.startsWith("content://") || q.uri.startsWith("file://") }
     ServerLog.log("player", "nas", "", "", false, "\"${item.title}\": no sound from the NAS for ${quiet / 1000} s " +

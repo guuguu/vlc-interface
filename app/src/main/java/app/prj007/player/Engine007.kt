@@ -121,7 +121,8 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
             .setEnableDecoderFallback(true)
         // Network: the app's name, http ↔ https redirects followed (many stations redirect), 10 s to connect, 15 s per read.
         val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+            // 25 s to read (2026-12-11): the app's SFTP bridge answers only once its SSH connection is up (VPN: up to 20 s).
+            .setConnectTimeoutMs(10_000).setReadTimeoutMs(25_000)
         val base = DefaultDataSource.Factory(ctx, http)
         // ffwav:// songs are decoded by engine007's FFmpeg (FfAudio, engine step 3); the rest read as before.
         // A station's stream also feeds the recording for saving songs (one connection, RadioTap); HLS and songs don't.
