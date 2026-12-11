@@ -46,6 +46,9 @@ sealed interface Screen {
     data object Player : Screen
     data object Settings : Screen
     data object SoundSettings : Screen
+    /** Equaliser per output device (request 262): settings, and the calibration of [device]. */
+    data class EqSettings(val device: String = "") : Screen
+    data class EqCalibrate(val device: String) : Screen
     data class SettingsGroup(val id: String) : Screen
     data class Wizard(val page: Int = 0) : Screen
     data class Help(val chapter: String = "") : Screen
@@ -203,6 +206,8 @@ fun AppRoot(nav: Navigator, onFinish: () -> Unit) {
                     is Screen.Player -> PlayerScreen(nav, openOutput)
                     is Screen.Settings -> SettingsText { SettingsScreen(nav) }
                     is Screen.SoundSettings -> SettingsText { SoundSettingsScreen(nav) }
+                    is Screen.EqSettings -> SettingsText { EqSettingsScreen(nav, top.device) }
+                    is Screen.EqCalibrate -> SettingsText { EqCalibrateScreen(nav, top.device) }
                     is Screen.SettingsGroup -> SettingsText { SettingsGroupScreen(nav, top.id) }
                     is Screen.Wizard -> SettingsText { WizardScreen(nav, top.page) }
                     is Screen.Help -> SettingsText { HelpScreen(nav, top.chapter) }

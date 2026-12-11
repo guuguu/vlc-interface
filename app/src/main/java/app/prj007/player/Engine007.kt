@@ -721,6 +721,8 @@ class AppDsp {
     private val z = Array(nb) { Array(2) { FloatArray(2) } }
     private var trCur = 0f; private var trUsed = 99f; private var trGenUsed = 0
     private val ts = FloatArray(5); private val tz = Array(2) { FloatArray(2) }
+    /** The output device's calibrated equaliser (request 262): before the loudness bands, songs / radio / videos alike. */
+    private val ueq = UserEqFilter()
     private var prevL = -1f; private var prevR = -1f
     private var rnd = 22222
     // Visualisations (2026-12-07 01:26): the samples as they come in, in ~23 ms blocks, each stamped with when it's heard.
@@ -796,7 +798,7 @@ class AppDsp {
 
     fun flush() {
         for (b in 0 until nb) { eqUsed[b] = 99f; z[b][0].fill(0f); z[b][1].fill(0f) }
-        trUsed = 99f; tz[0].fill(0f); tz[1].fill(0f); prevL = -1f
+        trUsed = 99f; tz[0].fill(0f); tz[1].fill(0f); prevL = -1f; ueq.reset()
         synchronized(ring) { count = 0; lastReadUs = Long.MIN_VALUE }
         synchronized(bRing) { bCount = 0 }; lp = 0f; bAcc = 0f
         posUs = Long.MIN_VALUE; posAtNs = 0L
@@ -873,6 +875,7 @@ class AppDsp {
     }
 
     private fun updateFilters() {
+        ueq.update(sr)
         for (b in 0 until nb) {
             val t = eqTarget[b]; var c = eqCur[b] + (t - eqCur[b]) * 0.5f
             if (abs(t - c) < 0.02f) c = t
@@ -903,7 +906,7 @@ class AppDsp {
     }
 
     private fun run(x0: Float, c: Int): Float {
-        var x = x0
+        var x = ueq.run(x0, c)
         for (b in 0 until nb) {
             if (abs(eqCur[b]) < 0.001f) continue
             val q = bq[b]; val zz = z[b][c]

@@ -158,7 +158,8 @@ fun CloseToPlayerButton(nav: Navigator) {
 
 object SettingsNav {
     fun isSettingsPage(s: Screen) = s is Screen.Settings || s is Screen.SoundSettings || s is Screen.SettingsGroup ||
-        s is Screen.MediaFolders || s is Screen.Backup || s is Screen.AlarmSettings || s is Screen.ClockAspect
+        s is Screen.MediaFolders || s is Screen.Backup || s is Screen.AlarmSettings || s is Screen.ClockAspect ||
+        s is Screen.EqSettings || s is Screen.EqCalibrate
 
     /** The main Settings page: back to it when it's under this page, else opened in this page's place. */
     fun toMain(nav: Navigator) {

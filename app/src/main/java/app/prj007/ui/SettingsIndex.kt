@@ -34,6 +34,8 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("audio", "Audio", "Per output device", "Auto loudness", "", true),
     E("audio", "Audio", "Per output device", "Loudness per device", "", true),
     E("audio", "Audio", "Per output device", "Treble per device", "", true),
+    E("audio", "Audio", "Equaliser", "Equaliser", "", true),
+    E("audio", "Audio", "Equaliser", "Equaliser per output device", "Calibrated by ear for each device: 3 to 24 bands, each with its own level and left / right balance", true),
     E("audio", "Audio", "Between songs", "Between songs", "", true),
     E("audio", "Audio", "Between songs", "Crossfade length", "", false),
     E("audio", "Audio", "Between songs", "Beat sync", "The next song's first sound lands on a beat of the song ending", true),

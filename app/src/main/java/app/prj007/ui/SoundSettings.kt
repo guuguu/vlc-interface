@@ -213,7 +213,7 @@ fun DeviceSoundControls(name: String) {
 
 /** Sound section: used in Settings and on its own page (gear button in the music player). */
 @Composable
-fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
+fun SoundSettings(s: Settings, nav: Navigator? = null, set: (Settings) -> Unit) {
     // Helpers (2026-11-23 01:16): with Helpers on, a change or a still hold on the slider shows the setting's helper.
     var sndHelp by remember { mutableStateOf("") }
     if (sndHelp.isNotEmpty()) HelperDialog(sndHelp, SettingHelp.text(sndHelp, "")) { sndHelp = "" }
@@ -269,6 +269,8 @@ fun SoundSettings(s: Settings, set: (Settings) -> Unit) {
     TrebleBandBox(s, set)
     // Own categories (they were headings inside the Sound box): sound engine, per output device, ReplayGain.
     DeviceSoundList()
+    // Equaliser per output device (request 262): its own pages, linked here.
+    if (nav != null) EqLinkCard(nav)
     SongJoinBox(s, set)
     SectionTitle("ReplayGain")
     CardBox {
@@ -526,7 +528,7 @@ fun SoundSettingsScreen(nav: Navigator) {
     Column(Modifier.fillMaxSize()) {
         BackHeader("Sound settings", nav)
         Column(Modifier.weight(1f).anchorViewport(scroll, "sound").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-            SoundSettings(st.settings) { n -> store.update { it.copy(settings = n) } }
+            SoundSettings(st.settings, nav) { n -> store.update { it.copy(settings = n) } }
             Box(Modifier.height(16.dp))
         }
     }

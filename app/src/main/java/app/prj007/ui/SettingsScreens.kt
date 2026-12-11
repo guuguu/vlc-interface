@@ -68,7 +68,7 @@ val SETTINGS_GROUPS: List<Pair<String, String>> = listOf("audio" to "Audio", "pl
     "alarm" to "Alarm clock", "vis" to "Visualisation", "backup" to "Export / import", "logs" to "Logs", "folders" to "Find media folders", "assoc" to "File associations",
     "helpers" to "Helpers", "perms" to "Android permissions")
 
-private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, ReplayGain, sound engine", "playback" to "Gestures, resume, background playback",
+private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, equaliser per device, ReplayGain", "playback" to "Gestures, resume, background playback",
     "video" to "Decoding, subtitles", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
     "library" to "Scanning, album pictures, deleting files", "network" to "Your shares, VPN to the home NAS, SMB1, song links",
     "alarm" to "Alarms, ringing, wake check, clock aspect", "vis" to "Patterns, colours, frequencies", "backup" to "Your whole setup in one file",
@@ -228,7 +228,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             }
                 }
                 "audio" -> {
-            SoundSettings(s, ::set)
+            SoundSettings(s, nav, ::set)
             // Sound check lives in Logs; linked here too (2026-11-29 settings review).
             CardBox {
                 ValueRow("Sound check", "Measures what really happens to the song playing on this phone — in Logs", "Open") { SettingsAnchor.go("logs", "Sound check", null); nav.go(Screen.SettingsGroup("logs")) }

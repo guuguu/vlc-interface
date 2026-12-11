@@ -608,7 +608,48 @@ data class AppState(
     val deviceTreble: Map<String, Float> = emptyMap(),
     /** output device name -> extra Loudness (−15 … +15, the players' Loudness scale), added to the sound only (11:43) */
     val deviceLoud: Map<String, Float> = emptyMap(),
+    /** output device name -> its calibrated equaliser (2026-12-11 22:40, request 262) */
+    val deviceEq: Map<String, DeviceEq> = emptyMap(),
 )
+
+/**
+ * One output device's equaliser (request 262): [bands] bands (3 … 24) spread over 20 Hz – 20 kHz in equal musical steps,
+ * each with its level ([gains], −20 … +20 dB) and its left / right balance ([bal], −12 … +12 dB: below 0 the right side is
+ * lowered, above 0 the left side), the calibration's test volume ([testDb], dB of full scale) and clipping prevention.
+ */
+data class DeviceEq(
+    val on: Boolean = true,
+    val bands: Int = 10,
+    val gains: List<Float> = List(10) { 0f },
+    val bal: List<Float> = List(10) { 0f },
+    val testDb: Float = -30f,
+    val noClip: Boolean = true,
+) {
+    fun gain(i: Int) = gains.getOrElse(i) { 0f }
+    fun balance(i: Int) = bal.getOrElse(i) { 0f }
+    /** Level of band [i] on the left and the right side, dB. */
+    fun leftDb(i: Int) = gain(i) - balance(i).coerceAtLeast(0f)
+    fun rightDb(i: Int) = gain(i) + balance(i).coerceAtMost(0f)
+    val flat: Boolean get() = (0 until bands).all { gain(it) == 0f && balance(it) == 0f }
+
+    fun toJson(): JSONObject = JSONObject().put("on", on).put("bands", bands)
+        .put("gains", JSONArray(gains.map { it.toDouble() })).put("bal", JSONArray(bal.map { it.toDouble() }))
+        .put("testDb", testDb.toDouble()).put("noClip", noClip)
+
+    companion object {
+        const val MIN_BANDS = 3
+        const val MAX_BANDS = 24
+        const val MAX_DB = 20f
+        const val MAX_BAL = 12f
+        fun fromJson(o: JSONObject?): DeviceEq {
+            if (o == null) return DeviceEq()
+            val n = o.optInt("bands", 10).coerceIn(MIN_BANDS, MAX_BANDS)
+            fun list(k: String, lim: Float) = o.optJSONArray(k).let { a -> List(n) { i -> (a?.optDouble(i, 0.0) ?: 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-lim, lim) } } }
+            return DeviceEq(o.optBoolean("on", true), n, list("gains", MAX_DB), list("bal", MAX_BAL),
+                o.optDouble("testDb", -30.0).toFloat().coerceIn(-60f, -10f), o.optBoolean("noClip", true))
+        }
+    }
+}
 
 fun JSONArray?.strings(): List<String> {
     if (this == null) return emptyList()
