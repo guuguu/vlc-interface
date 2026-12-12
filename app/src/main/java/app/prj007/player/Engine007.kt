@@ -998,7 +998,9 @@ class AppDsp {
             for (c in 0 until ch) {
                 val s = read(inp)
                 if (c == 0) { visBuf[visN * 2] = s; if (ch == 1) visBuf[visN * 2 + 1] = s } else if (c == 1) visBuf[visN * 2 + 1] = s
-                var y = run(s, if (c == 0) 0 else 1) * (if (c == 0) l else r)
+                // Channels past the front pair (5.1 / 7.1 videos): level only — the filters keep one state per side
+                // (left, right), and sharing the right side's state between four or six channels garbled them (270).
+                var y = if (c < 2) run(s, c) * (if (c == 0) l else r) else s * (l + r) * 0.5f
                 val ay = abs(y)
                 if (ay > 0.999f) { overThis = true; if (ay > overPeak) overPeak = ay }
                 if (lim || ay > 0.9f) { y = soft(y); if (capArmed && ay > 0.9f && c == 0) capLim++ }

@@ -112,7 +112,14 @@ object UserEqTarget {
     fun startPreview(eq: DeviceEq) { preview = eq; apply(eq) }
     fun endPreview() { if (preview != null) { preview = null; apply(saved) } }
 
+    /** The last profile worked out (applySoundChain runs on every slider move and volume step: the curve's peak — a few
+     *  thousand filter evaluations — is worked out again only when the profile itself changed; 270). */
+    @Volatile private var lastEq: DeviceEq? = null
+    @Volatile private var lastSet = false
+
     private fun apply(eq: DeviceEq?) {
+        if (lastSet && eq == lastEq) return
+        lastEq = eq; lastSet = true
         if (eq == null || (eq.flat && eq.preampDb == 0f)) { snap = Snap(0, FloatArray(0), FloatArray(0), 0f); headroomDb = 0f; return }
         val n = eq.bands
         val l = FloatArray(n) { eq.leftDb(it) }; val r = FloatArray(n) { eq.rightDb(it) }
