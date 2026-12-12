@@ -195,6 +195,13 @@ fun DeviceSoundControls(name: String) {
                 }, valueRange = 0f..95f)
             }
         }
+        // The device playing now: what its settings give the sound right now (273).
+        val outs by App.instance.output.devices.collectAsState()
+        if (outs.firstOrNull { it.active }?.name == name) {
+            var now by remember { mutableStateOf("") }
+            LaunchedEffect(st) { while (true) { UiAlive.await(); now = App.instance.player.deviceSoundNow(); kotlinx.coroutines.delay(1000) } }
+            if (now.isNotEmpty()) Text("Playing now on this device:\n$now", color = accent(), fontSize = 12.sp, lineHeight = 16.sp)
+        }
         SliderArea("Balance", when { bal == 0 -> "Centre"; bal < 0 -> "L ${-bal}"; else -> "R $bal" }, onValue = {
             store.update { it.copy(deviceBalance = it.deviceBalance + (name to 0)) }; App.instance.player.applySoundChain()
         }, under = {

@@ -641,6 +641,38 @@ class PlayerController(internal val context: Context, internal val store: Store)
         return bands + floatArrayOf(total * set.trebleMaxDb / 5f * trebleFlatten())
     }
 
+    /**
+     * What the output device's own settings give the sound now (request 273, 2026-12-12 23:22 — "check preamp sliders and
+     * treble / loudness for devices section"): shown under the device playing, so a slider that can't act now says why.
+     */
+    fun deviceSoundNow(): String {
+        val s = _state.value; val st = store.current; val set = st.settings
+        if (s.item == null) return "Nothing playing: the values act from the next song, station or video."
+        val own = if (set.toneSliders && (s.item.isMusic || s.item.isRadio)) s.loudDb else 0f
+        val d = deviceLoudNow()
+        val sum = (own + d).coerceIn(0f, 30f)
+        val heard = autoLoudness(sum)
+        fun f(v: Float) = String.format(java.util.Locale.US, "%+.1f", v).replace("-", "−")
+        val loud = when {
+            d == 0f -> "Loudness: this device adds none"
+            d < 0f && own == 0f -> "Loudness ${f(d)}: no effect now — a minus value only lowers a song's own Loudness (this item has none)"
+            heard != sum -> "Loudness heard ${f(heard)} (item ${f(own)} + device ${f(d)}, lowered by Auto loudness at this volume)"
+            else -> "Loudness heard ${f(heard)} (item ${f(own)} + device ${f(d)})"
+        }
+        val trDev = st.deviceTreble[currentOutputName] ?: 0f
+        val flat = trebleFlatten()
+        val tr = when {
+            trDev == 0f -> "Treble: this device adds none"
+            flat < 0.999f -> "Treble ${f(trDev)}: ${Math.round(flat * 100)} % of it heard at this volume (Treble band → Flatten at)"
+            else -> "Treble ${f(trDev)} added in full"
+        }
+        val pre = (st.devicePreamp[currentOutputName] ?: 0f)
+        val capped = lastTotalDb >= 11.99f || (set.rgClipProtect && rgPeak > 0f && s.item.isMusic && kotlin.math.abs(lastTotalDb + 20f * log10(rgPeak)) < 0.05f)
+        val p = "Preamp ${f(pre)} dB — whole level now ${f(lastTotalDb)} dB" + (if (capped) " (at its ceiling: " +
+            (if (lastTotalDb >= 11.99f) "+12 dB at most" else "ReplayGain clipping protection keeps this song's peak under full scale") + " — raising it more changes nothing)" else "")
+        return "$p\n$loud\n$tr"
+    }
+
     /** The Treble correction in dB the sound gets now (slider + output device, at the volume now): for the settings graph. */
     fun trebleNowDb(): Float {
         val s = _state.value; val set = store.current.settings
