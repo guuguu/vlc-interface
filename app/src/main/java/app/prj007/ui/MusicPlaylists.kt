@@ -219,7 +219,13 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
         try { scroll.animateScrollTo(0) } finally { ignoreScrollUntil = System.currentTimeMillis() + 300 }
     }
     LaunchedEffect(winFocused) { if (winFocused && topHidden) lastAct = System.currentTimeMillis() }
-    Box(Modifier.fillMaxSize().background(PLAYER_BG).pointerInput(Unit) {
+    // Landscape: a vertical swipe along the left edge sets the phone's volume (274).
+    var volText by remember { mutableStateOf<String?>(null) }
+    // The swipe strip reaches the album picture's left edge (00:21 "until the edge of the album cover area"); 48 dp at least.
+    var coverLeftPx by remember { mutableStateOf(0f) }
+    var volShown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(volText) { if (volText != null) volShown = volText else { kotlinx.coroutines.delay(800); volShown = null } }
+    Box(Modifier.fillMaxSize().background(PLAYER_BG).leftVolumeSwipe(landscape && st.settings.volumeSwipe, { coverLeftPx }) { volText = it }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -305,7 +311,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             // Upright: the clock takes the whole width; the album picture keeps its size.
             if (clockOn) Unit   // the clock is pinned outside the scrolling page
             else if (landscape) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                pic((minOf(maxWidth, maxHeight).value.toInt() - 8).coerceAtLeast(48))
+                // Its left edge: the end of the volume swipe strip along the left side (274).
+                Box(Modifier.onGloballyPositioned { coverLeftPx = it.boundsInRoot().left }) { pic((minOf(maxWidth, maxHeight).value.toInt() - 8).coerceAtLeast(48)) }
             } else Box(Modifier.keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) { pic(coverSize) }
             // Alarm system off (Settings): the clock stays, its alarms are hidden.
             if (clockOn && alarmData.global.systemOn) AlarmMiniList(nav, compact = false)
@@ -704,6 +711,11 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     // Look → "Floating play / pause button": always (default), only when the buttons scroll away, or off.
     val fMode = setsP.floatBtnMode
     if (fMode == "always" || (fMode == "scroll" && ctlHidden)) FloatingPlayButton(p.isPlaying) { player.togglePause() }
+    volShown?.let { t ->
+        Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 18.dp, vertical = 10.dp)) {
+            Text(t, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
     }
     }
 }

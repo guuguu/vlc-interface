@@ -48,7 +48,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("audio", "Audio", "ReplayGain", "Sound check", "Measures what really happens to the song playing on this phone — in Logs", true),
     E("playback", "Playback & gestures", "", "", "", true),
     E("playback", "Playback & gestures", "Gestures", "Gestures", "", true),
-    E("playback", "Playback & gestures", "Gestures", "Volume swipe", "Right half, vertical", true),
+    E("playback", "Playback & gestures", "Gestures", "Volume swipe", "Video: right half, vertical · songs / radio sideways: left side up to the picture", true),
     E("playback", "Playback & gestures", "Gestures", "Brightness swipe", "Left half, vertical", true),
     E("playback", "Playback & gestures", "Gestures", "Double-tap seek", "Left / right edge", true),
     E("playback", "Playback & gestures", "Playback", "Playback", "", true),

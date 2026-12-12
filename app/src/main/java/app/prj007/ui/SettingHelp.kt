@@ -7,7 +7,7 @@ package app.prj007.ui
 object SettingHelp {
     private val texts: Map<String, String> = mapOf(
         // ---------------------------------------------------------------- Playback & gestures
-        "Volume swipe" to "In the video player, slide a finger up or down on the right half of the screen to change the volume, without reaching for the phone's buttons.\n\n" +
+        "Volume swipe" to "In the video player, slide a finger up or down on the right half of the screen to change the volume, without reaching for the phone's buttons. On the songs and radio players held sideways: up or down along the left side, from the edge to the album picture (taps there still work as before).\n\n" +
             "On: the right half reacts to vertical slides; a short bar shows the level. Off: the right half ignores slides, useful if you often touch it by accident while holding the phone.\n\n" +
             "It changes the media volume, the same one as the volume keys. Default: on.",
         "Brightness swipe" to "In the video player, slide up or down on the left half of the screen to change the screen brightness while the video plays.\n\n" +

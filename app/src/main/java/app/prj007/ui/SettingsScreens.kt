@@ -210,7 +210,7 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 "playback" -> {
             SectionTitle("Gestures")
             CardBox {
-                ToggleRow("Volume swipe", "Right half, vertical", s.volumeSwipe) { set(s.copy(volumeSwipe = it)) }; Divider()
+                ToggleRow("Volume swipe", "Video: right half, vertical · songs / radio sideways: left side up to the picture", s.volumeSwipe) { set(s.copy(volumeSwipe = it)) }; Divider()
                 ToggleRow("Brightness swipe", "Left half, vertical", s.brightnessSwipe) { set(s.copy(brightnessSwipe = it)) }; Divider()
                 ValueSlider("Double-tap seek", "Left / right edge", "${s.doubleTapSeekSec} s", s.doubleTapSeekSec, 5..60, 5) { set(s.copy(doubleTapSeekSec = it)) }
                 // (Long press on the video now shows its details; the speed is chosen with the speed button.)
