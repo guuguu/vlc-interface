@@ -884,17 +884,23 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // cause, back down when they're reduced or switched off.
         val s0 = _state.value
         val delta = toneLevelDrop(l, t) - toneLevelDrop(s0.loudDb, s0.trebleDb)
-        val pre = (s0.radioPreDb + delta).coerceIn(-12f, 12f)
+        val pre = (s0.radioPreDb + delta).coerceIn(-PRE_MAX, PRE_MAX)
         _state.value = s0.copy(loudDb = l, trebleDb = t, radioPreDb = pre)
         applySoundChain()
         // Kept with the song / station once it has played 30 s with them (songs and radio alike).
         if (done) { toneChanged(); store.update { it.copy(settings = it.settings.copy(toneLoud = l, toneTreble = t)) } }
     }
 
-    /** Radio pre-amp slider (cut only); kept for the station when the finger is lifted. */
+    /** The song's / station's own preamp: room for the slider's whole ±12 dB on top of any no-ReplayGain correction. */
+    private val PRE_MAX = 24f
+
+    /** Preamp slider of the song / station; kept with it when the finger is lifted. */
     fun setRadioPre(db: Float, done: Boolean) {
         val item = _state.value.item ?: return
-        val v = db.coerceIn(-12f, 12f)
+        // ±24 (2026-12-12, request 268 — "preamp not active on some slider"): the player's Preamp slider shows this
+        // value plus the "Songs without ReplayGain" correction (e.g. −7 dB) within −12 … +12; this value alone was held
+        // to ±12, so with −7 dB the slider's top 7 dB did nothing (12 − 7 = +5 was the most it could reach).
+        val v = db.coerceIn(-PRE_MAX, PRE_MAX)
         _state.value = _state.value.copy(radioPreDb = v)
         applySoundChain()
         if (done) {
