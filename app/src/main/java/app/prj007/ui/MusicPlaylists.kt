@@ -223,9 +223,10 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     var volText by remember { mutableStateOf<String?>(null) }
     // The swipe strip reaches the album picture's left edge (00:21 "until the edge of the album cover area"); 48 dp at least.
     var coverLeftPx by remember { mutableStateOf(0f) }
+    var leftX by remember { mutableStateOf(0f) }
     var volShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(volText) { if (volText != null) volShown = volText else { kotlinx.coroutines.delay(800); volShown = null } }
-    Box(Modifier.fillMaxSize().background(PLAYER_BG).leftVolumeSwipe(landscape && st.settings.volumeSwipe, { coverLeftPx }) { volText = it }.pointerInput(Unit) {
+    Box(Modifier.fillMaxSize().background(PLAYER_BG).pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -273,7 +274,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
         val pinnedClock: @Composable (Modifier) -> Unit = { mod ->
             val asp = app.prj007.alarm.Alarms.state.collectAsState().value.aspect
             androidx.compose.foundation.layout.BoxWithConstraints(mod, contentAlignment = Alignment.Center) {
-                ClockWithGear(nav) { ClockFace(asp, Modifier.size(minOf(maxWidth, maxHeight)).combinedClickable(onClick = {}, onDoubleClick = { nav.go(Screen.ClockFull) }, onLongClick = { nav.go(Screen.ClockAspect) })) }
+                ClockWithGear(nav) { ClockFace(asp, Modifier.size(minOf(maxWidth, maxHeight)).onGloballyPositioned { if (landscape) coverLeftPx = it.boundsInRoot().left }.combinedClickable(onClick = {}, onDoubleClick = { nav.go(Screen.ClockFull) }, onLongClick = { nav.go(Screen.ClockAspect) })) }
             }
         }
         // The page's rows, in the order chosen in Look → "Order of the player rows" (songs and radio apart).
@@ -680,14 +681,21 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
         if (landscape) Row(Modifier.weight(1f).fillMaxWidth()) {
             if (clockShown) {
                 // Clock alone on the left, as big as possible; titles, alarms and buttons on the right.
-                pinnedClock(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
+                Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { leftX = it.boundsInRoot().left }) {
+                    pinnedClock(Modifier.fillMaxSize().padding(8.dp))
+                    if (st.settings.volumeSwipe) VolumeStrip(Modifier.align(Alignment.CenterStart), coverLeftPx - leftX) { volText = it }
+                }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { allRows() }
             } else {
                 // Left half: everything fits without scrolling — the picture shrinks to the room left.
-                Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { partA() }
+                Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { leftX = it.boundsInRoot().left }) {
+                    Column(Modifier.fillMaxSize().onSizeChanged { leftHpx = it.height }.padding(horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { partA() }
+                    // Between the screen's edge and the picture / visualisation: a vertical swipe sets the volume (274).
+                    if (st.settings.volumeSwipe) VolumeStrip(Modifier.align(Alignment.CenterStart), coverLeftPx - leftX) { volText = it }
+                }
                 Column(Modifier.weight(1f).fillMaxHeight().onSizeChanged { rightHpx = it.height }.onGloballyPositioned { viewTop = it.boundsInRoot().top; viewBox[0] = it }
                     .verticalScroll(scroll).padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) { partB() }

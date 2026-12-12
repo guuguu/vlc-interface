@@ -492,35 +492,31 @@ internal class VolumeDrag(ctx: Context) {
 private fun changeBrightness(a: Activity?, delta: Float): Int = PhoneBrightness.change(a, delta)
 
 /**
- * Songs and radio players in landscape (2026-12-13 00:20, request 274): a vertical swipe along the left edge of the screen
- * (from the edge to the album picture's left edge, 48 dp at least — 00:21) sets the phone's media volume, as the video player's right-half swipe does. Only a vertical
- * swipe that starts in the strip counts: taps and horizontal moves there go to the page as before, and the page scrolls
- * everywhere else. [onText] gets "Volume N %" while swiping, null when the finger lifts.
+ * Songs and radio players in landscape (2026-12-13 00:20 / 00:33, request 274): the strip between the screen's left edge
+ * and the album picture / visualisation / clock, the whole height of the left half — a vertical swipe there sets the
+ * phone's media volume, as the video player's right-half swipe does. [widthPx]: up to the picture's edge (48 dp at least).
+ * [onText] gets "Volume N %" while swiping, null when the finger lifts. (0.13.1 listened on the whole page's box before
+ * the page took the touch — it never got the swipe; now the strip is its own layer, over the empty margin.)
  */
-internal fun Modifier.leftVolumeSwipe(enabled: Boolean, edgePx: () -> Float, onText: (String?) -> Unit): Modifier = if (!enabled) this else composed {
+@Composable
+internal fun VolumeStrip(modifier: Modifier, widthPx: Float, onText: (String?) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val drag = remember { VolumeDrag(ctx) }
-    val minPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
-    pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-            if (down.position.x > maxOf(minPx, edgePx())) return@awaitEachGesture
-            var total = 0f; var active = false; var my = 0f; var mx = 0f
-            while (true) {
-                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                if (!ch.pressed) break
-                val dy = ch.position.y - ch.previousPosition.y
-                if (!active) {
-                    my += dy; mx += ch.position.x - ch.previousPosition.x
-                    if (kotlin.math.abs(mx) > viewConfiguration.touchSlop && kotlin.math.abs(mx) > kotlin.math.abs(my)) break   // sideways: not ours
-                    if (kotlin.math.abs(my) > viewConfiguration.touchSlop) { active = true; drag.start() }
-                }
-                if (active) { ch.consume(); total += -dy / size.height; onText("Volume ${drag.update(total)} %") }
-            }
-            if (active) onText(null)
-        }
-    }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val w = with(dens) { widthPx.coerceAtLeast(48.dp.toPx()).toDp() }
+    Box(modifier.fillMaxHeight().width(w).pointerInput(Unit) {
+        var total = 0f
+        detectVerticalDragGestures(
+            onDragStart = { total = 0f; drag.start() },
+            onDragEnd = { onText(null) },
+            onDragCancel = { onText(null) },
+            onVerticalDrag = { change, dy ->
+                change.consume()
+                total += -dy / size.height
+                onText("Volume ${drag.update(total)} %")
+            },
+        )
+    })
 }
 
 @Composable
