@@ -174,6 +174,19 @@ object QueueKeeper {
      * The kept queue of [kind] back (at app start: the kind used last), its song ready and paused at the kept
      * position. [force]: replaces what's loaded now (the player button of another kind).
      */
+    /**
+     * An alarm rings with a radio station (2026-12-12 18:19): the radio player is the one in use — the pending "songs player
+     * next" (after Exit, or the first start after a phone restart) is dropped, and the radio is the player used last.
+     */
+    fun radioByAlarm(ctx: android.content.Context) {
+        try {
+            val vk = ctx.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE)
+            val boots = try { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) } catch (_: Exception) { -1 }
+            vk.edit().putBoolean("songsNext", false).apply { if (boots >= 0) putInt("bootCount", boots) }.apply()
+        } catch (_: Exception) {}
+        if (::dir.isInitialized) try { lastKindFile.writeText("radio") } catch (_: Exception) {}
+    }
+
     fun restore(p: PlayerController, kind: String? = null, force: Boolean = false): Boolean {
         if (!::dir.isInitialized) return false
         // 2026-12-12 18:16: "the main player is the songs player, always — after an Exit the songs player starts, not radio

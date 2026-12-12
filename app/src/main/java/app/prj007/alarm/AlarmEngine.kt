@@ -240,6 +240,8 @@ object AlarmEngine {
                 val name = if (step == "radio1") a.stationName else a.fallbackName
                 if (url.isEmpty()) false else {
                     player.alarmLive = true   // live: no network buffer
+                    // An alarm ringing with a station overrules "songs player after Exit / a phone restart" (266).
+                    app.prj007.player.QueueKeeper.radioByAlarm(App.instance)
                     player.playQueue(listOf(PlayItem(url, name.ifEmpty { "Radio" }, isRadio = true)), 0, Origin("radio", "", url, name), keepOrder = true)
                     true
                 }
