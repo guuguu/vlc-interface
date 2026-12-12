@@ -312,7 +312,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             if (clockOn) Unit   // the clock is pinned outside the scrolling page
             else if (landscape) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 // Its left edge: the end of the volume swipe strip along the left side (274).
-                Box(Modifier.onGloballyPositioned { coverLeftPx = it.boundsInRoot().left }) { pic((minOf(maxWidth, maxHeight).value.toInt() - 8).coerceAtLeast(48)) }
+                val side = (minOf(maxWidth, maxHeight).value.toInt() - 8).coerceAtLeast(48)
+                Box(Modifier.onGloballyPositioned { coverLeftPx = it.boundsInRoot().left }) { pic(side) }
             } else Box(Modifier.keepWhenHidden(topHidden).onSizeChanged { topHpx = it.height }) { pic(coverSize) }
             // Alarm system off (Settings): the clock stays, its alarms are hidden.
             if (clockOn && alarmData.global.systemOn) AlarmMiniList(nav, compact = false)
