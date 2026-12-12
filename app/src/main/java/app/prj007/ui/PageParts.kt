@@ -111,7 +111,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     // (2026-12-08 21:08: after Exit too, whatever was set meanwhile).
     a.exiting = true
     try { a.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putLong("alive", if (restart) 0L else System.currentTimeMillis())
-        .putInt("pct", a.output.volumePercent()).putBoolean("cleanExit", !restart).commit() } catch (_: Exception) {}
+        .putInt("pct", a.output.volumePercent()).putBoolean("cleanExit", !restart).putBoolean("songsNext", !restart).commit() } catch (_: Exception) {}
     try { a.store.flush() } catch (_: Exception) {}
     try { app.prj007.BgStartNote.off(a) } catch (_: Exception) {}
     try { app.prj007.sources.replaygain.RgScanner.cancel() } catch (_: Exception) {}

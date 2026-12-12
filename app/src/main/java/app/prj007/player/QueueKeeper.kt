@@ -176,7 +176,13 @@ object QueueKeeper {
      */
     fun restore(p: PlayerController, kind: String? = null, force: Boolean = false): Boolean {
         if (!::dir.isInitialized) return false
-        val k = kind ?: try { lastKindFile.readText().trim() } catch (_: Exception) { "audio" }
+        // 2026-12-12 18:16: "the main player is the songs player, always — after an Exit the songs player starts, not radio
+        // or video; the last player used only on restarting prj007". After Exit (sleep timer included) → songs; after
+        // Restart, an update or Android ending the process → the player used last.
+        val afterExit = kind == null && try { p.context.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).getBoolean("songsNext", false) } catch (_: Exception) { false }
+        if (afterExit) try { p.context.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE).edit().putBoolean("songsNext", false).apply() } catch (_: Exception) {}
+        val k = kind ?: if (afterExit) "audio" else try { lastKindFile.readText().trim() } catch (_: Exception) { "audio" }
+        if (afterExit) try { lastKindFile.writeText("audio") } catch (_: Exception) {}
         val file = file(k)
         if (!file.isFile) return false
         try {
