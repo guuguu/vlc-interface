@@ -14,19 +14,20 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Equaliser calibration (request 262, 2026-12-11 22:40): bands over 20 Hz – 20 kHz in equal musical steps. With N bands
- * each covers log2(1000) / N octaves (≈ 9.97 / N); band i spans 20·2^(i·w) … 20·2^((i+1)·w), its centre the geometric
- * middle, its filter a peaking filter as wide as the band.
+ * Equaliser bands (requests 262, 269): N bands in equal musical steps whose centres go from 20 Hz (the first) to 20 kHz
+ * (the last), at any count — w = log2(1000) / (N − 1) octaves between centres; band i centred on 20·2^(i·w), spanning half
+ * a step each side; its filter a peaking filter one step wide. (Until 2026-12-12 the bands split 20 Hz – 20 kHz and were
+ * named by their middles, so with few bands the last one sat at 14–17 kHz.)
  */
 object EqBands {
     const val LO = 20f
     const val HI = 20000f
     private val OCTAVES = (Math.log(1000.0) / Math.log(2.0)).toFloat()
 
-    fun width(n: Int): Float = OCTAVES / n.coerceIn(1, 64)
-    fun lowEdge(i: Int, n: Int): Float = LO * 2f.pow(i * width(n))
-    fun highEdge(i: Int, n: Int): Float = LO * 2f.pow((i + 1) * width(n))
-    fun centre(i: Int, n: Int): Float = LO * 2f.pow((i + 0.5f) * width(n))
+    fun width(n: Int): Float = OCTAVES / (n.coerceIn(2, 64) - 1)
+    fun centre(i: Int, n: Int): Float = LO * 2f.pow(i * width(n))
+    fun lowEdge(i: Int, n: Int): Float = LO * 2f.pow((i - 0.5f) * width(n))
+    fun highEdge(i: Int, n: Int): Float = LO * 2f.pow((i + 0.5f) * width(n))
     /** Q of a band one band wide (bandwidth in octaves → Q). */
     fun q(n: Int): Float { val k = 2f.pow(width(n)); return sqrt(k) / (k - 1f) }
 
@@ -77,16 +78,16 @@ object EqBands {
         return m
     }
 
-    /** Band values moved to another band count: each new band takes the value at its centre (between old centres, in steps). */
+    /** Band values moved to another band count: each new band takes the value at its centre (between old centres, 0.1 dB steps). */
     fun resample(v: List<Float>, to: Int): List<Float> {
         val from = v.size
         if (from == to || from == 0) return if (from == 0) List(to) { 0f } else v
+        if (from == 1) return List(to) { v[0] }
         return List(to) { i ->
-            val pos = (i + 0.5f) * from / to - 0.5f            // position on the old bands' scale (same octave span)
+            val pos = i * (from - 1f) / (to - 1f).coerceAtLeast(1f)    // position on the old bands (first and last centres shared)
             val a = pos.toInt().coerceIn(0, from - 1); val b = (a + 1).coerceAtMost(from - 1)
             val t = (pos - a).coerceIn(0f, 1f)
-            val x = v[a] + (v[b] - v[a]) * (if (pos < 0f) 0f else t)
-            Math.round(x * 2f) / 2f
+            Math.round((v[a] + (v[b] - v[a]) * t) * 10f) / 10f
         }
     }
 }
@@ -100,8 +101,18 @@ object UserEqTarget {
     @Volatile var headroomDb = 0f
         private set
 
-    /** The profile in use on this output ([eq] null = equaliser off). */
-    fun set(eq: DeviceEq?) {
+    /** The profile in use on this output, as saved (kept while a preview plays). */
+    @Volatile private var saved: DeviceEq? = null
+    /** The profile page's curve heard on the song (request 271), until [endPreview]. */
+    @Volatile var preview: DeviceEq? = null
+        private set
+
+    /** The profile in use on this output ([eq] null = equaliser off); a preview playing stays heard. */
+    fun set(eq: DeviceEq?) { saved = eq; apply(preview ?: eq) }
+    fun startPreview(eq: DeviceEq) { preview = eq; apply(eq) }
+    fun endPreview() { if (preview != null) { preview = null; apply(saved) } }
+
+    private fun apply(eq: DeviceEq?) {
         if (eq == null || (eq.flat && eq.preampDb == 0f)) { snap = Snap(0, FloatArray(0), FloatArray(0), 0f); headroomDb = 0f; return }
         val n = eq.bands
         val l = FloatArray(n) { eq.leftDb(it) }; val r = FloatArray(n) { eq.rightDb(it) }

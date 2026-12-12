@@ -671,30 +671,36 @@ data class DeviceEq(
     val noClip: Boolean = true,
     /** The profile's own preamp, dB (request 263): moves the whole curve. */
     val preampDb: Float = 0f,
+    /** Curve strength, % (request 272): 0 = flat, 100 = as calibrated, 200 = twice as marked — levels and balances together. */
+    val strength: Int = 100,
 ) {
     fun gain(i: Int) = gains.getOrElse(i) { 0f }
     fun balance(i: Int) = bal.getOrElse(i) { 0f }
-    /** Level of band [i] on the left and the right side, dB. */
-    fun leftDb(i: Int) = gain(i) - balance(i).coerceAtLeast(0f)
-    fun rightDb(i: Int) = gain(i) + balance(i).coerceAtMost(0f)
+    /** Level of band [i] on the left and the right side as heard, dB: the curve strength applied, never past ±10 dB. */
+    fun leftDb(i: Int) = ((gain(i) - balance(i).coerceAtLeast(0f)) * strength / 100f).coerceIn(-MAX_DB, MAX_DB)
+    fun rightDb(i: Int) = ((gain(i) + balance(i).coerceAtMost(0f)) * strength / 100f).coerceIn(-MAX_DB, MAX_DB)
+    /** Band [i]'s level as heard (both sides, before the balance), dB. */
+    fun heardDb(i: Int) = (gain(i) * strength / 100f).coerceIn(-MAX_DB, MAX_DB)
     val flat: Boolean get() = (0 until bands).all { gain(it) == 0f && balance(it) == 0f }
 
     fun toJson(): JSONObject = JSONObject().put("on", on).put("bands", bands)
         .put("gains", JSONArray(gains.map { it.toDouble() })).put("bal", JSONArray(bal.map { it.toDouble() }))
-        .put("testDb", testDb.toDouble()).put("noClip", noClip).put("preampDb", preampDb.toDouble())
+        .put("testDb", testDb.toDouble()).put("noClip", noClip).put("preampDb", preampDb.toDouble()).put("strength", strength)
 
     companion object {
         const val MIN_BANDS = 3
         const val MAX_BANDS = 24
-        const val MAX_DB = 20f
-        const val MAX_BAL = 12f
+        /** ±10 dB since 2026-12-12 (request 272, was ±20) — band levels, balances and the preamp. */
+        const val MAX_DB = 10f
+        const val MAX_BAL = 10f
         fun fromJson(o: JSONObject?): DeviceEq {
             if (o == null) return DeviceEq()
             val n = o.optInt("bands", 10).coerceIn(MIN_BANDS, MAX_BANDS)
             fun list(k: String, lim: Float) = o.optJSONArray(k).let { a -> List(n) { i -> (a?.optDouble(i, 0.0) ?: 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-lim, lim) } } }
             return DeviceEq(o.optBoolean("on", true), n, list("gains", MAX_DB), list("bal", MAX_BAL),
                 o.optDouble("testDb", -30.0).toFloat().coerceIn(-60f, -10f), o.optBoolean("noClip", true),
-                o.optDouble("preampDb", 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-MAX_DB, MAX_DB) })
+                o.optDouble("preampDb", 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-MAX_DB, MAX_DB) },
+                o.optInt("strength", 100).coerceIn(0, 200))
         }
     }
 }

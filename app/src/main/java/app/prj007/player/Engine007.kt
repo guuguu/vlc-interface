@@ -350,7 +350,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
     fun open(url: String, startMs: Long, play: Boolean, video: Boolean = false, clipFromMs: Long = -1, clipToMs: Long = -1) {
         radio = false; openGen++; RadioTap.leave()
         isVideo = video
-        player(); resetTracks(video)
+        player(); resetTracks(video); normalSpeed()
         // A track inside a whole-album file (.cue, 2026-12-10 — was libVLC's start / stop times): only that part is
         // played; its times stay counted from the file's start, as the app keeps them.
         clipBase = if (clipFromMs > 0) clipFromMs else 0L
@@ -409,7 +409,7 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
      */
     fun openRadio(url: String, play: Boolean) {
         radio = true; radioResolved = false; lastNp = ""; lastStation = ""; isVideo = false; clipBase = 0L; clipEnd = -1L
-        player(); resetTracks(false)
+        player(); resetTracks(false); normalSpeed()
         val gen = ++openGen
         RadioTap.leave(); RadioTap.overflowed = false; RadioTap.station = url
         // On mobile data an HLS station plays its lowest-bitrate version (data saved); on Wi-Fi the best one.
@@ -552,6 +552,21 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         return (beatWall + k * per) to per
     }
     fun setRate(r: Float) { exo?.setPlaybackSpeed(r.coerceIn(0.25f, 4f)) }
+    /**
+     * Every item starts at normal speed (2026-12-12, request 267 — "pitch accelerated on some songs, the entire song"):
+     * the player keeps its speed from item to item, so a video's 1.25× / 1.5× or a crossfade's 4 % beat-sync nudge left on
+     * this player (the two crossfade players take turns) carried into the next songs. Logged when it happens.
+     */
+    private fun normalSpeed() {
+        val e = exo ?: return
+        val sp = e.playbackParameters.speed
+        if (kotlin.math.abs(sp - 1f) > 0.0005f) {
+            e.setPlaybackSpeed(1f)
+            try { onSpeedFixed?.invoke(sp) } catch (_: Exception) {}
+        }
+    }
+    /** Told when a speed left from before was set back to 1× (Sound engine log). */
+    var onSpeedFixed: ((Float) -> Unit)? = null
     val rate: Float get() = exo?.playbackParameters?.speed ?: 1f
     fun release() { stopTicks(); RadioTap.leave(); exo?.release(); exo = null }
 

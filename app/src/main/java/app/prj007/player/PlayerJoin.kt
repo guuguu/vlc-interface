@@ -206,9 +206,10 @@ internal fun PlayerController.beatNudge(b: Engine007, lead: Long, beatWall: Long
     if (m3Cur !== b || !b.isPlaying || kotlin.math.abs(b.rate - 1f) > 0.001f) return
     val want = lead + (nowMs() - beatWall)
     val err = b.time - want
-    if (kotlin.math.abs(err) < 25 || kotlin.math.abs(err) > 400) return
+    if (kotlin.math.abs(err) < 25 || kotlin.math.abs(err) > 80) return     // 4 % for at most 2 s (was up to 10 s)
     b.setRate(if (err > 0) 0.96f else 1.04f)
-    main.postDelayed({ if (kotlin.math.abs(b.rate - 1f) < 0.05f) b.setRate(1f) }, kotlin.math.abs(err) * 25)
+    // Back to 1× after the catch-up (at most 2 s), whatever happened meanwhile (267: never left on for the song).
+    main.postDelayed({ if (kotlin.math.abs(b.rate - 1f) in 0.001f..0.05f) b.setRate(1f) }, (kotlin.math.abs(err) * 25).coerceAtMost(2_000))
 }
 
 /**

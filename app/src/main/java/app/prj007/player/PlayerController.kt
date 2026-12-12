@@ -310,7 +310,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
     internal fun makeM3(): Engine007 {
         m3Made = true
         val gate = M3Gate()
-        return Engine007(context, gate).also { gate.e = it; if (m3DevId > 0) it.preferDevice(m3DevId) }
+        return Engine007(context, gate).also { e ->
+            gate.e = e; if (m3DevId > 0) e.preferDevice(m3DevId)
+            e.onSpeedFixed = { sp -> ServerLog.log("sound-engine", "engine007", "speed", "", false,
+                "Speed ${"%.2f".format(java.util.Locale.US, sp)}× left on the player from before — set back to 1× for \"${_state.value.item?.title ?: "?"}\"") }
+        }
     }
     /** Both players (the spare only once made). */
     private fun m3Each(f: (Engine007) -> Unit) { m3Cur?.let(f); m3Spare?.let(f) }
