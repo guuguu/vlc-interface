@@ -100,13 +100,15 @@ object UserEqTarget {
     @Volatile var headroomDb = 0f
         private set
 
+    /** The profile in use on this output ([eq] null = equaliser off). */
     fun set(eq: DeviceEq?) {
-        if (eq == null || !eq.on || eq.flat) { snap = Snap(0, FloatArray(0), FloatArray(0), 0f); headroomDb = 0f; return }
+        if (eq == null || (eq.flat && eq.preampDb == 0f)) { snap = Snap(0, FloatArray(0), FloatArray(0), 0f); headroomDb = 0f; return }
         val n = eq.bands
         val l = FloatArray(n) { eq.leftDb(it) }; val r = FloatArray(n) { eq.rightDb(it) }
-        val pre = if (eq.noClip) -maxOf(0f, EqBands.peak(l), EqBands.peak(r)) else 0f
-        headroomDb = pre
-        snap = Snap(n, l, r, pre)
+        // The profile's preamp moves the whole curve; Headroom then lowers what would still go over 0 dB.
+        val head = if (eq.noClip) -maxOf(0f, maxOf(EqBands.peak(l), EqBands.peak(r)) + eq.preampDb) else 0f
+        headroomDb = head
+        snap = Snap(n, l, r, eq.preampDb + head)
     }
 }
 
@@ -180,6 +182,9 @@ object EqNoise {
     @Volatile private var leftDb = 0f
     @Volatile private var rightDb = 0f
     @Volatile private var gen = 0
+    /** Whole-range check (request 263): white noise over 20 Hz – 20 kHz through the curve on the page (per side). */
+    @Volatile private var curve: Pair<FloatArray, FloatArray>? = null
+    @Volatile private var curveGen = 0
     @Volatile private var run = false
     private var thread: Thread? = null
     private val lock = Object()
@@ -189,6 +194,18 @@ object EqNoise {
         testDb = test; leftDb = l; rightDb = r
         if (isBand != band || low != lo || high != hi) { band = isBand; lo = low; hi = high; gen++ }
     }
+
+    /** Whole range through [l] / [r] (dB per band) plus [pre] dB; null = back to the plain test noise. */
+    fun setCurve(l: FloatArray?, r: FloatArray?, pre: Float) {
+        val c = curve
+        if (l == null || r == null) { if (c != null) { curve = null; curveGen++; gen++ }; return }
+        val lp = l.copyOf(); val rp = r.copyOf()
+        if (c == null || !c.first.contentEquals(lp) || !c.second.contentEquals(rp) || curvePre != pre) {
+            curvePre = pre; curve = lp to rp; curveGen++
+            if (c == null) gen++                         // whole range now: the band filter crosses over to the full one
+        }
+    }
+    @Volatile private var curvePre = 0f
 
     fun play() {
         synchronized(lock) {
@@ -238,6 +255,26 @@ object EqNoise {
         }
     }
 
+    /** The page's curve on one side: peaking filters at 48 kHz, as engine007 uses. */
+    private class CurveSide(g: FloatArray) {
+        val n = g.size; val c = Array(n) { FloatArray(5) }; val z = Array(n) { FloatArray(2) }; val on = BooleanArray(n)
+        init { update(g) }
+        /** New levels, the filters' state kept (no click while a slider moves). */
+        fun update(g: FloatArray) { val q = EqBands.q(n); for (i in 0 until n) { on[i] = abs(g[i]) > 0.001f; if (on[i]) EqBands.peaking(c[i], EqBands.centre(i, n), q, g[i], SR) else z[i].fill(0f) } }
+        fun step(x0: Float): Float {
+            var x = x0
+            for (i in 0 until n) {
+                if (!on[i]) continue
+                val q = c[i]; val zz = z[i]
+                val y = q[0] * x + zz[0]
+                zz[0] = q[1] * x - q[3] * y + zz[1]
+                zz[1] = q[2] * x - q[4] * y
+                x = y
+            }
+            return x
+        }
+    }
+
     private fun soft(x: Float): Float {
         val a = abs(x); if (a <= 0.9f) return x
         val y = 0.9f + 0.1f * kotlin.math.tanh(((a - 0.9f) / 0.1f).toDouble()).toFloat()
@@ -258,13 +295,14 @@ object EqNoise {
         var cur: Chain? = null; var old: Chain? = null
         var xf = 0; val xfLen = 2048
         var aL = 0f; var aR = 0f                    // amplitudes now (glide to the targets: no clicks)
+        var sideL: CurveSide? = null; var sideR: CurveSide? = null; var usedCurve = -1
         val k = 1f - kotlin.math.exp(-1f / (0.02f * SR))
         try {
             track.play()
             while (run) {
                 if (!playing.value) {
                     // Fade out, then wait (the track paused) until play / stop.
-                    if (aL > 1e-4f || aR > 1e-4f) { fill(buf, rnd, cur, old, 0, 0f, 0f, k, aL, aR).let { aL = it.first; aR = it.second }; track.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING); continue }
+                    if (aL > 1e-4f || aR > 1e-4f) { fill(buf, rnd, cur, old, 0, 0f, 0f, k, aL, aR, sideL, sideR).let { aL = it.first; aR = it.second }; track.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING); continue }
                     track.pause()
                     synchronized(lock) { while (run && !playing.value) lock.wait(1000) }
                     if (!run) break
@@ -272,11 +310,20 @@ object EqNoise {
                 }
                 val g = gen
                 if (g != usedGen) {
-                    old = cur; cur = Chain(lo, hi, !band); usedGen = g; xf = if (old != null) xfLen else 0
+                    old = cur; cur = Chain(lo, hi, !band || curve != null); usedGen = g; xf = if (old != null) xfLen else 0
+                }
+                val cv = curve
+                if (cv == null) { sideL = null; sideR = null }
+                else if (curveGen != usedCurve || sideL == null) {
+                    val sl = sideL; val sr = sideR
+                    if (sl != null && sr != null && sl.n == cv.first.size) { sl.update(cv.first); sr.update(cv.second) }
+                    else { sideL = CurveSide(cv.first); sideR = CurveSide(cv.second) }
+                    usedCurve = curveGen
                 }
                 val base = 10f.pow(testDb / 20f)
-                val tL = base * 10f.pow(leftDb / 20f); val tR = base * 10f.pow(rightDb / 20f)
-                val r = fill(buf, rnd, cur, if (xf > 0) old else null, xf, tL, tR, k, aL, aR)
+                val tL = if (cv != null) base * 10f.pow(curvePre / 20f) else base * 10f.pow(leftDb / 20f)
+                val tR = if (cv != null) base * 10f.pow(curvePre / 20f) else base * 10f.pow(rightDb / 20f)
+                val r = fill(buf, rnd, cur, if (xf > 0) old else null, xf, tL, tR, k, aL, aR, sideL, sideR)
                 aL = r.first; aR = r.second
                 if (xf > 0) { xf = (xf - buf.size / 2).coerceAtLeast(0); if (xf == 0) old = null }
                 track.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
@@ -291,7 +338,7 @@ object EqNoise {
 
     /** One block: noise through the filter (crossing over from [old] while [xf] > 0), at the gliding amplitudes. */
     private fun fill(buf: FloatArray, rnd: java.util.Random, cur: Chain?, old: Chain?, xf: Int, tL: Float, tR: Float, k: Float,
-                     aL0: Float, aR0: Float): Pair<Float, Float> {
+                     aL0: Float, aR0: Float, sL: CurveSide? = null, sR: CurveSide? = null): Pair<Float, Float> {
         var aL = aL0; var aR = aR0
         val frames = buf.size / 2
         for (i in 0 until frames) {
@@ -302,7 +349,8 @@ object EqNoise {
                 y = y * (1f - t) + old.step(x) * t
             }
             aL += (tL - aL) * k; aR += (tR - aR) * k
-            buf[i * 2] = soft(y * aL); buf[i * 2 + 1] = soft(y * aR)
+            val yl = sL?.step(y) ?: y; val yr = sR?.step(y) ?: y
+            buf[i * 2] = soft(yl * aL); buf[i * 2 + 1] = soft(yr * aR)
         }
         return aL to aR
     }

@@ -608,9 +608,54 @@ data class AppState(
     val deviceTreble: Map<String, Float> = emptyMap(),
     /** output device name -> extra Loudness (−15 … +15, the players' Loudness scale), added to the sound only (11:43) */
     val deviceLoud: Map<String, Float> = emptyMap(),
-    /** output device name -> its calibrated equaliser (2026-12-11 22:40, request 262) */
+    /** 0.11.0's single equaliser per device (request 262): read from older files only, turned into a profile at start. */
     val deviceEq: Map<String, DeviceEq> = emptyMap(),
+    /** output device name -> its equaliser profiles (up to 20) and the one in use (request 263) */
+    val eqSets: Map<String, DeviceEqSet> = emptyMap(),
+    /** The user name last written in an equaliser profile's name (filled in next time). */
+    val eqUser: String = "",
 )
+
+/**
+ * One equaliser profile of an output device (request 263, 2026-12-11 23:58): named
+ * "order number / user name / phone volume when made / linear · bassy · highs" (e.g. 01/george/+75%/linear) — the
+ * option is only a name.
+ */
+data class EqProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val num: Int = 1,
+    val user: String = "",
+    val volPct: Int = 0,
+    val kind: String = "linear",
+    val eq: DeviceEq = DeviceEq(),
+) {
+    val name: String get() = nameOf(num, user, volPct, kind)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("num", num).put("user", user).put("volPct", volPct).put("kind", kind).put("eq", eq.toJson())
+    companion object {
+        val KINDS = listOf("linear", "bassy", "highs")
+        fun nameOf(num: Int, user: String, volPct: Int, kind: String) = String.format(java.util.Locale.US, "%02d/%s/+%d%%/%s", num, user.trim(), volPct, kind)
+        fun fromJson(o: JSONObject) = EqProfile(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optInt("num", 1).coerceIn(1, 99),
+            o.optString("user"), o.optInt("volPct", 0).coerceIn(0, 100), o.optString("kind", "linear").let { if (it in KINDS) it else "linear" },
+            DeviceEq.fromJson(o.optJSONObject("eq")))
+    }
+}
+
+/** An output device's equaliser profiles; [active] = the id of the one in use ("" = equaliser off). */
+data class DeviceEqSet(val profiles: List<EqProfile> = emptyList(), val active: String = "") {
+    val activeProfile: EqProfile? get() = profiles.firstOrNull { it.id == active }
+    /** The lowest order number not taken (1 … 20), 0 when the device has its 20 profiles. */
+    fun freeNum(): Int = (1..MAX).firstOrNull { n -> profiles.none { it.num == n } } ?: 0
+    fun toJson(): JSONObject = JSONObject().put("active", active).put("profiles", JSONArray(profiles.sortedBy { it.num }.map { it.toJson() }))
+    companion object {
+        const val MAX = 20
+        fun fromJson(o: JSONObject?): DeviceEqSet {
+            if (o == null) return DeviceEqSet()
+            val a = o.optJSONArray("profiles") ?: JSONArray()
+            val ps = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { j -> EqProfile.fromJson(j) } }.take(MAX)
+            return DeviceEqSet(ps, o.optString("active").takeIf { id -> ps.any { it.id == id } } ?: "")
+        }
+    }
+}
 
 /**
  * One output device's equaliser (request 262): [bands] bands (3 … 24) spread over 20 Hz – 20 kHz in equal musical steps,
@@ -624,6 +669,8 @@ data class DeviceEq(
     val bal: List<Float> = List(10) { 0f },
     val testDb: Float = -30f,
     val noClip: Boolean = true,
+    /** The profile's own preamp, dB (request 263): moves the whole curve. */
+    val preampDb: Float = 0f,
 ) {
     fun gain(i: Int) = gains.getOrElse(i) { 0f }
     fun balance(i: Int) = bal.getOrElse(i) { 0f }
@@ -634,7 +681,7 @@ data class DeviceEq(
 
     fun toJson(): JSONObject = JSONObject().put("on", on).put("bands", bands)
         .put("gains", JSONArray(gains.map { it.toDouble() })).put("bal", JSONArray(bal.map { it.toDouble() }))
-        .put("testDb", testDb.toDouble()).put("noClip", noClip)
+        .put("testDb", testDb.toDouble()).put("noClip", noClip).put("preampDb", preampDb.toDouble())
 
     companion object {
         const val MIN_BANDS = 3
@@ -646,7 +693,8 @@ data class DeviceEq(
             val n = o.optInt("bands", 10).coerceIn(MIN_BANDS, MAX_BANDS)
             fun list(k: String, lim: Float) = o.optJSONArray(k).let { a -> List(n) { i -> (a?.optDouble(i, 0.0) ?: 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-lim, lim) } } }
             return DeviceEq(o.optBoolean("on", true), n, list("gains", MAX_DB), list("bal", MAX_BAL),
-                o.optDouble("testDb", -30.0).toFloat().coerceIn(-60f, -10f), o.optBoolean("noClip", true))
+                o.optDouble("testDb", -30.0).toFloat().coerceIn(-60f, -10f), o.optBoolean("noClip", true),
+                o.optDouble("preampDb", 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-MAX_DB, MAX_DB) })
         }
     }
 }

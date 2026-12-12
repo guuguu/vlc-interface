@@ -112,7 +112,7 @@ fun BackupScreen(nav: Navigator) {
         ExportCat.VIS to "patterns",
         ExportCat.SUBS to "${st.subOffsets.size + st.audioOffsets.size} offsets",
         ExportCat.RESUME to "${st.recent.size} files",
-        ExportCat.DEVICES to "${(st.devicePreamp.keys + st.deviceBalance.keys + st.deviceLoudFrom.keys + st.deviceTreble.keys + st.deviceLoud.keys + st.deviceEq.keys).size} devices",
+        ExportCat.DEVICES to "${(st.devicePreamp.keys + st.deviceBalance.keys + st.deviceLoudFrom.keys + st.deviceTreble.keys + st.deviceLoud.keys + st.eqSets.keys).size} devices",
         ExportCat.PLEX to app.prj007.sources.plex.Plex.state.value.let { if (it.signedIn) it.server?.name ?: "signed in" else "not signed in" },
     )
     val scroll = rememberScrollState()

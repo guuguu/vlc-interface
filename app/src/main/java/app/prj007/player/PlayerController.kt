@@ -599,7 +599,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             total = minOf(total, -20f * log10(rgPeak))
         lastTotalDb = total
         // The output device's calibrated equaliser (request 262): every engine007 player follows it at once.
-        UserEqTarget.set(st.deviceEq[dev])
+        UserEqTarget.set(st.eqSets[dev]?.activeProfile?.eq)
         val bal = (st.deviceBalance[dev] ?: 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
@@ -703,7 +703,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             append("Treble band ${set.trebleType} ${set.trebleHz} Hz ±${"%.0f".format(java.util.Locale.US, set.trebleMaxDb)} dB, flatten ${set.trebleFlatPct} %\n")
             append("Output \"$dev\": Preamp ${db(st.devicePreamp[dev] ?: 0f)}, Loudness ${"%+.1f".format(java.util.Locale.US, st.deviceLoud[dev] ?: 0f)}, ")
             append("Treble ${"%+.1f".format(java.util.Locale.US, st.deviceTreble[dev] ?: 0f)}, Loudness flat from ${st.deviceLoudFrom[dev] ?: 50} %, Balance ${st.deviceBalance[dev] ?: 0}\n")
-            st.deviceEq[dev]?.let { e -> append("Equaliser \"$dev\": ${if (e.on && !e.flat) "${e.bands} bands, clipping headroom ${db(UserEqTarget.headroomDb)}" else "off"}\n") }
+            append("Equaliser \"$dev\": ${st.eqSets[dev]?.activeProfile?.let { p -> "${p.name}, ${p.eq.bands} bands, preamp ${db(p.eq.preampDb)}, headroom ${db(UserEqTarget.headroomDb)}" } ?: "off"}\n")
             append("Total gain now ${db(lastTotalDb)}, phone volume ${try { am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) } catch (_: Exception) { -1 }} %")
         }
         ServerLog.log("sound-engine", "clip", "AAudio", "", false, msg, detail)
@@ -819,8 +819,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (loudComp != 0f) r += "Level made up for the output's Loudness" to db(loudComp)
         r += "Total digital level now" to db(lastTotalDb) + (if (lastTotalDb > 0f) " — above 0 dB: the limiter catches the peaks" else "")
         r += "Balance of this output" to (st.deviceBalance[dev] ?: 0).let { if (it == 0) "centre" else if (it < 0) "left $it" else "right $it" }
-        r += "Equaliser of this output" to (st.deviceEq[dev]?.takeIf { it.on && !it.flat }?.let { e ->
-            "${e.bands} bands" + (if (UserEqTarget.headroomDb < 0f) ", lowered ${db(UserEqTarget.headroomDb)} to prevent clipping" else "") } ?: "off")
+        r += "Equaliser of this output" to (st.eqSets[dev]?.activeProfile?.let { p ->
+            "${p.name} · ${p.eq.bands} bands · preamp ${db(p.eq.preampDb)}" + (if (UserEqTarget.headroomDb < 0f) ", lowered ${db(UserEqTarget.headroomDb)} to prevent clipping" else "") } ?: "off")
         // Tone.
         r += "Tone sliders" to if (set.toneSliders) "on" else "off (the player's Loudness / Treble / Preamp do nothing)"
         val devLoud = st.deviceLoud[dev] ?: 0f; val devTr = st.deviceTreble[dev] ?: 0f

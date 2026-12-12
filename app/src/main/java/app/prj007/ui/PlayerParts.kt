@@ -214,11 +214,11 @@ fun Modifier.keepWhenHidden(hidden: Boolean): Modifier = this.layout { m, c ->
 
 
 /** Player rows (Look → "Order of the player rows"); sideways the picture and title stay on the left side. */
-val PLAYER_SONG_ROWS = listOf("picture", "title", "position", "buttons", "tone", "from", "playnext", "extra", "upnext")
-val PLAYER_RADIO_ROWS = listOf("picture", "title", "buttons", "tone", "from", "extra", "upnext")
+val PLAYER_SONG_ROWS = listOf("picture", "title", "position", "buttons", "tone", "from", "eq", "playnext", "extra", "upnext")
+val PLAYER_RADIO_ROWS = listOf("picture", "title", "buttons", "tone", "from", "eq", "extra", "upnext")
 val PLAYER_LEFT_ROWS = setOf("picture", "title")
 val PLAYER_ROW_NAMES = mapOf("picture" to "Picture / clock", "title" to "Title", "position" to "Position bar",
-    "buttons" to "Buttons", "tone" to "Tone sliders", "from" to "Playing from", "playnext" to "Play next…",
+    "buttons" to "Buttons", "tone" to "Tone sliders", "from" to "Playing from", "eq" to "Equaliser profile", "playnext" to "Play next…",
     "extra" to "Extra buttons", "upnext" to "Up next / stations")
 
 /** The rows shown on the player, in their order. */

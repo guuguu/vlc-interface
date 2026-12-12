@@ -526,6 +526,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
             Pill("☰  $fromLabel", filled = true, modifier = Modifier.fillMaxWidth()) { originPick = true }
             if (originPick) OriginPickDialog(fromLabel, onOpen = { originPick = false; openOrigin(nav) }, onDismiss = { originPick = false })
             }
+            val rowEq: @Composable () -> Unit = { EqPlayerButton(nav) }
             val rowPlayNext: @Composable () -> Unit = {
             // Search all songs; the one picked plays next (inserted after the current song), window closes by itself.
             if (!radio) Pill("♪  Play next…", modifier = Modifier.fillMaxWidth()) { playNextPick = true }
@@ -657,6 +658,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 "buttons" -> rowButtons()
                 "tone" -> rowTone()
                 "from" -> rowFrom()
+                "eq" -> rowEq()
                 "playnext" -> rowPlayNext()
                 "extra" -> rowExtra()
                 "upnext" -> rowUpNext()

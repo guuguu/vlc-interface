@@ -170,6 +170,8 @@ class App : Application() {
         try { app.prj007.alarm.ClockTimer.load(this); app.prj007.alarm.ClockTimer.rearm(this) } catch (_: Exception) {}
         if (app.prj007.alarm.Alarms.active.isNotEmpty()) app.prj007.alarm.AlarmEngine.guardCheck(this)
         app.prj007.sources.net.VpnLink.init(this)          // home NAS over a VPN (ZeroTier …)   // radio: keeps the playing station ready to save songs
+        // 0.11.0's equaliser per device becomes its first profile, named generic (request 263).
+        try { app.prj007.player.EqProfiles.migrate() } catch (_: Exception) {}
         player.currentOutputName = output.active?.name ?: ""
         // Started in the background with nothing to do (13:20): no screen opened, nothing played, no alarm ringing / snoozed,
         // no screen saver, no ReplayGain scan, no radio recording — after 90 s the process ends itself (logged). Alarms still
