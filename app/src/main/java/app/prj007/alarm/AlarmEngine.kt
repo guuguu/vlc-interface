@@ -41,6 +41,7 @@ import android.provider.MediaStore
 import app.prj007.App
 import app.prj007.R
 import app.prj007.ui.knownMusicRoot
+import app.prj007.player.QueueKeeper
 import app.prj007.player.NativeAudio
 import app.prj007.data.ServerLog
 import app.prj007.player.OutputKind
@@ -241,7 +242,7 @@ object AlarmEngine {
                 if (url.isEmpty()) false else {
                     player.alarmLive = true   // live: no network buffer
                     // An alarm ringing with a station overrules "songs player after Exit / a phone restart" (266).
-                    app.prj007.player.QueueKeeper.radioByAlarm(App.instance)
+                    QueueKeeper.radioByAlarm(App.instance)
                     player.playQueue(listOf(PlayItem(url, name.ifEmpty { "Radio" }, isRadio = true)), 0, Origin("radio", "", url, name), keepOrder = true)
                     true
                 }
