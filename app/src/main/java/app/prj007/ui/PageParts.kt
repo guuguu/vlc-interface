@@ -101,8 +101,12 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     if (rc.hasWork() && !rc.exiting.value) { rc.finishThen { exitApp(restart, keepNotice, keepSaver) }; return }
     // The sleep timer (2026-12-06): the app's clock screen saver stays — it isn't switched off, and while it shows, the
     // app's process lives on (everything else closed) until the screen saver ends; Android's own one doesn't take over.
-    val saverStays = keepSaver && app.prj007.alarm.ClockDream.on
     val a = app.prj007.App.instance
+    // 2026-12-12 09:26 ("sleep timer didn't keep the screensaver active when phone was on charge"): the screen saver didn't
+    // show yet (the player was on screen, kept on) — the app closed and the phone was left on its home screen. Now, on
+    // charge with the app's clock chosen as screen saver and the app on screen, the screen saver is started at once.
+    val startSaver = keepSaver && !app.prj007.alarm.ClockDream.on && app.prj007.alarm.ClockDream.shouldShowNow(a)
+    val saverStays = keepSaver && (app.prj007.alarm.ClockDream.on || startSaver)
     // Exit / Restart the app: the next start is a fresh one — the Start volume is set right before the first sound
     // (2026-12-08 21:08: after Exit too, whatever was set meanwhile).
     a.exiting = true
@@ -151,7 +155,7 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
         android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
     fun clearNotes() = try {
         val nm = a.getSystemService(android.app.NotificationManager::class.java)
-        val keep = setOf("alarm_next_quiet", "alarm_ring_quiet", "alarm_ring_led_quiet", "alarm_watch_quiet") + if (keepNotice) setOf("sleep_quiet") else emptySet()
+        val keep = setOf("alarm_next_quiet", "alarm_ring_quiet", "alarm_ring_led_quiet", "alarm_watch_quiet") + if (keepNotice) setOf("sleep_quiet", "sleep_low") else emptySet()
         nm.activeNotifications.filter { it.notification.channelId !in keep && !it.notification.channelId.orEmpty().startsWith("alarm") }.forEach { nm.cancel(it.tag, it.id) }
     } catch (_: Exception) {}
     clearNotes()
@@ -162,6 +166,19 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
         act.startActivity(android.content.Intent(act, app.prj007.RestartActivity::class.java)
             .putExtra(app.prj007.RestartActivity.EXTRA_PID, android.os.Process.myPid())
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        return
+    }
+    if (startSaver) {
+        app.prj007.alarm.ClockDream.endAfter = true
+        // Started from the app's own screen while it's still in front (Android lets only the app in front open it).
+        val ok = app.prj007.alarm.ClockDream.startNow(act ?: a)
+        app.prj007.data.ServerLog.log("player", "sleep", "", "", ok,
+            if (ok) "Sleep timer on charge: the clock screen saver started" else "Sleep timer on charge: the screen saver couldn't be started — the phone starts it when the screen times out")
+        // The app's screen goes once the screen saver covers it (or after 1.5 s).
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { act?.finishAndRemoveTask() } catch (_: Exception) {} }, 1500)
+        // Not showing within 2 min (not started, screen turned off by hand …): the process ends as after any Exit.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!app.prj007.alarm.ClockDream.on && app.prj007.MainActivity.instance == null) app.prj007.BgStartNote.killSelf() }, 120_000)
         return
     }
     act?.finishAndRemoveTask()

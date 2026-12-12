@@ -2651,9 +2651,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         try { ePause() } catch (_: Exception) {}
         try {
             val nm = context.getSystemService(android.app.NotificationManager::class.java)
-            nm.createNotificationChannel(android.app.NotificationChannel("sleep_quiet", "Sleep timer", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false) })
+            // Low importance (2026-12-12): no screen wake for it, so the screen saver isn't ended by its own notice.
+            nm.createNotificationChannel(android.app.NotificationChannel("sleep_low", "Sleep timer", android.app.NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
+            try { nm.deleteNotificationChannel("sleep_quiet") } catch (_: Exception) {}
             val t = app.prj007.util.Fmt.at("HH:mm", now)
-            nm.notify(7301, android.app.Notification.Builder(context, "sleep_quiet").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            nm.notify(7301, android.app.Notification.Builder(context, "sleep_low").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Sleep").setContentText("Player closed by sleep timer at $t").setAutoCancel(true).build())
         } catch (_: Exception) {}
         main.postDelayed({ app.prj007.ui.exitApp(keepNotice = true, keepSaver = true) }, 250)

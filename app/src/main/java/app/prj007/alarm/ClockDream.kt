@@ -102,6 +102,31 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             return Status(available, chosen, enabled, charging)
         }
 
+        /** On charge (plugged), this clock chosen as the screen saver, and the app's screen in front now. */
+        fun shouldShowNow(ctx: Context): Boolean {
+            val plugged = try {
+                ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            } catch (_: Exception) { 0 }
+            if (plugged == 0) return false
+            val st = status(ctx)
+            if (st.chosen == false || st.enabled == false) return false
+            val act = app.prj007.MainActivity.instance ?: return false
+            return act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+
+        /** Starts the phone's screen saver now (Android's "Start now"); false when the phone has no way to. */
+        fun startNow(ctx: Context): Boolean {
+            val tries = listOf(
+                Intent(Intent.ACTION_MAIN).setClassName("com.android.systemui", "com.android.systemui.Somnambulator"),
+                Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.DESK_DOCK").setPackage("com.android.systemui"),
+            )
+            for (i in tries) try {
+                if (ctx.packageManager.resolveActivity(i, 0) == null) continue
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true
+            } catch (_: Exception) {}
+            return false
+        }
+
         fun open(ctx: Context) {
             try { ctx.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }
