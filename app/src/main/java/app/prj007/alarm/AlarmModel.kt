@@ -51,7 +51,6 @@ data class Alarm(
     val ledColor: Int? = null,
 ) {
     /** Used up: rang once (or its dates are over) and not switched on again — shown in History, not in front of the player. */
-    val inHistory: Boolean get() = used > 0L && !on
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("on", on).put("name", name).put("hour", hour).put("minute", minute)
         .put("days", days).put("date", date).put("mode", mode).put("dates", JSONArray(dates)).put("source", source).put("playlistId", playlistId).put("stationUrl", stationUrl).put("stationName", stationName).put("fallbackUrl", fallbackUrl).put("fallbackName", fallbackName)

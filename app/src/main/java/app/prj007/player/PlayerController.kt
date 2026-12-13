@@ -1314,7 +1314,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
     fun syncPicture() { _state.value.item?.let { loadPictureForFile(it) } }
 
     /** Settings → Sound engine (old choice app / libVLC): engine007 is the only engine now; the sound settings again. */
-    fun applySoundEngine() { applySoundChain() }
 
     // ---------- audio focus + "headphones unplugged" ----------
 
@@ -1377,7 +1376,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     /** Kept for its callers: engine007 logs in through the app's own SMB / SFTP clients (no engine log-in pop-ups). */
     @Suppress("UNUSED_PARAMETER")
-    fun setCredentials(user: String, pass: String) {}
 
     // ---------- queue ----------
 

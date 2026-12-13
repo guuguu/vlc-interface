@@ -60,12 +60,10 @@ object VideoAuto {
 
     /** Decoder chosen by hand for this file, or "" (Automatic / the general setting). */
     fun manualDecoder(uri: String) = str(uri, "dec")
-    fun manualDeinterlace(uri: String) = str(uri, "di")
 
     fun software(uri: String): Boolean = rec(uri).optBoolean("swA", false)
     fun markSoftware(uri: String) = edit(uri) { it.put("swA", true) }
 
-    private fun ext(uri: String) = uri.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
 
     /** Deinterlace this file? Known from an earlier play, else guessed from the file type. */
 

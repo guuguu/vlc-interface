@@ -428,26 +428,4 @@ object SoundCheck {
         return DecMatch(n, maxD, diffs * 100.0 / (n * 2.0), if (s2 > 0) sqrt(e2 / s2) else 0.0)
     }
 
-    class EngMatch(val identical: Boolean, val levelOnly: Boolean, val gain: Double, val residual: Double)
-
-    /** Engine output vs its input (same rate): out[n + 63] against in[n] / 32768 — the limiter's look-ahead delay. */
-    private fun compareEngine(inp: ShortArray, inN: Int, out: FloatArray, outN: Int): EngMatch {
-        val d = 63
-        val n = minOf(inN, outN - d)
-        if (n <= 0) return EngMatch(false, false, 0.0, 1.0)
-        var exact = true; var xy = 0.0; var xx = 0.0
-        for (k in 0 until n) for (c in 0 until 2) {
-            val x = inp[k * 2 + c] / 32768.0; val y = out[(k + d) * 2 + c].toDouble()
-            if (y != (inp[k * 2 + c] / 32768f).toDouble()) exact = false
-            xy += x * y; xx += x * x
-        }
-        val g = if (xx > 0) xy / xx else 0.0
-        var r2 = 0.0; var s2 = 0.0
-        for (k in 0 until n) for (c in 0 until 2) {
-            val x = inp[k * 2 + c] / 32768.0; val y = out[(k + d) * 2 + c].toDouble()
-            r2 += (y - g * x) * (y - g * x); s2 += (g * x) * (g * x)
-        }
-        val res = if (s2 > 0) sqrt(r2 / s2) else 0.0
-        return EngMatch(exact, !exact && res < 1e-5, g, res)
-    }
 }

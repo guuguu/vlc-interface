@@ -17,7 +17,6 @@ object NativeAudio {
         private set
 
     private external fun setGains(left: Float, right: Float, limiter: Boolean)
-    private external fun setGainsEq(left: Float, right: Float, limiter: Boolean, eq: FloatArray)
     private external fun readPeaks(out: FloatArray)
     private external fun readBands(out: FloatArray)
     private external fun setBands(lo: Float, hi: Float)
@@ -27,20 +26,6 @@ object NativeAudio {
     private external fun reroute()
     private external fun setDevice(id: Int)
     private external fun setAppVolume(v: Float)
-    private external fun setTrebleBand(type: Int, hz: Float, width: Float)
-    private external fun captureStart(seconds: Int): Boolean
-    private external fun captureInfo(out: LongArray)
-    private external fun captureRead(input: ShortArray, output: FloatArray)
-    /** Sound check: capture [seconds] of the engine's input (from libVLC) and output (to Android). */
-    fun capture(seconds: Int): Boolean = active && try { captureStart(seconds) } catch (_: Throwable) { false }
-    /** [armed, input frames, output frames, limiter frames, src rate, device rate, eq on, treble on, gainL, gainR, app vol, libVLC vol (×1e6)] */
-    fun captureState(): LongArray? = try { LongArray(12).also { captureInfo(it) } } catch (_: Throwable) { null }
-    fun captureTake(inFrames: Int, outFrames: Int): Pair<ShortArray, FloatArray>? = try {
-        val a = ShortArray(inFrames * 2); val b = FloatArray(outFrames * 2); captureRead(a, b); a to b
-    } catch (_: Throwable) { null }
-    /** Treble band shape: shelf (0) or peak (1), frequency, slope or Q (Settings → Audio → Treble band). */
-    fun trebleBand(peak: Boolean, hz: Float, width: Float) { if (active) try { setTrebleBand(if (peak) 1 else 0, hz, width) } catch (_: Throwable) {} }
-    private external fun setDeep(on: Boolean)
     private external fun clearBuffer()
     private external fun setPreferredRate(hz: Int)
     private external fun setVisAhead(ms: Int)
@@ -65,7 +50,6 @@ object NativeAudio {
     fun clear() { if (active) try { clearBuffer() } catch (_: Throwable) {} }
 
     /** Music: biggest output buffer (steady Bluetooth); video: normal buffer (picture and sound in step). */
-    fun deepBuffer(on: Boolean) { if (active) try { setDeep(on) } catch (_: Throwable) {} }
 
     /** App volume (0…2, 1 = unchanged) for the device the app plays on by itself. */
     fun appVolume(v: Float) { if (active) try { setAppVolume(v) } catch (_: Throwable) {} }
@@ -108,14 +92,8 @@ object NativeAudio {
             if (a[14] == 0L) -1L else (a[15] - a[14]) / 1000, a[16], a[17] / 1e6f, a[18]) } catch (_: Throwable) { null }
     }
 
-    /** Gives up on our output for this run; the player then uses libVLC's own output. */
-    fun markFailed(why: String) { failed = true; reason = why }
-    /** Lets the app output be tried again (chosen again in Settings). */
-    fun resetFailed() { failed = false; reason = "" }
 
     fun gains(left: Float, right: Float, limiter: Boolean) { if (active) setGains(left, right, limiter) }
-    /** Level and tone (10 band gains, dB) in one go: they change together, gliding, in the app's own output. */
-    fun gainsEq(left: Float, right: Float, limiter: Boolean, eq: FloatArray) { if (active) setGainsEq(left, right, limiter, eq) }
 
     /** Left/right peak (0..1) of what is being heard right now. */
     /** Visualisation: RMS of the lower / upper part of the frequency range followed (0 when not active). */
