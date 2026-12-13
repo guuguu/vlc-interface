@@ -499,5 +499,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done, not built (waits for "prj007 full apk")
 296. **2026-12-13 22:16 — "i want the player front with clock and song/radio station scrolling on the right side"** (what should show after the sleep timer, instead of only the clock).
     - 22:17: "the one activated when i am double click the clock front" — the player's full-screen clock (ClockFullScreen: the clock as big as the screen, walking against burn-in, Night dimming, the song / station name gliding beside it, screen kept on). It exists: no mock-up needed.
-    - 23:13: "if exit the app is chosen, then use the clock screesaver from the app, if stop the music is chosen, keep that screen continuously on" — Exit the app: the clock screen saver (as 293 does); Stop playing: the full-screen clock opens and stays on. To confirm: on charge only (proposed; on battery the screen times out as usual).
+    - 23:13: "if exit the app is chosen, then use the clock screesaver from the app, if stop the music is chosen, keep that screen continuously on" — Exit the app: the clock screen saver (as 293 does); Stop playing: the full-screen clock opens and stays on. 23:14: on charge only (on battery the screen times out as usual).
     — noted, waits for "go"
