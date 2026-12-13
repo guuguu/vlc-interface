@@ -462,6 +462,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Done: DeviceEq.freqs (centres placed by hand) and DeviceEq.qs (typed Q, 0 = calculated); up to 60 bands; table Band / Centre / Level / Q / Balance, a centre tapped = move (1 Hz, ±1/10/100) or delete (3 at least), "+ Add a band"; same frequency refused; calculated Q from the neighbours; Bands slider 3 … 60 ("custom" shown), EqBands.reband combines / spreads around bands placed by hand; filters, curve, test noise, headroom use each band's centre and Q; export / import carry them.
     — done (prj007 0.15.0)
 287. **2026-12-13 17:30 — "for next iteration i want a fourth free set name word on eq name as to determine the speakers used on the same dac output e. g. 01/geo/+63%/jbl".**
-    - For the next build (not 0.15.0): the profile name's fourth part typed freely (the speakers on that output, e.g. "jbl") instead of only linear / bassy / highs. To settle: replace the option or add it as a fifth part.
+    - 17:30 then "include it now if possible": in 0.15.0. The profile name's fourth part typed freely (the speakers on that output, e.g. "jbl") instead of only linear / bassy / highs. To settle: replace the option or add it as a fifth part.
     - Done: the fourth part typed freely (16 characters, no "/"), linear / bassy / highs kept as quick taps; save / rename need it; imported names keep their word.
     — done (prj007 0.15.0)
