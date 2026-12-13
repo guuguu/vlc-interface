@@ -407,21 +407,22 @@ private fun EqDialog(title: String, device: String, confirm: String, danger: Boo
 }
 
 /**
- * The name's parts: user name (typed) and the fourth word — typed freely (request 287: e.g. the speakers on this output, "jbl"),
- * or one of linear / bassy / highs with a tap — with the whole name shown.
+ * The name's parts: user name (typed), linear / bassy / highs (a tap — only a name) and the fifth part typed freely
+ * (request 289: e.g. the speakers on this output, "jbl"; may stay empty), with the whole name shown.
  */
 @Composable
-private fun EqNameFields(num: Int, user: String, kind: String, vol: Int, onUser: (String) -> Unit, onKind: (String) -> Unit) {
+private fun EqNameFields(num: Int, user: String, kind: String, vol: Int, onUser: (String) -> Unit, onKind: (String) -> Unit,
+                         spk: String, onSpk: (String) -> Unit) {
     Field("User name", user) { v -> onUser(v.replace("/", "").take(24)) }
-    Field("Fourth word (speakers, or the curve's kind)", kind) { v -> onKind(EqProfile.cleanKind(v)) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         EqProfile.KINDS.forEach { k -> EqBtn(k, Modifier.weight(1f), if (k == kind) BtnState.ACTIVE else BtnState.NORMAL) { onKind(k) } }
     }
+    Field("Speakers (optional, e.g. jbl)", spk) { v -> onSpk(EqProfile.cleanWord(v)) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text("Name", color = C.muted, fontSize = 12.sp)
-        Text(EqProfile.nameOf(num, user.ifBlank { "…" }, vol, kind.ifBlank { "…" }),
-            color = if (user.isBlank() || kind.isBlank()) C.muted else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        if (user.isBlank() || kind.isBlank()) Text(if (user.isBlank()) "Write a user name to complete it." else "Write the fourth word (or tap linear / bassy / highs).", color = C.bad, fontSize = 12.sp)
+        Text(EqProfile.nameOf(num, user.ifBlank { "…" }, vol, kind, spk),
+            color = if (user.isBlank()) C.muted else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (user.isBlank()) Text("Write a user name to complete it.", color = C.bad, fontSize = 12.sp)
     }
 }
 
@@ -637,9 +638,10 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
     rename?.let { p ->
         var user by remember(p.id) { mutableStateOf("") }
         var kind by remember(p.id) { mutableStateOf(p.kind) }
-        EqDialog("Rename profile", device, "Rename", false, enabled = user.isNotBlank() && kind.isNotBlank(), onYes = { EqProfiles.rename(device, p.id, user, kind); rename = null }, onNo = { rename = null }) {
+        var spk by remember(p.id) { mutableStateOf(p.speakers) }
+        EqDialog("Rename profile", device, "Rename", false, enabled = user.isNotBlank(), onYes = { EqProfiles.rename(device, p.id, user, kind, spk); rename = null }, onNo = { rename = null }) {
             Text("Now: ${p.name}", color = C.muted, fontSize = 13.sp)
-            EqNameFields(p.num, user, kind, p.volPct, { user = it }, { kind = it })
+            EqNameFields(p.num, user, kind, p.volPct, { user = it }, { kind = it }, spk, { spk = it })
             Text("The order number and the volume stay (they say when it was made).", color = C.muted, fontSize = 12.sp)
         }
     }
@@ -762,6 +764,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
     // The name is written when saving (request 264): user name and option typed in the save / overwrite window.
     var newUser by remember { mutableStateOf("") }
     var newKind by remember { mutableStateOf("linear") }
+    var newSpk by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         BackHeader("Equaliser profile", nav, sub = device)
@@ -930,7 +933,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                     Text(if (full) "This device has its 20 profiles: overwrite one, or delete one in the equaliser settings."
                         else "You write its name when saving: number ${String.format(java.util.Locale.US, "%02d", set.freeNum())} / user name / +$vol% / linear · bassy · highs. Nothing existing is changed.",
                         color = if (full) C.bad else C.muted, fontSize = 13.sp, modifier = Modifier.explain("Profile name"))
-                    EqBtn("Save as a new profile…", Modifier.fillMaxWidth(), BtnState.MAIN, enabled = !full) { newUser = ""; newKind = "linear"; ask = "new" }
+                    EqBtn("Save as a new profile…", Modifier.fillMaxWidth(), BtnState.MAIN, enabled = !full) { newUser = ""; newKind = "linear"; newSpk = ""; ask = "new" }
                 }
             }
             Box(Modifier.height(10.dp))
@@ -941,7 +944,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                     if (band >= 0) EqBtn("Band ${band + 1} only, into a profile…", Modifier.fillMaxWidth(), BtnState.DANGER, enabled = set.profiles.isNotEmpty()) {
                         target = base?.id ?: ""; ask = "band" }
                     EqBtn("Every band, into a profile…", Modifier.fillMaxWidth(), BtnState.DANGER, enabled = set.profiles.isNotEmpty()) {
-                        target = base?.id ?: ""; newUser = ""; newKind = base?.kind ?: "linear"; ask = "over" }
+                        target = base?.id ?: ""; newUser = ""; newKind = base?.kind ?: "linear"; newSpk = base?.speakers ?: ""; ask = "over" }
                     Divider()
                     EqBtn("Discard changes", Modifier.fillMaxWidth(), enabled = changed || EqDraft.drafts[device] != null) { ask = "discard" }
                 }
@@ -953,23 +956,23 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
     }
     when (ask) {
         "new" -> {
-            EqDialog("Save a new profile", device, "Save", false, enabled = newUser.isNotBlank() && newKind.isNotBlank(), onYes = {
-                ask = ""; if (EqProfiles.addNew(device, newUser, newKind, draft) != null) EqDraft.drafts.remove(device)
+            EqDialog("Save a new profile", device, "Save", false, enabled = newUser.isNotBlank(), onYes = {
+                ask = ""; if (EqProfiles.addNew(device, newUser, newKind, draft, newSpk) != null) EqDraft.drafts.remove(device)
             }, onNo = { ask = "" }) {
-                EqNameFields(set.freeNum().coerceAtLeast(1), newUser, newKind, vol, { newUser = it }, { newKind = it })
+                EqNameFields(set.freeNum().coerceAtLeast(1), newUser, newKind, vol, { newUser = it }, { newKind = it }, newSpk, { newSpk = it })
                 Text("$n bands · preamp ${dbText(draft.preampDb)}. Used on this device from now on.", color = C.muted, fontSize = 13.sp)
             }
         }
         "over", "band" -> {
             val t = set.profiles.firstOrNull { it.id == target }
             EqDialog(if (ask == "band") "Save band ${band + 1} into which profile?" else "Overwrite which profile?", device, "Overwrite", true,
-                enabled = t != null && (ask == "band" || (newUser.isNotBlank() && newKind.isNotBlank())), onYes = {
+                enabled = t != null && (ask == "band" || newUser.isNotBlank()), onYes = {
                 if (t != null) {
                     if (ask == "band") {
                         EqProfiles.overwriteBand(device, t.id, band, draft)
                         // The other bands' unsaved values stay on the page.
                         EqDraft.drafts[device] = work.copy(baseId = t.id)
-                    } else { EqProfiles.overwrite(device, t.id, newUser, newKind, draft); EqDraft.drafts.remove(device) }
+                    } else { EqProfiles.overwrite(device, t.id, newUser, newKind, draft, newSpk); EqDraft.drafts.remove(device) }
                 }
                 ask = ""
             }, onNo = { ask = "" }) {
@@ -979,7 +982,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                 else {
                     Divider()
                     Text("Its new name (the number ${String.format(java.util.Locale.US, "%02d", t.num)} stays):", color = C.muted, fontSize = 13.sp)
-                    EqNameFields(t.num, newUser, newKind, vol, { newUser = it }, { newKind = it })
+                    EqNameFields(t.num, newUser, newKind, vol, { newUser = it }, { newKind = it }, newSpk, { newSpk = it })
                     Text("Every band on this page replaces ${t.name}.", color = C.muted, fontSize = 13.sp)
                 }
             }

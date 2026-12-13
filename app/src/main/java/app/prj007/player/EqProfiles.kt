@@ -45,18 +45,18 @@ object EqProfiles {
     fun off(device: String) = put(device) { it.copy(active = "") }
 
     /** A new profile, in use from now on. Null when the device has its 20 profiles already. */
-    fun addNew(device: String, user: String, kind: String, eq: DeviceEq): EqProfile? {
+    fun addNew(device: String, user: String, kind: String, eq: DeviceEq, speakers: String = ""): EqProfile? {
         val n = set(device).freeNum(); if (n == 0) return null
-        val p = EqProfile(num = n, user = user.trim(), volPct = volumeNow(), kind = kind.trim(), eq = eq.copy(on = true))
+        val p = EqProfile(num = n, user = user.trim(), volPct = volumeNow(), kind = kind.trim(), eq = eq.copy(on = true), speakers = speakers.trim())
         put(device) { it.copy(profiles = (it.profiles + p).sortedBy { x -> x.num }, active = p.id) }
         store.update { it.copy(eqUser = user.trim()) }
         return p
     }
 
     /** [id] gets [eq] (its number kept; the name takes the user name, option and volume now); in use from now on. */
-    fun overwrite(device: String, id: String, user: String, kind: String, eq: DeviceEq) {
+    fun overwrite(device: String, id: String, user: String, kind: String, eq: DeviceEq, speakers: String = "") {
         val vol = volumeNow()
-        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim(), volPct = vol, eq = eq.copy(on = true)) else it }, active = id) }
+        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim(), speakers = speakers.trim(), volPct = vol, eq = eq.copy(on = true)) else it }, active = id) }
         store.update { it.copy(eqUser = user.trim()) }
     }
 
@@ -73,8 +73,8 @@ object EqProfiles {
             } }, active = id) }
     }
 
-    fun rename(device: String, id: String, user: String, kind: String) =
-        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim()) else it }) }
+    fun rename(device: String, id: String, user: String, kind: String, speakers: String = "") =
+        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim(), speakers = speakers.trim()) else it }) }
 
     fun delete(device: String, id: String) =
         put(device) { s -> s.copy(profiles = s.profiles.filterNot { it.id == id }, active = if (s.active == id) "" else s.active) }

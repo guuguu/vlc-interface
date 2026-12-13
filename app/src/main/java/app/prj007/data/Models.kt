@@ -628,17 +628,22 @@ data class EqProfile(
     val volPct: Int = 0,
     val kind: String = "linear",
     val eq: DeviceEq = DeviceEq(),
+    /** The name's fifth part (request 289): typed freely — say the speakers used on this output; "" = none. */
+    val speakers: String = "",
 ) {
-    val name: String get() = nameOf(num, user, volPct, kind)
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("num", num).put("user", user).put("volPct", volPct).put("kind", kind).put("eq", eq.toJson())
+    val name: String get() = nameOf(num, user, volPct, kind, speakers)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("num", num).put("user", user).put("volPct", volPct).put("kind", kind).put("speakers", speakers).put("eq", eq.toJson())
     companion object {
         val KINDS = listOf("linear", "bassy", "highs")
-        /** The fourth word (request 287): typed freely — no "/", 16 characters at most. */
-        fun cleanKind(v: String) = v.replace("/", "").replace("\n", " ").take(16)
-        fun nameOf(num: Int, user: String, volPct: Int, kind: String) = String.format(java.util.Locale.US, "%02d/%s/+%d%%/%s", num, user.trim(), volPct, kind)
+        /** The fifth part (request 289; 0.15.0 had it as a free fourth word): no "/", 16 characters at most. */
+        fun cleanWord(v: String) = v.replace("/", "").replace("\n", " ").take(16)
+        fun nameOf(num: Int, user: String, volPct: Int, kind: String, speakers: String = "") =
+            String.format(java.util.Locale.US, "%02d/%s/+%d%%/%s", num, user.trim(), volPct, kind) + speakers.trim().let { if (it.isEmpty()) "" else "/$it" }
         fun fromJson(o: JSONObject) = EqProfile(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optInt("num", 1).coerceIn(1, 99),
-            o.optString("user"), o.optInt("volPct", 0).coerceIn(0, 100), cleanKind(o.optString("kind", "linear")).trim().ifBlank { "linear" },
-            DeviceEq.fromJson(o.optJSONObject("eq")))
+            o.optString("user"), o.optInt("volPct", 0).coerceIn(0, 100), o.optString("kind", "linear").let { if (it in KINDS) it else "linear" },
+            DeviceEq.fromJson(o.optJSONObject("eq")),
+            // 0.15.0's free fourth word ("jbl") becomes the fifth part, the fourth back to linear.
+            cleanWord(o.optString("speakers").ifBlank { o.optString("kind").takeIf { it.isNotBlank() && it !in KINDS } ?: "" }).trim())
     }
 }
 
