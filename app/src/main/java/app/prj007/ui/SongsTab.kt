@@ -104,7 +104,10 @@ internal object SongsCache {
             !app.prj007.sources.Ignore.dotName(it.fileName) && !app.prj007.sources.Ignore.unreadable(it.uri, it.fileName, it.title) && !app.prj007.sources.Ignore.dotPath(it.uri.substringAfter("://")) }
     }
 
-    suspend fun all(ctx: android.content.Context): List<PlayItem> {
+    suspend fun all(ctx: android.content.Context): List<PlayItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { allNow(ctx) }
+
+    /** The merge and filters over thousands of songs: off the screen's thread (275). */
+    private suspend fun allNow(ctx: android.content.Context): List<PlayItem> {
         val hidden = App.instance.store.current.settings.hiddenUris
         // Songs read from the network in the Songs list: only from locations usable now (19:37), like the index.
         val net = if (network.isEmpty()) network else app.prj007.ui.withoutUnusableNas(network)

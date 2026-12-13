@@ -776,7 +776,9 @@ object NetIndex {
 
     // ---------- local copy first ----------
 
-    private fun norm(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    // Compiled once (2026-12-13, error log of 0.13.2: a new pattern per song — 2.5–3.4 s screen stops in the Songs list).
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private fun norm(t: String) = t.lowercase().replace(NOT_WORD, " ").trim()
 
     /** Same song = same artist, album and title (case and punctuation ignored); no title → no match. */
     fun songKey(p: PlayItem): String? = if (p.title.isBlank()) null else norm(p.artist) + "|" + norm(p.album) + "|" + norm(p.title)

@@ -242,7 +242,8 @@ object Browse {
         }.onFailure { e ->
             if (s.proto == "sftp") ServerLog.log(s.host, action, "SFTP (app client)", s.user, false, e.message ?: "Could not list $what",
                 (e.cause ?: e).toString(), started)
-            else ServerLog.log(s.host, action, proto, s.user, false, SmbErrors.explain(e, s.user.isEmpty(), share), SmbErrors.ntStatus(e), started)
+            else ServerLog.log(s.host, action, proto, s.user, false, SmbErrors.explain(e, s.user.isEmpty(), share, what.substringAfter('/', what)) +
+                " (" + Urls.hostOnly(uri.substringAfter("://").substringBefore('/')) + ")", SmbErrors.ntStatus(e), started)
         }
         return r
     }
