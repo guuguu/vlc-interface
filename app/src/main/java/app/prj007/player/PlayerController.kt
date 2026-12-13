@@ -2706,25 +2706,24 @@ class PlayerController(internal val context: Context, internal val store: Store)
      */
     internal fun sleepStop(atEnd: Boolean = false) {
         val now = System.currentTimeMillis()
+        // The setting "When the sleep timer ends" (292): Exit the app, as before 291.
+        val exit = store.current.settings.sleepAction == "exit"
         sleptAt.value = now
-        try { sleepPrefs.edit().putLong("at", now).commit() } catch (_: Exception) {}
+        try { sleepPrefs.edit().putLong("at", now).putBoolean("exit", exit).commit() } catch (_: Exception) {}
         sleepClosing = true; fadeLocked = true
         fadeK = 0f; appVolOut(0f); try { eSetVolume(0) } catch (_: Exception) {}
-        if (!atEnd) try { ePause() } catch (_: Exception) {}
+        if (!atEnd || exit) try { ePause() } catch (_: Exception) {}
+        if (exit) {
+            sleepNotice(now, "Player closed by sleep timer at ")
+            main.postDelayed({ app.prj007.ui.exitApp(keepNotice = true, keepSaver = true) }, 250)
+            return
+        }
         _state.value = _state.value.copy(userPaused = true, sleepUntil = 0, sleepEndOfTrack = false, sleepSongs = 0)
         if (atEnd) {
             val n = nextIndex(_state.value, manual = false) ?: _state.value.queue.indices.firstOrNull()
             if (n != null) { startPaused = true; main.post { startItem(n, -1) } }
         }
-        val t = app.prj007.util.Fmt.at("HH:mm", now)
-        try {
-            val nm = context.getSystemService(android.app.NotificationManager::class.java)
-            // Low importance (2026-12-12): no screen wake for it, so the screen saver isn't ended by its own notice.
-            nm.createNotificationChannel(android.app.NotificationChannel("sleep_low", "Sleep timer", android.app.NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
-            try { nm.deleteNotificationChannel("sleep_quiet") } catch (_: Exception) {}
-            nm.notify(7301, android.app.Notification.Builder(context, "sleep_low").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Sleep").setContentText("Playback stopped by sleep timer at $t").setAutoCancel(true).build())
-        } catch (_: Exception) {}
+        val t = sleepNotice(now, "Playback stopped by sleep timer at ")
         ServerLog.log("player", "sleep", "", "", true, "Sleep timer: playback stopped at $t (the app stays open)")
         // Released once paused: the ticker then brings the volume back (nothing plays meanwhile).
         main.postDelayed({ sleepClosing = false; fadeLocked = false }, 1500)
@@ -2740,6 +2739,22 @@ class PlayerController(internal val context: Context, internal val store: Store)
             } catch (_: Exception) {}
         }, 300)
     }
+
+    /** The sleep timer's notification: [text] + the time; the time back. */
+    private fun sleepNotice(now: Long, text: String): String {
+        val t = app.prj007.util.Fmt.at("HH:mm", now)
+        try {
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            // Low importance (2026-12-12): no screen wake for it, so the screen saver isn't ended by its own notice.
+            nm.createNotificationChannel(android.app.NotificationChannel("sleep_low", "Sleep timer", android.app.NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
+            try { nm.deleteNotificationChannel("sleep_quiet") } catch (_: Exception) {}
+            nm.notify(7301, android.app.Notification.Builder(context, "sleep_low").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Sleep").setContentText(text + t).setAutoCancel(true).build())
+        } catch (_: Exception) {}
+        return t
+    }
+    /** The last sleep closed the app (292's "Exit the app") rather than only stopping playback. */
+    fun sleepExited(): Boolean = try { sleepPrefs.getBoolean("exit", false) } catch (_: Exception) { false }
 
     fun stop() {
         toneLeaving()

@@ -54,6 +54,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("playback", "Playback & gestures", "Playback", "Playback", "", true),
     E("playback", "Playback & gestures", "Playback", "Resume where I left off", "Videos only, per file — songs always start from the beginning", true),
     E("playback", "Playback & gestures", "Playback", "Keep playing when the app is in the background", "Music, radio and a video's sound go on, with the notification controls", true),
+    E("playback", "Playback & gestures", "Playback", "When the sleep timer ends", "", true),
     E("playback", "Playback & gestures", "Playback", "Android lets the app run in the background (battery)", "", true),
     E("video", "Video", "", "", "", true),
     E("video", "Video", "", "Scrolling names", "Autoscroll speed of long names: now in Look → Scrolling names", true),

@@ -104,7 +104,7 @@ fun SleepClosedHost() {
     val time = app.prj007.util.Fmt.at("HH:mm", at)
     AutoInfoDialog(onDismissRequest = { App.instance.player.sleepSeen() }, containerColor = C.panel,
         title = { Text("Sleep", color = C.text) },
-        text = { Text("Playback stopped by sleep timer at $time.", color = C.text) },
+        text = { Text((if (App.instance.player.sleepExited()) "Player closed" else "Playback stopped") + " by sleep timer at $time.", color = C.text) },
         confirmButton = { STextButton({ App.instance.player.sleepSeen() }) { Text("OK", color = accent()) } },
     )
 }

@@ -219,6 +219,18 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             CardBox {
                 ToggleRow("Resume where I left off", "Videos only, per file — songs always start from the beginning", s.resume) { set(s.copy(resume = it)) }; Divider()
                 ToggleRow("Keep playing when the app is in the background", "Music, radio and a video's sound go on, with the notification controls", s.backgroundAudio) { set(s.copy(backgroundAudio = it)) }; Divider()
+                // 292: what the sleep timer does at its end.
+                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+                    Text("When the sleep timer ends", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("When the sleep timer ends").explain("When the sleep timer ends"))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+                        listOf("stop" to "Stop playing", "exit" to "Exit the app").forEach { (m, l) ->
+                            Pill(l, selected = s.sleepAction == m, filled = s.sleepAction == m) { set(s.copy(sleepAction = m)) }
+                        }
+                    }
+                    Text(if (s.sleepAction == "exit") "The sound fades out, then the app closes as Exit does (the clock screen saver stays on charge)."
+                        else "The sound fades out, then the player pauses — songs, radio or video; the app stays open, ready to go on.", color = C.muted, fontSize = 12.sp)
+                }
+                Divider()
                 // Re-checked each time the page is shown (the answer is given in Android's own window).
                 val bctx = androidx.compose.ui.platform.LocalContext.current
                 @Suppress("UNUSED_VARIABLE") val back = resumeTick()

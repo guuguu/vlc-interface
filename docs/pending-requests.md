@@ -481,3 +481,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 291. **2026-12-13 21:44 — "on sleep timer don't execute exit anymore, just stop playing on any of the players".**
     - The sleep timer no longer closes the app: silence first (as before), then playback pauses — songs, radio, video — and the app stays open. A timed sleep pauses where it is; a sleep at the end of the song / after N songs / after this album loads the next item paused, ready to go on. The sleep setting is cleared and the volume comes back once paused, so Play later sounds normally. On charge with the app's clock as screen saver, the screen saver still starts (265), the app left open behind it. Notification and pop-up: "Playback stopped by sleep timer at HH:mm".
     — done, not built (waits for "prj007 full apk")
+292. **2026-12-13 21:46 — "add a setting asking for exit or stop the music".**
+    - Settings → Playback → "When the sleep timer ends": Stop playing (default, 291) / Exit the app (as before 291: the app closes like Exit, the clock screen saver kept on charge). Notification and pop-up say which ("Playback stopped" / "Player closed"). Helper added; in settings search.
+    — done, not built (waits for "prj007 full apk")
