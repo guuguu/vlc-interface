@@ -105,6 +105,13 @@ object SoundCheck {
             engRows += "Digital level" to "left ${db(dsp.capGainL.toDouble())} · right ${db(dsp.capGainR.toDouble())} (ReplayGain, preamps, balance — the app's volume and the phone's act after it)"
             engRows += "Tone (loudness bands)" to if (dsp.capEq) "on" else "off"
             engRows += "Treble filter" to if (dsp.capTreble) "on" else "off"
+            // The output's equaliser profile (2026-12-13, request 281: the report said "Tone: off" with a 24-band profile on).
+            run {
+                val set = App.instance.store.current.eqSets[player.currentOutputName]
+                val p = set?.activeProfile
+                engRows += "Equaliser profile" to if (p == null) "off" else "${p.name} · ${p.eq.bands} bands · strength ${p.eq.strength} % · preamp " +
+                    db(Math.pow(10.0, p.eq.preampDb / 20.0)) + (if (UserEqTarget.headroomDb < -0.05f) " · headroom " + db(Math.pow(10.0, UserEqTarget.headroomDb / 20.0)) else "")
+            }
             engRows += "Limiter" to if (dsp.capLim == 0L) "never acted" else "acted on ${"%.1f".format(java.util.Locale.US, dsp.capLim * 100.0 / n)} % of the time"
             engRows += "Rate conversion" to "none in the app ($rate Hz in and out; Android's mixer converts for the output if it needs to)"
             var exact = true; var xy = 0.0; var xx = 0.0
@@ -116,7 +123,7 @@ object SoundCheck {
             engRows += "Out vs in" to when {
                 exact -> "bit-identical — the processing doesn't touch the sound"
                 res < 1e-5 -> "only a level change of ${db(g)}, nothing else (residual ${db(res)})"
-                else -> "level ${db(g)} and more (residual ${db(res)} under the music — tone / treble / limiter)"
+                else -> "level ${db(g)} and more (residual ${db(res)} under the music — equaliser / loudness / treble / limiter)"
             }
             engRows += "Handed to Android" to dsp.info() + (if (dsp.capEnc == androidx.media3.common.C.ENCODING_PCM_16BIT) " (TPDF dither at 16-bit)" else "")
 
@@ -129,7 +136,7 @@ object SoundCheck {
             dynRows += "Peak (in → out)" to "${dIn.peakDb} → ${dOut.peakDb}"
             dynRows += "Average level, RMS (in → out)" to "${dIn.rmsDb} → ${dOut.rmsDb}"
             dynRows += "Crest factor, peak − RMS (in → out)" to "${dIn.crest} → ${dOut.crest}" +
-                (if (dIn.crestVal - dOut.crestVal > 0.5f) " — the processing took ${"%.1f".format(java.util.Locale.US, dIn.crestVal - dOut.crestVal)} dB of punch (limiter)" else " — dynamics kept")
+                (if (dIn.crestVal - dOut.crestVal > 0.5f) " — the processing took ${"%.1f".format(java.util.Locale.US, dIn.crestVal - dOut.crestVal)} dB of punch (" + (if (dsp.capLim == 0L) "tone shaping — equaliser / loudness / treble; the limiter didn't act" else "limiter and tone shaping") + ")" else " — dynamics kept")
             dynRows += "Loudness range, 0.4 s blocks 10–95 % (in → out)" to "${dIn.range} → ${dOut.range}"
             dynRows += "Clipped samples in the decoded sound" to if (clipped == 0) "none" else "$clipped at full scale (clipping already in the file)"
             val spIn = spectrum(mIn, rate); val spOut = spectrum(mOut, rate)
@@ -141,7 +148,7 @@ object SoundCheck {
                 val line = BANDS.indices.joinToString(" · ") { i -> "${BAND_NAMES[i]} ${"%+.1f".format(java.util.Locale.US, (spOut.bands[i] - spIn.bands[i]) - (spOut.mean - spIn.mean))}" }
                 bwRows += "Tone change by the processing, per band (out − in, level change removed)" to line + " dB"
                 val treble = listOf(6, 7, 8).map { spOut.bands[it] - spIn.bands[it] }.average() - (spOut.mean - spIn.mean)
-                if (treble < -1.5) bwRows += "Treble" to "%.1f dB less from 4 kHz up — sounds dull / dampened (Treble, Treble band, Loudness)".format(java.util.Locale.US, -treble)
+                if (treble < -1.5) bwRows += "Treble" to "%.1f dB less from 4 kHz up — sounds dull / dampened (equaliser profile, Treble, Treble band, Loudness)".format(java.util.Locale.US, -treble)
                 else if (treble > 1.5) bwRows += "Treble" to "%.1f dB more from 4 kHz up — sounds brighter".format(java.util.Locale.US, treble)
             }
             val fileRows = ArrayList(fileInfo(ctx, item, onEngine007 = true))

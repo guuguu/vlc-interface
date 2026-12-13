@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.prj007.sources.AUDIO_EXT
+import app.prj007.sources.VIDEO_EXT
 import kotlin.coroutines.resume
 import app.prj007.sources.Entry
 import app.prj007.sources.Ignore
@@ -136,7 +138,14 @@ object InternalSource {
     suspend fun rescan(ctx: Context, relativePath: String) {
         if (app.prj007.player.BatteryGuard.busyBlocked()) return   // battery 15 % or less: only playing
         val dir = File(Environment.getExternalStorageDirectory(), relativePath)
-        val paths = (dir.listFiles()?.map { it.absolutePath } ?: emptyList()) + dir.absolutePath
+        // Files only, every level down (2026-12-13, request 281): a folder's own path handed to Android's media scan made
+        // it drop and renumber that folder's songs on this phone ("No item at content://media/…" afterwards — the queue's
+        // and playlists' addresses broken, the folder empty for minutes). Media files only, at most 20 000.
+        val media = AUDIO_EXT + VIDEO_EXT
+        val paths = withContext(Dispatchers.IO) {
+            try { dir.walkTopDown().maxDepth(12).filter { it.isFile && it.extension.lowercase() in media }.take(20_000).map { it.absolutePath }.toList() }
+            catch (_: Exception) { emptyList() }
+        }
         suspendCancellableCoroutine<Unit> { cont ->
             var left = paths.size
             if (left == 0) { cont.resume(Unit); return@suspendCancellableCoroutine }

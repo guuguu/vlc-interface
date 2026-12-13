@@ -535,6 +535,24 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 main.postDelayed({ if (_state.value.item?.uri == item.uri && !endHandled) startItem(_state.value.index, at0) else stopping = false }, if (netRetries == 1) 2_000L else 5_000L)
                 return
             }
+            // A phone file Android renumbered (rescan, update): found again by its folder and name, played at the same place,
+            // and its new address put in the queue and the playlists (2026-12-13, request 281).
+            if (item.uri.startsWith("content://media/") && ("FILE_NOT_FOUND" in msg || "No item at" in msg) && item.uri !in relinkTried) {
+                relinkTried += item.uri
+                stopping = true
+                bg.launch {
+                    val nu = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.prj007.sources.library.MediaRelink.find(context, item) } } catch (_: Exception) { null }
+                    main.post {
+                        stopping = false
+                        if (nu != null && nu != item.uri) {
+                            ServerLog.log("phone", "play", "FILE", "", true, "${item.title}: Android gave it a new address — found again by its folder and name, queue and playlists updated", nu)
+                            replaceUri(item.uri, nu)
+                        }
+                        if (_state.value.item?.uri == (nu ?: item.uri) || _state.value.item?.uri == item.uri) startItem(_state.value.index, at0)
+                    }
+                }
+                return
+            }
             ServerLog.log("sound-engine", "engine007", if (useFf(item) || useDemux(item)) "FFmpeg" else "Media3", "", false, "engine007 couldn't play ${item.title} ($msg)", item.uri)
             if (item.uri.startsWith("content://")) {
                 ServerLog.log("phone", "play", "FILE", "", false, "Could not play ${item.title}" + if (cardMissing(item)) ": SD card not available" else ": $msg",
@@ -567,6 +585,20 @@ class PlayerController(internal val context: Context, internal val store: Store)
             val d = _state.value.spuDelayMs
             if (d > 0) main.postDelayed({ if (embeddedCue == text) showSubs() }, d) else showSubs()
         }
+    }
+
+    /** Phone files already looked for again under a new address (once each per app run). */
+    private val relinkTried = HashSet<String>()
+
+    /** A file's new address everywhere the app keeps it: the queue (and its kept order) and every saved playlist. */
+    internal fun replaceUri(old: String, nu: String) {
+        val s = _state.value
+        fun fix(p: PlayItem) = if (p.uri == old) p.copy(uri = nu) else p
+        _state.value = s.copy(item = s.item?.let(::fix), queue = s.queue.map(::fix))
+        orderedQueue = orderedQueue?.map(::fix)
+        if (fullList.any { it.uri == old }) fullList = fullList.map(::fix)
+        store.update { st -> st.copy(playlists = st.playlists.map { pl ->
+            if (pl.items.none { it.uri == old }) pl else pl.copy(items = pl.items.map { e -> if (e.uri == old) e.copy(uri = nu) else e }) }) }
     }
 
     fun applySoundChain() {
@@ -835,7 +867,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (tone) r += "Player Preamp (this ${if (radio) "station" else "song"})" to db(s.radioPreDb) + " (follows Loudness / Treble so the level stays)"
         val loudComp = try { deviceLoudComp() } catch (_: Throwable) { 0f }
         if (loudComp != 0f) r += "Level made up for the output's Loudness" to db(loudComp)
-        r += "Total digital level now" to db(lastTotalDb) + (if (lastTotalDb > 0f) " — above 0 dB: the limiter catches the peaks" else "")
+        // The equaliser profile's own preamp and headroom come on top (2026-12-13, request 281).
+        val eqPre = UserEqTarget.snap.preDb
+        val whole = lastTotalDb + eqPre
+        r += "Total digital level now" to db(lastTotalDb) + (if (eqPre != 0f) ", then the equaliser profile ${db(eqPre)} before its bands" else "") +
+            (if (whole > 0f) " — above 0 dB: the limiter catches the peaks" else "")
         r += "Balance of this output" to (st.deviceBalance[dev] ?: 0).let { if (it == 0) "centre" else if (it < 0) "left $it" else "right $it" }
         r += "Equaliser of this output" to (st.eqSets[dev]?.activeProfile?.let { p ->
             "${p.name} · ${p.eq.bands} bands · preamp ${db(p.eq.preampDb)}" + (if (UserEqTarget.headroomDb < 0f) ", lowered ${db(UserEqTarget.headroomDb)} to prevent clipping" else "") } ?: "off")
