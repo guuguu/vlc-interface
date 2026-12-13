@@ -174,8 +174,13 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
         val ok = app.prj007.alarm.ClockDream.startNow(act ?: a)
         app.prj007.data.ServerLog.log("player", "sleep", "", "", ok,
             if (ok) "Sleep timer on charge: the clock screen saver started" else "Sleep timer on charge: the screen saver couldn't be started — the phone starts it when the screen times out")
-        // The app's screen goes once the screen saver covers it (or after 1.5 s).
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { act?.finishAndRemoveTask() } catch (_: Exception) {} }, 1500)
+        // The app's screen goes once the screen saver covers it (or after 1.5 s). If the phone didn't open it (21:47), it
+        // starts when the home screen times out: Android starts the app again for it, and the app now stays for it.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!app.prj007.alarm.ClockDream.on) app.prj007.data.ServerLog.log("player", "sleep", "", "", false,
+                "Sleep timer on charge: the phone didn't show the clock screen saver after the request — it will when the screen times out")
+            try { act?.finishAndRemoveTask() } catch (_: Exception) {}
+        }, 1500)
         // Not showing within 2 min (not started, screen turned off by hand …): the process ends as after any Exit.
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (!app.prj007.alarm.ClockDream.on && app.prj007.MainActivity.instance == null) app.prj007.BgStartNote.killSelf() }, 120_000)

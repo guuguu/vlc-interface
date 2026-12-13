@@ -44,6 +44,13 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onCreate() {
         super.onCreate()
+        // 2026-12-13 21:47 ("the app screensaver didn't stay on if exit was executed"): when Android starts the app for the
+        // screen saver (screen timing out on charge after Exit), the start guard closes any process that nothing of yours
+        // asked for 1 s after it began. The screen saver said who it was only once its window was attached — often later
+        // than that on a cold start, so the guard closed the app and the screen saver with it. It says so here, at once.
+        app.prj007.App.entered("the clock screen saver")
+        created++
+        if (app.prj007.App.startedAfterExit) app.prj007.data.ServerLog.log("player", "saver", "", "", true, "Clock screen saver started by Android after Exit — the app stays for it")
         saved.performRestore(null)
         reg.currentState = Lifecycle.State.CREATED
     }
@@ -78,9 +85,18 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onDreamingStopped() { super.onDreamingStopped(); reg.currentState = Lifecycle.State.STARTED; app.prj007.ui.UiAlive.hide("dream") }
     override fun onDetachedFromWindow() {
         on = false; reg.currentState = Lifecycle.State.DESTROYED; super.onDetachedFromWindow()
-        // The app was closed (sleep timer) while this showed: its process ends now that the screen saver is over.
-        if (endAfter && app.prj007.MainActivity.instance == null)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ app.prj007.BgStartNote.killSelf() }, 500)
+        // The app was closed (sleep timer) while this showed: its process ends once the screen saver is really over.
+        // 21:47: ended 0.5 s after any detach, it also killed the screen saver Android starts again right away (a restart of
+        // the same screen saver, the charge state changing …). Now 10 s, and only if no screen saver came back meanwhile.
+        if (endAfter) {
+            val n = created
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!on && created == n && app.prj007.MainActivity.instance == null) {
+                    app.prj007.data.ServerLog.log("player", "saver", "", "", true, "Clock screen saver ended after the sleep timer's Exit — the app closes now")
+                    app.prj007.BgStartNote.killSelf()
+                }
+            }, 10_000)
+        }
     }
 
     companion object {
@@ -88,6 +104,8 @@ class ClockDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         @Volatile var on = false
         /** Closed by the sleep timer while the screen saver showed: the process ends with the screen saver. */
         @Volatile var endAfter = false
+        /** Screen savers started in this process (a new one within 10 s of the last one ending keeps the process). */
+        @Volatile var created = 0
         /** null = Android doesn't tell; true / false otherwise. */
         data class Status(val available: Boolean, val chosen: Boolean?, val enabled: Boolean?, val whileCharging: Boolean?)
 
