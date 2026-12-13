@@ -31,6 +31,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 2026-12-13 22:08 ("i started prj007 and i dont have sound in speaker"): after the sleep timer's Exit the process
+        // stays for the clock screen saver (293) — muted, marked as exiting, its playback service switched off. Opened again
+        // in that process, the app played silently. Such a process is now replaced by a fresh start, as Restart does.
+        if (App.instance.exiting) {
+            try { App.instance.getSharedPreferences("volkeep", MODE_PRIVATE).edit().remove("exitAt").commit() } catch (_: Exception) {}
+            try {
+                startActivity(android.content.Intent(this, RestartActivity::class.java).putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid())
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { BgStartNote.killSelf() }
+            finish(); return
+        }
         // Opened again after Exit: the clock screen saver is available to Android again (switched off on Exit).
         try { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, app.prj007.alarm.ClockDream::class.java),
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP) } catch (_: Exception) {}
