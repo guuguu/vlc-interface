@@ -447,4 +447,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Left as they are on purpose: the native sound library keeps its old functions (not called; removing them means a native rebuild for no gain), old settings' keys read from setup files (older files import cleanly).
     — done (prj007 0.14.2)
 285. **2026-12-13 17:07 — "add q factor (band width) column for eq bands table with same input as frequency db input corrections on settings page".**
+    - 17:08: "always the default calculated q values should be presented as default on table and on input case with short explanation" — the table shows each band's calculated Q (from the band count) until changed; the Q input dialog shows that calculated value as the default, with a short line on what it is.
     — noted, waits for "go"
