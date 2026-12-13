@@ -1122,7 +1122,7 @@ fun ClockFullScreen(nav: Navigator) {
         } else {
             val bandH = if (line.isEmpty()) 0.dp else bandH0
             // 297: upright, the 3 alarms sit just above the gliding name; the clock walks in the room above them.
-            val infoH = 3 * 28.dp + 2.dp + 16.dp
+            val infoH = 28.dp * 3 + 2.dp + 16.dp
             val clockH = maxHeight - bandH - infoH
             val side = (minOf(maxWidth, clockH) - 24.dp).coerceAtLeast(60.dp) * 0.9f
             val off = with(LocalDensity.current) { rememberDrift((maxWidth - side).toPx(), (clockH - side).toPx(), st.aspect) }
