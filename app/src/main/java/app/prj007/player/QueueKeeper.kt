@@ -190,7 +190,7 @@ object QueueKeeper {
     fun restore(p: PlayerController, kind: String? = null, force: Boolean = false): Boolean {
         if (!::dir.isInitialized) return false
         // 2026-12-12 18:16: "the main player is the songs player, always — after an Exit the songs player starts, not radio
-        // or video; the last player used only on restarting prj007". After Exit (sleep timer included) → songs; after
+        // or video; the last player used only on restarting prj007". After Exit → songs (the sleep timer no longer exits, 291); after
         // Restart, an update or Android ending the process → the player used last.
         // 18:18: the first start after the phone restarted (Android's boot count changed) → the songs player too.
         val vk = try { p.context.getSharedPreferences("volkeep", android.content.Context.MODE_PRIVATE) } catch (_: Exception) { null }

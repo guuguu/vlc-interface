@@ -96,7 +96,7 @@ fun BatteryPromptHost() {
 }
 
 
-/** "Player closed by sleep timer" — shown when the sleep timer stopped playback (also on coming back to the app). */
+/** "Playback stopped by sleep timer" — shown when the sleep timer stopped playback (also on coming back to the app). */
 @Composable
 fun SleepClosedHost() {
     val at by App.instance.player.sleptAt.collectAsState()
@@ -104,7 +104,7 @@ fun SleepClosedHost() {
     val time = app.prj007.util.Fmt.at("HH:mm", at)
     AutoInfoDialog(onDismissRequest = { App.instance.player.sleepSeen() }, containerColor = C.panel,
         title = { Text("Sleep", color = C.text) },
-        text = { Text("Player closed by sleep timer at $time.", color = C.text) },
+        text = { Text("Playback stopped by sleep timer at $time.", color = C.text) },
         confirmButton = { STextButton({ App.instance.player.sleepSeen() }) { Text("OK", color = accent()) } },
     )
 }

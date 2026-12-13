@@ -221,13 +221,13 @@ internal fun PlayerController.handleEnd(s: PlayerState) {
     endHandled = true
     // The ended song's picture goes at once — in the app and in the notification / lock screen, also in the background.
     _state.value = _state.value.copy(songOver = true, artworkUrl = "")
-    if (s.sleepEndOfTrack) { sleepStop(); return }
+    if (s.sleepEndOfTrack) { sleepStop(atEnd = true); return }
     s.item?.let { item -> store.update { st -> st.copy(recent = st.recent.filterNot { it.uri == item.uri }) } }
     // Sleep after a number of songs: count down; when the queue / playlist runs out first, go on from its beginning.
     var wrap = false
     if (s.sleepSongs > 0) {
         val left = s.sleepSongs - 1
-        if (left <= 0) { sleepStop(); _state.value = _state.value.copy(sleepSongs = 0); return }
+        if (left <= 0) { sleepStop(atEnd = true); return }
         _state.value = _state.value.copy(sleepSongs = left)
         wrap = true
     }

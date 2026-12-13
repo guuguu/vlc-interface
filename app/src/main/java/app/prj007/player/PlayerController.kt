@@ -2697,26 +2697,48 @@ class PlayerController(internal val context: Context, internal val store: Store)
     fun sleepSeen() { sleptAt.value = 0L; try { sleepPrefs.edit().remove("at").apply() } catch (_: Exception) {} }
 
     /**
-     * Sleep time is up: silence first (so nothing still queued in the sound buffers is heard at full volume), then
-     * the whole app is closed like the Exit button does. A notification and the pop-up at the next start say so.
+     * Sleep time is up (request 291, 2026-12-13 21:44: "on sleep timer don't execute exit anymore, just stop playing on any
+     * of the players"): silence first (nothing still in the sound buffers is heard at full volume), then playback pauses —
+     * songs, radio or video; the app stays open. A timed sleep pauses where it is; a sleep at the end of a song / after N
+     * songs ([atEnd]) loads the next item paused, ready to go on. The sleep setting is cleared; the volume comes back once
+     * paused (the fade ticker), so Play later sounds as usual. On charge with the app's clock as screen saver, the screen
+     * saver starts (as with 265), the app left open behind it. A notification and the pop-up say so.
      */
-    internal fun sleepStop() {
+    internal fun sleepStop(atEnd: Boolean = false) {
         val now = System.currentTimeMillis()
         sleptAt.value = now
         try { sleepPrefs.edit().putLong("at", now).commit() } catch (_: Exception) {}
         sleepClosing = true; fadeLocked = true
         fadeK = 0f; appVolOut(0f); try { eSetVolume(0) } catch (_: Exception) {}
-        try { ePause() } catch (_: Exception) {}
+        if (!atEnd) try { ePause() } catch (_: Exception) {}
+        _state.value = _state.value.copy(userPaused = true, sleepUntil = 0, sleepEndOfTrack = false, sleepSongs = 0)
+        if (atEnd) {
+            val n = nextIndex(_state.value, manual = false) ?: _state.value.queue.indices.firstOrNull()
+            if (n != null) { startPaused = true; main.post { startItem(n, -1) } }
+        }
+        val t = app.prj007.util.Fmt.at("HH:mm", now)
         try {
             val nm = context.getSystemService(android.app.NotificationManager::class.java)
             // Low importance (2026-12-12): no screen wake for it, so the screen saver isn't ended by its own notice.
             nm.createNotificationChannel(android.app.NotificationChannel("sleep_low", "Sleep timer", android.app.NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
             try { nm.deleteNotificationChannel("sleep_quiet") } catch (_: Exception) {}
-            val t = app.prj007.util.Fmt.at("HH:mm", now)
             nm.notify(7301, android.app.Notification.Builder(context, "sleep_low").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Sleep").setContentText("Player closed by sleep timer at $t").setAutoCancel(true).build())
+                .setContentTitle("Sleep").setContentText("Playback stopped by sleep timer at $t").setAutoCancel(true).build())
         } catch (_: Exception) {}
-        main.postDelayed({ app.prj007.ui.exitApp(keepNotice = true, keepSaver = true) }, 250)
+        ServerLog.log("player", "sleep", "", "", true, "Sleep timer: playback stopped at $t (the app stays open)")
+        // Released once paused: the ticker then brings the volume back (nothing plays meanwhile).
+        main.postDelayed({ sleepClosing = false; fadeLocked = false }, 1500)
+        main.postDelayed({
+            try {
+                val a = app.prj007.App.instance
+                if (!app.prj007.alarm.ClockDream.on && app.prj007.alarm.ClockDream.shouldShowNow(a)) {
+                    app.prj007.alarm.ClockDream.endAfter = false
+                    val ok = app.prj007.alarm.ClockDream.startNow(app.prj007.MainActivity.instance ?: a)
+                    ServerLog.log("player", "sleep", "", "", ok,
+                        if (ok) "Sleep timer on charge: the clock screen saver started" else "Sleep timer on charge: the screen saver couldn't be started — the phone starts it when the screen times out")
+                }
+            } catch (_: Exception) {}
+        }, 300)
     }
 
     fun stop() {
