@@ -399,9 +399,11 @@ fun InternalTab(nav: Navigator) {
         // "Continue watching" card removed (user request); videos still resume where they were left.
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("On this phone", Modifier.weight(1f))
-            Pill(if (busy == "*") "Rescanning…" else "Rescan all") {
+            // Reindex all (276): Android's media scan of every folder again, and the phone's song / video lists read anew.
+            Pill(if (busy == "*") "Reindexing…" else "⟳ Reindex all") {
                 scope.launch {
                     busy = "*"
+                    SongsCache.phone = null; SongsCache.phoneVideos = null
                     folders?.forEach { f -> withTimeoutOrNull(20_000) { InternalSource.rescan(ctx, f.relativePath) } }
                     val now = System.currentTimeMillis()
                     App.instance.store.update { s -> s.copy(scanned = s.scanned + (folders ?: emptyList()).associate { it.id to now }) }
@@ -411,7 +413,7 @@ fun InternalTab(nav: Navigator) {
         }
         when {
             folders == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent()) }
-            folders!!.isEmpty() -> Text("No videos or music found. Allow access to videos and music when Android asks, then tap Rescan all.", color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+            folders!!.isEmpty() -> Text("No videos or music found. Allow access to videos and music when Android asks, then tap Reindex all.", color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
             else -> folders!!.filter { if (st.settings.libraryKind == "video") it.videos > 0 else it.songs > 0 }.also { shown ->
                 if (shown.isEmpty()) Text(if (st.settings.libraryKind == "video") "No videos on the phone." else "No music on the phone.", color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
             }.forEach { f ->
@@ -440,12 +442,13 @@ fun InternalTab(nav: Navigator) {
                         scope.launch {
                             busy = f.id
                             withTimeoutOrNull(20_000) { InternalSource.rescan(ctx, f.relativePath) }
+                            SongsCache.phone = null; SongsCache.phoneVideos = null      // read anew (276)
                             App.instance.store.update { s -> s.copy(scanned = s.scanned + (f.id to System.currentTimeMillis())) }
                             reload++; busy = ""
                         }
                     }, plain = true) {
                         if (busy == f.id) CircularProgressIndicator(Modifier.size(18.dp), color = accent(), strokeWidth = 2.dp)
-                        else SymIcon(Icons.Filled.Refresh, "Rescan ${f.name}", tint = C.muted)
+                        else SymIcon(Icons.Filled.Refresh, "Reindex ${f.name}", tint = C.muted)
                     }
                 }
                 Divider()
@@ -856,7 +859,9 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                     dismissButton = { STextButton({ removing = null }) { Text("Cancel") } })
             }
         }
-        // Folders: one row each, its own 🔍 Index on the right.
+        // Folders to reindex from the start, waiting for the answer (276).
+        var reindexAsk by remember { mutableStateOf<List<String>?>(null) }
+        // Folders: one row each, its own 🔍 Index on the right (long press: Reindex).
         if (s.pins.isNotEmpty()) CardSection("Folders")
         val idxBusy by app.prj007.sources.library.NetIndex.busy.collectAsState()
         val idxVer by app.prj007.sources.library.NetIndex.version.collectAsState()
@@ -869,10 +874,11 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                     modifier = Modifier.weight(1f).clickable { nav.go(Screen.Browse(s.id, Urls.forSource(s.copy(path = ""), pin), name)) }.padding(vertical = 6.dp))
                 val indexed = remember(idxVer) { app.prj007.sources.library.NetIndex.has(s, pin) }
                 val stopped = remember(idxVer, idxBusy) { app.prj007.sources.library.NetIndex.hasStopped(s, pin) }
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (indexed || stopped) a else C.line, RoundedCornerShape(8.dp)).clickable {
+                // Long press: reindex this folder from the start (276).
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (indexed || stopped) a else C.line, RoundedCornerShape(8.dp)).combinedClickable(onClick = {
                     app.prj007.sources.library.NetIndex.buildManual(s, pin)
                     ShortNote.show("Indexing $name for search…")
-                }.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                }, onLongClick = { reindexAsk = listOf(pin) }).padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     if (idxBusy.contains(name)) CircularProgressIndicator(color = a, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     // Always "Index" (08:11); accent = indexed (or interrupted, kept), grey = not yet.
                     else Text("🔍 Index", color = if (indexed || stopped) a else C.muted, fontSize = 13.sp)
@@ -884,6 +890,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
         var askDel by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (s.proto != "upnp") CardBtn("+ Folder", a, a, Modifier.weight(1f)) { pickFolder = true }
+            if (s.pins.isNotEmpty()) CardBtn("⟳ Reindex", a, C.line, Modifier.weight(1f)) { reindexAsk = s.pins }
             CardBtn("↻ Rescan", a, C.line, Modifier.weight(1f)) {
                 App.instance.store.update { st -> st.copy(sources = st.sources.map { if (it.id == s.id) it.copy(lastScan = System.currentTimeMillis()) else it }) }
                 app.prj007.sources.library.NetIndex.rebuild(s)          // its pinned folders' index too
@@ -893,6 +900,18 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
             if (!twin) CardBtn("🗑 Delete", C.bad, C.bad, Modifier.weight(1f)) { askDel = true }
         }
         if (pickFolder) AddFolderDialog(s) { pickFolder = false }
+        reindexAsk?.let { pins ->
+            AlertDialog(onDismissRequest = { reindexAsk = null }, containerColor = C.panel,
+                title = { Text(if (pins.size == 1) "Reindex ${pins[0].trim('/').substringAfterLast('/')}?" else "Reindex \"${s.name}\"?") },
+                text = { Text("Every folder of " + (if (pins.size == 1) "it" else "its ${pins.size} folders") + " is read again from the start, and every file's tags anew " +
+                    "(nothing taken from what's kept). Search keeps the old index until the new one is complete. It can take a while on a big NAS.") },
+                confirmButton = { STextButton({
+                    reindexAsk = null
+                    val n = app.prj007.sources.library.NetIndex.reindex(s, pins)
+                    ShortNote.show(if (n == 0) "Already indexing — it goes on" else "Reindexing ${if (n == 1) pins[0].trim('/').substringAfterLast('/') else "$n folders"}…")
+                }) { Text("Reindex") } },
+                dismissButton = { STextButton({ reindexAsk = null }) { Text("Cancel") } })
+        }
         if (askDel) AlertDialog(onDismissRequest = { askDel = false }, containerColor = C.panel,
             title = { Text("Delete \"${s.name}\"?") },
             text = { Text("The location is removed from the app with its folders, its index for search and its settings" +

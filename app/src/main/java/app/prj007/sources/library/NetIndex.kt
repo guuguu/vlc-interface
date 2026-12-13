@@ -586,7 +586,8 @@ object NetIndex {
             app.prj007.phone.Governor.jobs.acquire()
             try { lock.withLock {
                 val name = pin.trim('/').substringAfterLast('/')
-                busy.value = "Indexing $name…"
+                val fresh = synchronized(freshKeys) { k in freshKeys }
+                busy.value = (if (fresh) "Reindexing" else "Indexing") + " $name…"
                 val url = Urls.forSource(src.copy(path = ""), pin)
                 // 8 at once: up to 8 files' tags read in parallel, and subfolders listed side by side.
                 // Files and folders read in parallel; how many at once is tuned to the server and the bandwidth.
@@ -601,7 +602,7 @@ object NetIndex {
                     "Indexing $name resumed at ${part.count()} files (${part.folders.size} folders already done)", url)
                 val saver = launch { while (true) { kotlinx.coroutines.delay(10_000); if (part.dirty) savePartials() } }
                 val songs = try {
-                    crawl(src, url, 0, files, dirs, part) { k -> done.addAndGet(k.toLong()); busy.value = "Indexing $name… ${count.addAndGet(k)} files" }
+                    crawl(src, url, 0, files, dirs, part, fresh) { k -> done.addAndGet(k.toLong()); busy.value = (if (fresh) "Reindexing" else "Indexing") + " $name… ${count.addAndGet(k)} files" }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -615,13 +616,14 @@ object NetIndex {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { if (part.dirty || part.folders.isEmpty()) savePartials() }
                 }
                 if (songs != null) {
+                    synchronized(freshKeys) { freshKeys.remove(k) }
                     synchronized(parts) { parts.remove(k) }
                     savePartials()
                     markIndexed(k)
                     byPin = byPin + (k to songs.map { MusicLibrary.toPlEntry(it) })
                     save(); version.value++
                     app.prj007.data.ServerLog.log(Urls.hostOnly(src.host), "index", src.proto, src.user, true,
-                        "Indexed $name: ${songs.count { it.isMusic }} songs, ${songs.count { !it.isMusic }} videos", url)
+                        (if (fresh) "Reindexed" else "Indexed") + " $name: ${songs.count { it.isMusic }} songs, ${songs.count { !it.isMusic }} videos", url)
                 }
                 busy.value = ""
             } } finally {
@@ -646,6 +648,27 @@ object NetIndex {
 
     /** Every pin of a source again (its ↻ Rescan; interrupted ones ask first). */
     fun rebuild(src: Source) = buildManual(src, src.pins)
+
+    /**
+     * Reindex (2026-12-13 01:31, request 276 — "a reindex button for each and any media location"): the folders read
+     * again from the start — every folder listed and every file's tags read anew (none taken from what's kept, no
+     * interrupted run resumed). The old index stays usable for search until the new one is complete. Folders being
+     * indexed right now are left to finish. Returns how many folders were started.
+     */
+    fun reindex(src: Source, pins: List<String> = src.pins): Int {
+        var n = 0
+        pins.forEach { pin ->
+            val k = key(src, pin)
+            if (k in building) return@forEach
+            synchronized(parts) { parts.remove(k) }
+            synchronized(freshKeys) { freshKeys.add(k) }
+            build(src, pin); n++
+        }
+        scope.launch { savePartials() }
+        return n
+    }
+    /** Folders whose next indexing reads everything anew (kept until it completes, also when it waits its turn). */
+    private val freshKeys = HashSet<String>()
 
     fun remove(src: Source, pin: String) {
         synchronized(parts) { parts.remove(key(src, pin)) }
@@ -738,7 +761,7 @@ object NetIndex {
     }
 
     private suspend fun crawl(src: Source, uri: String, depth: Int, files: kotlinx.coroutines.sync.Semaphore,
-                              dirs: kotlinx.coroutines.sync.Semaphore, part: Partial, progress: (Int) -> Unit): List<PlayItem> {
+                              dirs: kotlinx.coroutines.sync.Semaphore, part: Partial, fresh: Boolean = false, progress: (Int) -> Unit): List<PlayItem> {
         if (depth > 12) return emptyList()
         val fk = VpnLink.unroute(uri)
         val (here, subs) = part.folders[fk]?.let { d -> d.songs.map { MusicLibrary.fromPlEntry(it) } to d.subs } ?: run {
@@ -750,7 +773,8 @@ object NetIndex {
                 else return emptyList()
             }
             // Tags: read once and kept (the same cache the Libraries pages use), so a rescan is quick.
-            val tagged = MusicLibrary.scanTags(src, list, force = false, sem = files)
+            // Reindex (276): every file's tags read again, the kept ones not trusted.
+            val tagged = MusicLibrary.scanTags(src, list, force = fresh, sem = files)
             // Songs in album order, then the videos (08:13: indexed the same way), by name.
             val h = MusicLibrary.playOrder(tagged.filter { it.isAudio }, Urls.nameOf(uri)).map { MusicLibrary.toPlayItem(it, src, uri) } +
                 tagged.filter { it.isVideo }.sortedBy { it.name.lowercase() }.map { MusicLibrary.toPlayItem(it, src, uri) }
@@ -760,7 +784,7 @@ object NetIndex {
         }
         progress(here.size)
         val sub = kotlinx.coroutines.coroutineScope {
-            subs.map { d -> async { crawl(src, VpnLink.route(d), depth + 1, files, dirs, part, progress) } }.map { it.await() }
+            subs.map { d -> async { crawl(src, VpnLink.route(d), depth + 1, files, dirs, part, fresh, progress) } }.map { it.await() }
         }
         return here + sub.flatten()
     }

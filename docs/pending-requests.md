@@ -411,3 +411,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - **SMB at the VPN address** (01:18:21–24): 22 listings of 192.168.5.1's shares tried Samba at 192.168.192.40 (the VPN address) within 3 s and failed to connect — Samba isn't reachable there (as found for 261; SFTP is). Not changed now; to look at if it comes back (which page was open).
     - **"Folder '?' not found"** (01:24, 01:25): the message didn't name the folder; it now names it and the address tried.
     — done, not built (waits for "prj007 full apk")
+276. **2026-12-13 01:31 — "I want a reindex button for each and any media location".**
+    - **LAN / Internet locations** (Library → LAN / Internet, each card): **⟳ Reindex** beside + Folder / ↻ Rescan / 🗑 Delete — every indexed folder of the location read again from the start: every folder listed anew and every file's tags read again (none taken from what's kept, no interrupted run resumed); search keeps the old index until the new one is complete. One folder alone: **long press on its 🔍 Index**. Both ask first. Progress shows as "Reindexing <folder>… N files"; the server's log says "Reindexed <folder>: N songs, N videos". Folders being indexed at that moment are left to finish.
+    - **Phone** (Library → Internal): "Rescan all" is now **⟳ Reindex all**, and each folder's ↻ reindexes it — Android's media scan of the folder again plus the phone's song and video lists read anew (they were kept from the first reading until the app restarted).
+    - **Plex**: its "↻ Rescan library" and the album / series "Rescan on Plex" already ask the server to reindex.
+    — done, not built (waits for "prj007 full apk")
