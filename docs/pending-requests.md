@@ -491,8 +491,12 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 294. **2026-12-13 22:01 — error-log zip (0.15.2), the sleep timer Exit test.**
     - 22:00:50: "Sleep timer on charge: the phone didn't show the clock screen saver after the request" — this Samsung (One UI, Android 17) takes the "start the screen saver now" request without showing anything. The app closed to the home screen; log collected 35 s later, so the screen hadn't timed out yet (that is when Android starts the clock, now kept — 293). No crash.
     - Asked: wait for the phone's screen timeout (as now), or on charge go to the app's own full-screen clock instead of the home screen.
-    — waiting for the answer
+    - 22:15 test result: "when phone screen shutoff the clock only came on screen, not the player screensaver" — the prj007 clock screen saver (dimmed) came on at the screen timeout and stayed (293 works).
+    — answered by 296
 295. **2026-12-13 22:06 — "i started prj007 and i dont have sound in speaker" / 22:08 "it is still silent"** (Sound check of Magic Radio flac; the zip sent was the 22:01 one again).
     - Cause: the sleep timer's Exit (test of 293) silences the player (volume 0, held), marks the app as exiting and switches its playback service off — then, since 0.15.2, the process stays for the clock screen saver. Opening the app again within that time used that same process: muted, "exiting", no playback service — silent. (The Sound check measured before the app volume, so it showed sound.)
     - Fixed: the screen opened in a process left from Exit restarts the app fresh (as Restart does). Until built: Exit with the power button, then open the app again.
     — done, not built (waits for "prj007 full apk")
+296. **2026-12-13 22:16 — "i want the player front with clock and song/radio station scrolling on the right side"** (what should show after the sleep timer, instead of only the clock).
+    - Noted while waiting: a mock-up first; to settle — when it shows (sleep timer end on charge, Stop and / or Exit), portrait / landscape, dimming and moving against burn-in, what ends it.
+    — noted, waits for "go"
