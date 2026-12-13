@@ -451,4 +451,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - 17:09: "provide also the scale of the value allowed e.g. as from 0 to 6" — the Q dialog states the allowed range (proposed 0.3 to 10, 0.1 steps).
     - 17:10: "show me a mock-up for 2 bands" — mock-up shown (table with Q column, "calc" mark for the calculated value; Q dialog with range, explanation, Calculated / Cancel / Set). With 2 bands the calculated Q is 0.03 (24 bands: about 3.3), so the range proposed becomes 0.02 to 10 in 0.01 steps (not yet confirmed).
     - 17:11: "balance should be the last column" — column order: Band, Centre, Level, Q, Balance.
+    - 17:12: "do it and offer few steps to set as on db input not only 0.0x" — started, then 17:13 "wait": nothing changed. Found: the minimum is 3 bands (calculated Q 0.18; 24 bands: 3.3), so the range becomes 0.10 to 10; the Q dialog gets −1 / −0.1 / −0.01 / +0.01 / +0.1 / +1 buttons beside typing; a new band count puts every Q back to calculated.
+    — noted, waits for "go"
+286. **2026-12-13 17:14 — "i want also the option on table to modify or add a frequency band where to intervene with all the settings and this can overcome the 24 bands limit until max of 60 bands".**
+    - From the band table: change a band's centre frequency, or add a band at any frequency, each with level, Q and balance; up to 60 bands in all (the even spread stays 3 … 24).
     — noted, waits for "go"
