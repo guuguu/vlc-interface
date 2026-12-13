@@ -152,7 +152,7 @@ object SoundCheck {
 
         Report("Sound check · ${item.title}" + when { item.isRadio -> " (radio)"; !item.isMusic -> " (video)"; else -> "" },
             listOf("Source (format, bitrate)" to fileRows, "Decoding (libVLC vs Android)" to decRows, "App's sound engine" to engRows,
-                "The app's corrections now" to (try { player.chainReport() } catch (_: Throwable) { emptyList() }),
+                "The app's corrections now" to (try { withContext(Dispatchers.Main) { player.chainReport() } } catch (_: Throwable) { emptyList() }),
                 "Dynamics (measured)" to dynRows, "Bandwidth and tone (measured)" to bwRows, "Output" to outRows),
             "Captured $seconds s from ${app.prj007.util.fmtTime(posMs)}. Share or copy this to compare.")
     }
@@ -261,7 +261,9 @@ object SoundCheck {
                 else if (treble > 1.5) bwRows += "Treble" to "%.1f dB more from 4 kHz up — sounds brighter".format(java.util.Locale.US, treble)
             }
             val fileRows = ArrayList(fileInfo(ctx, item, onEngine007 = true))
-            player.m3StreamInfo().takeIf { it.isNotEmpty() }?.let { fileRows += "engine007 reads" to it }
+            // The player is asked on the screen's thread only (Media3's rule — 2026-12-13 01:41: "Player is accessed on the
+            // wrong thread", the check failed).
+            withContext(Dispatchers.Main) { player.m3StreamInfo() }.takeIf { it.isNotEmpty() }?.let { fileRows += "engine007 reads" to it }
 
             val outRows = ArrayList<Pair<String, String>>()
             outRows += "Output" to player.currentOutputName.ifEmpty { "phone default" }
@@ -277,7 +279,7 @@ object SoundCheck {
 
             return Report("Sound check · ${item.title}" + when { item.isRadio -> " (radio)"; !item.isMusic -> " (video)"; else -> "" } + " · engine007",
                 listOf("Source (format, bitrate)" to fileRows, "Decoding (engine007 vs Android)" to decRows, "engine007's processing" to engRows,
-                    "The app's corrections now" to (try { player.chainReport() } catch (_: Throwable) { emptyList() }),
+                    "The app's corrections now" to (try { withContext(Dispatchers.Main) { player.chainReport() } } catch (_: Throwable) { emptyList() }),
                     "Dynamics (measured)" to dynRows, "Bandwidth and tone (measured)" to bwRows, "Output" to outRows),
                 "Captured $seconds s from ${app.prj007.util.fmtTime(posMs)} on engine007. Share or copy this to compare.")
         } finally { dsp.captureFree() }
