@@ -2727,18 +2727,27 @@ class PlayerController(internal val context: Context, internal val store: Store)
         ServerLog.log("player", "sleep", "", "", true, "Sleep timer: playback stopped at $t (the app stays open)")
         // Released once paused: the ticker then brings the volume back (nothing plays meanwhile).
         main.postDelayed({ sleepClosing = false; fadeLocked = false }, 1500)
+        // 296 (2026-12-13 23:13 / 23:14): "Stop playing" on charge — the player's full-screen clock (the song / station
+        // name gliding beside it) opens and keeps the screen on; on battery the screen times out as usual. ("Exit the
+        // app" uses the clock screen saver instead.)
         main.postDelayed({
             try {
                 val a = app.prj007.App.instance
-                if (!app.prj007.alarm.ClockDream.on && app.prj007.alarm.ClockDream.shouldShowNow(a)) {
-                    app.prj007.alarm.ClockDream.endAfter = false
-                    val ok = app.prj007.alarm.ClockDream.startNow(app.prj007.MainActivity.instance ?: a)
-                    ServerLog.log("player", "sleep", "", "", ok,
-                        if (ok) "Sleep timer on charge: the clock screen saver started" else "Sleep timer on charge: the screen saver couldn't be started — the phone starts it when the screen times out")
+                val act = app.prj007.MainActivity.instance
+                val front = act?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
+                if (charging(a) && front) {
+                    clockFullAsk.value = now
+                    ServerLog.log("player", "sleep", "", "", true, "Sleep timer on charge: the full-screen clock is shown, the screen kept on")
                 }
             } catch (_: Exception) {}
         }, 300)
     }
+
+    /** Asks the screen to open the full-screen clock (296): the time asked, 0 = nothing asked. */
+    val clockFullAsk = MutableStateFlow(0L)
+    private fun charging(ctx: Context): Boolean = try {
+        (ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    } catch (_: Exception) { false }
 
     /** The sleep timer's notification: [text] + the time; the time back. */
     private fun sleepNotice(now: Long, text: String): String {

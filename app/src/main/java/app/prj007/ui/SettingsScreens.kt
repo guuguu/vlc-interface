@@ -227,8 +227,8 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                             Pill(l, selected = s.sleepAction == m, filled = s.sleepAction == m) { set(s.copy(sleepAction = m)) }
                         }
                     }
-                    Text(if (s.sleepAction == "exit") "The sound fades out, then the app closes as Exit does (the clock screen saver stays on charge)."
-                        else "The sound fades out, then the player pauses — songs, radio or video; the app stays open, ready to go on.", color = C.muted, fontSize = 12.sp)
+                    Text(if (s.sleepAction == "exit") "The sound fades out, then the app closes as Exit does (on charge, the app's clock screen saver shows)."
+                        else "The sound fades out, then the player pauses — songs, radio or video; the app stays open, ready to go on. On charge the full-screen clock stays on.", color = C.muted, fontSize = 12.sp)
                 }
                 Divider()
                 // Re-checked each time the page is shown (the answer is given in Android's own window).

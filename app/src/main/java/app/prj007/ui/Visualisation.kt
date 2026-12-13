@@ -1114,10 +1114,21 @@ fun ClockFullScreen(nav: Navigator) {
             val restW = maxWidth - full - 36.dp
             if (line.isNotEmpty() && restW > 80.dp) FullScreenTicker(line,
                 Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp).width(restW).height(bandH).graphicsLayer { alpha = dimK }, st.aspect)
+            // 297: alarms and notifications in the free room above the gliding name, walking a little against burn-in.
+            val infoH = maxHeight - bandH - 36.dp
+            val dI = with(LocalDensity.current) { rememberDrift(8.dp.toPx(), 8.dp.toPx(), st.aspect) }
+            if (restW > 120.dp && infoH > 80.dp) ClockInfoPanel(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 20.dp)
+                .offset { androidx.compose.ui.unit.IntOffset(dI.x.toInt(), dI.y.toInt()) }.width(restW - 8.dp).height(infoH - 8.dp)
+                .graphicsLayer { alpha = dimK }, clockMain(st.aspect.mainHue, st.aspect.mainSat))
         } else {
             val bandH = if (line.isEmpty()) 0.dp else bandH0
-            val side = (minOf(maxWidth, maxHeight - bandH) - 24.dp).coerceAtLeast(60.dp) * 0.9f
-            val off = with(LocalDensity.current) { rememberDrift((maxWidth - side).toPx(), (maxHeight - bandH - side).toPx(), st.aspect) }
+            // 297: upright, the clock keeps the upper part (walking there) and the alarms / notifications take the rest.
+            val clockH = minOf(maxWidth, (maxHeight - bandH) * 0.55f)
+            val side = (minOf(maxWidth, clockH) - 24.dp).coerceAtLeast(60.dp) * 0.9f
+            val off = with(LocalDensity.current) { rememberDrift((maxWidth - side).toPx(), (clockH - side).toPx(), st.aspect) }
+            val infoH = maxHeight - bandH - clockH - 24.dp
+            if (infoH > 80.dp) ClockInfoPanel(Modifier.align(Alignment.TopStart).padding(start = 16.dp, end = 16.dp, top = clockH + 8.dp)
+                .fillMaxWidth().height(infoH).graphicsLayer { alpha = dimK }, clockMain(st.aspect.mainHue, st.aspect.mainSat))
             Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(off.x.toInt(), off.y.toInt()) }) {
                 ClockFace(st.aspect, Modifier.size(side))
             }

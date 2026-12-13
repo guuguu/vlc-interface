@@ -119,6 +119,9 @@ fun AppRoot(nav: Navigator, onFinish: () -> Unit) {
             val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
             // The full-screen clock (2026-11-22 19:26) always turns with the phone (upright / sideways, either way round).
             val clockFull = top is Screen.ClockFull
+            // The sleep timer ended with "Stop playing" on charge (296): the full-screen clock opens, kept on.
+            val clockAsk by App.instance.player.clockFullAsk.collectAsState()
+            LaunchedEffect(clockAsk) { if (clockAsk > 0L) { if (nav.top !is Screen.ClockFull) nav.go(Screen.ClockFull); App.instance.player.clockFullAsk.value = 0L } }
             LaunchedEffect(st.settings.autoRotate, isPlayer, clockFull) {
                 if (clockFull) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                 else if (!isPlayer) act?.requestedOrientation = defaultOrientation()
