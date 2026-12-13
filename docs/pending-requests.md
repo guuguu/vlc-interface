@@ -469,7 +469,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - 20:41: "the numbering should be unique so whenever is a conflict, the newcome should get renumbered according to already existing profiles" — so it is everywhere (copy, move, import): the arriving profile keeps its number when free on that device, else takes the lowest free one; the profiles already there never change.
     - ⋮ on a profile: Copy to another device… / Move to another device… (known devices with their count x/20, or a device name typed for one not seen yet; refused when that device has 20 or already has it; moved from the one in use = that device's equaliser off; on the other device it's ready to choose), Share / export… (that profile alone in a file in Download/prj007, sent with the app chosen; the same format as Export profiles).
     - Import profiles: the file's profiles listed first, each with the device it goes to (the one it was made for when known here, else the page's device), tap to choose another or "Don't import this one"; same name and curve already there = skipped; an id already used anywhere gets a new one.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.15.1)
 289. **2026-12-13 20:54 — "i want a fifth field for profile name and revert for fourth only the three options linear/bassy/highs".**
     - Name: order number / user / +volume% / linear·bassy·highs / speakers, e.g. 01/geo/+63%/linear/jbl. The fifth part (EqProfile.speakers) is typed freely, 16 characters, no "/", and may stay empty (the name then has four parts). The fourth part is again only the three taps. Profiles saved by 0.15.0 with a free fourth word get that word as their fifth part and "linear" as the fourth.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.15.1)
