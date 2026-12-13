@@ -501,3 +501,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - 22:17: "the one activated when i am double click the clock front" — the player's full-screen clock (ClockFullScreen: the clock as big as the screen, walking against burn-in, Night dimming, the song / station name gliding beside it, screen kept on). It exists: no mock-up needed.
     - 23:13: "if exit the app is chosen, then use the clock screesaver from the app, if stop the music is chosen, keep that screen continuously on" — Exit the app: the clock screen saver (as 293 does); Stop playing: the full-screen clock opens and stays on. 23:14: on charge only (on battery the screen times out as usual).
     — noted, waits for "go"
+297. **2026-12-13 23:17 — "i want an addition to the player screensaver, on the empty area i want a list of alarms with active alarm always first on top, only three alarms displayed and underneath a notification display area where if too many notifications, scroll it continously as to be able to read all of it".**
+    - On the full-screen clock (296): in its free area, up to 3 alarms (the active one first), and under them the phone's notifications, gliding continuously when they don't fit. Reading other apps' notifications needs Android's "Notification access" for prj007 (a permission you grant once). Mock-up first.
+    — noted, waits for "go"
