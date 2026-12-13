@@ -83,14 +83,10 @@ class App : Application() {
         // start, not only after Exit — 1 s after the start, unless something of yours asked (the screen, an alarm, the
         // timer, a player button, the screen saver) or an alarm / the timer is ringing, the process ends at once. A change
         // of the phone's time (sent by Android when the network changes) only sets the alarms again, then ends too.
-        var guardWaits = 0
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(object : Runnable { override fun run() {
             val f = firstEntry
             if (human(f) || uiStarted || MainActivity.instance != null || everPlayed || app.prj007.alarm.Alarms.active.isNotEmpty() ||
                 app.prj007.alarm.ClockTimer.run.value.ringing) return
-            // Android connecting the notification reader (297): it disconnects itself first (else Android would connect it
-            // again and again); a few seconds at most.
-            if (NotifListen.starting && guardWaits++ < 5) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 1_000); return }
             ServerLog.log("player", "start", "", "", true, "Started by " + (f ?: "Android itself (storage check, network change, housekeeping …)") +
                 (if (startedAfterExit) " after Exit" else "") + " — not a request of yours: closed at once")
             BgStartNote.killSelf()
