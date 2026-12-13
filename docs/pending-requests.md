@@ -473,3 +473,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 289. **2026-12-13 20:54 — "i want a fifth field for profile name and revert for fourth only the three options linear/bassy/highs".**
     - Name: order number / user / +volume% / linear·bassy·highs / speakers, e.g. 01/geo/+63%/linear/jbl. The fifth part (EqProfile.speakers) is typed freely, 16 characters, no "/", and may stay empty (the name then has four parts). The fourth part is again only the three taps. Profiles saved by 0.15.0 with a free fourth word get that word as their fifth part and "linear" as the fourth.
     — done (prj007 0.15.1)
+290. **2026-12-13 21:43 — error-log zip (0.15.1).**
+    - No crash and nothing from the new equaliser features. Exits: the 21:03:02 update restart, then a system kill (signal 9) 3 s later while the app wasn't on screen — Android's, not a fault.
+    - Fixed: a 0.42 s screen freeze on a playlist page (21:06:11) — normText built its accent pattern for every row of the Jump-to box; the pattern is now made once (and textMatch's). The same was done for the name-matching helpers that run over whole lists: settings search, song links, cover art, episodes, subtitle files.
+    - Left: a 0.45 s freeze at 21:03:07, the first screen drawn right after the update (layout, nothing of ours in it); "decoder said 24-bit but gave 16-bit" notices are handled (read as 16-bit).
+    — done, not built (waits for "prj007 full apk")

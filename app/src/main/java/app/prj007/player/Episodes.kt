@@ -18,7 +18,9 @@ object Episodes {
 
     private fun base(name: String) = name.substringAfterLast('/').substringBeforeLast('.')
 
-    private fun norm(s: String) = s.lowercase().replace(Regex("""[\s._\-\[\]()]+"""), " ").replace(Regex("""\b(19|20)\d{2}\b"""), "").trim()
+    private val NORM_SEP = Regex("""[\s._\-\[\]()]+""")
+    private val NORM_YEAR = Regex("""\b(19|20)\d{2}\b""")
+    private fun norm(s: String) = s.lowercase().replace(NORM_SEP, " ").replace(NORM_YEAR, "").trim()
 
     fun parse(name: String): Ep? {
         val b = base(name)

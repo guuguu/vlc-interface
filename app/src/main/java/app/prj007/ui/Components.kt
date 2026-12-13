@@ -232,7 +232,11 @@ private fun Modifier.fastScroll(color: Color, shown: () -> Boolean, thumb: (Floa
 }
 
 /** Lower case, accents taken off (é → e). */
-fun normText(x: String): String = java.text.Normalizer.normalize(x.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+fun normText(x: String): String = java.text.Normalizer.normalize(x.lowercase(), java.text.Normalizer.Form.NFD).replace(MARKS, "")
+
+// Made once (2026-12-13 21:06 log: building the pattern for every playlist row froze the screen 0.4 s).
+private val MARKS = Regex("\\p{M}+")
+private val NOT_LETTER = Regex("[^\\p{L}\\p{N}]+")
 
 /**
  * Search rule for the lists: the typed characters exactly, in their order — spaces typed before / after included
@@ -242,7 +246,7 @@ fun normText(x: String): String = java.text.Normalizer.normalize(x.lowercase(), 
 fun textMatch(hay: String, q: String): Boolean {
     val n = normText(q); if (n.isBlank()) return false
     val padded = " $hay "
-    return padded.contains(n) || padded.replace(Regex("[^\\p{L}\\p{N}]+"), " ").contains(n)
+    return padded.contains(n) || padded.replace(NOT_LETTER, " ").contains(n)
 }
 
 /**

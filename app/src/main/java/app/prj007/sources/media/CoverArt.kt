@@ -775,7 +775,9 @@ object CoverArt {
     }
 
     /** Title compared without case, accents-as-apostrophes and punctuation: "You´ve Got It," = "you've got it". */
-    private fun norm(t: String) = t.lowercase().replace(Regex("[´`’‘ʼ′']"), "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    private val NORM_QUOTES = Regex("[´`’‘ʼ′']")
+    private val NORM_SEP = Regex("[^\\p{L}\\p{N}]+")
+    private fun norm(t: String) = t.lowercase().replace(NORM_QUOTES, "").replace(NORM_SEP, " ").trim()
 
     private fun usableArtist(a: String) = a.isNotBlank() && a.trim().lowercase() !in setOf("various artists", "various", "va", "unknown", "<unknown>")
 

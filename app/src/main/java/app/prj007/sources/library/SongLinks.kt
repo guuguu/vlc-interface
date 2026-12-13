@@ -33,9 +33,13 @@ object SongLinks {
         Net.http.newCall(rq).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
     } catch (_: Exception) { null }
 
-    fun norm(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        .replace(Regex("\\((feat|ft)\\.?[^)]*\\)|\\[[^\\]]*\\]"), " ").replace("&", " and ")
-        .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+    private val NORM_MARKS = Regex("\\p{M}+")
+    private val NORM_FEAT = Regex("\\((feat|ft)\\.?[^)]*\\)|\\[[^\\]]*\\]")
+    private val NORM_X3 = Regex("[^a-z0-9 ]")
+    private val NORM_X4 = Regex("\\s+")
+    fun norm(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(NORM_MARKS, "")
+        .replace(NORM_FEAT, " ").replace("&", " and ")
+        .replace(NORM_X3, " ").replace(NORM_X4, " ").trim()
 
     /** Share of [a]'s words found in [b] (0..1). */
     private fun cover(a: String, b: String): Double {

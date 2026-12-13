@@ -71,7 +71,8 @@ object SettingsSearch {
 
     class Hit(val e: SettingsEntry, val inHelp: Boolean)
 
-    private fun norm(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+    private val NORM_MARKS = Regex("\\p{Mn}+")
+    private fun norm(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(NORM_MARKS, "")
 
     fun results(q: String): List<Hit> {
         val words = norm(q).split(' ', ',', '/').filter { it.isNotBlank() }

@@ -214,7 +214,8 @@ object SubtitleFiles {
     private val VIDEO_EXT = setOf("mkv", "mp4", "avi", "mov", "m4v", "wmv", "ts", "m2ts", "mts", "mpg", "mpeg", "webm", "flv", "vob", "3gp", "divx", "ogv")
     private val SUB_DIR = Regex("""(?i)^(subs?|subtitles?|subtitulos?|sottotitoli|untertitel|legendas?|sous[- ]?titres?|subtitrari)$""")
 
-    private fun norm(x: String) = x.lowercase().replace(Regex("""[\s._\-]+"""), " ").trim()
+    private val NORM_SEP = Regex("""[\s._\-]+""")
+    private fun norm(x: String) = x.lowercase().replace(NORM_SEP, " ").trim()
 
     /** The season in an archive's name: S02 / s2 / Season 2 / Temporada 2 / Staffel 2 / Saison 2 / Stagione 2. */
     fun seasonOf(name: String): Int? {
