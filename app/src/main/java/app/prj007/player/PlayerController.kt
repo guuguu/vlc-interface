@@ -756,7 +756,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             append("Equaliser \"$dev\": ${st.eqSets[dev]?.activeProfile?.let { p -> "${p.name}, ${p.eq.bands} bands, preamp ${db(p.eq.preampDb)}, headroom ${db(UserEqTarget.headroomDb)}" } ?: "off"}\n")
             append("Total gain now ${db(lastTotalDb)}, phone volume ${try { am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) } catch (_: Exception) { -1 }} %")
         }
-        ServerLog.log("sound-engine", "clip", "AAudio", "", false, msg, detail)
+        ServerLog.log("sound-engine", "clip", "engine007", "", false, msg, detail)
     }
     @Volatile internal var lastTotalDb = 0f
 

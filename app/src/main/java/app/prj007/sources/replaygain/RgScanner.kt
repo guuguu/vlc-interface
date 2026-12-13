@@ -193,6 +193,9 @@ object RgScanner {
     fun currentUsesNetwork(): Boolean = current?.items?.any { u -> u.uri.contains("://") && !u.uri.startsWith("content://") && !u.uri.startsWith("file://") } == true
 
     private suspend fun serverGone(item: PlayItem): Boolean = try {
+        // A phone file has no server (2026-12-13, error log of 0.14.1: phone songs counted as server "media" not
+        // answering — the scan paused and logged it every 34 s).
+        if (item.uri.startsWith("content://") || item.uri.startsWith("file://") || item.uri.startsWith("/")) return false
         val u = android.net.Uri.parse(item.uri)
         val port = if (u.port > 0) u.port else when (u.scheme?.lowercase()) { "smb" -> 445; "https", "davs" -> 443; "sftp" -> 22; "ftp" -> 21; else -> 80 }
         // A NAS whose port answers but whose files don't come (held off by the player, 2026-12-06 16:06) counts as gone.
@@ -638,6 +641,17 @@ object RgScanner {
                     val msg = (e.message ?: "") + " " + (e.cause?.message ?: "")
                     val network = msg.contains("connect", true) || msg.contains("timed out", true) || msg.contains("reset", true) ||
                         msg.contains("transport", true) || e is java.io.IOException
+                    // A phone file Android renumbered (281): found again by its folder and name, measured under its new address.
+                    if (it.uri.startsWith("content://media/") && ("FileNotFound" in msg || "No item at" in msg || "No such file" in msg)) {
+                        val nu = try { app.prj007.sources.library.MediaRelink.find(ctx, it) } catch (_: Exception) { null }
+                        if (nu != null && nu != it.uri) {
+                            val old = it.uri
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { App.instance.player.replaceUri(old, nu) }
+                            synchronized(queue) { queue.addFirst(it.copy(uri = nu)) }
+                            return
+                        }
+                        addResult(RgResult(it.title, "the phone file isn't there any more", false)); break
+                    }
                     if (network && attempt < 2) { kotlinx.coroutines.delay(if (attempt == 0) 1000L else 3000L); continue }
                     // The server no longer answers (connection lost, NAS off): the scan pauses, kept, and goes on by itself
                     // when the server answers again (2026-11-30 20:07) — not a failure for every file left.
