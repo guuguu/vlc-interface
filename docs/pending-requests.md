@@ -455,4 +455,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — noted, waits for "go"
 286. **2026-12-13 17:14 — "i want also the option on table to modify or add a frequency band where to intervene with all the settings and this can overcome the 24 bands limit until max of 60 bands".**
     - From the band table: change a band's centre frequency, or add a band at any frequency, each with level, Q and balance; up to 60 bands in all (the even spread stays 3 … 24).
+    - 17:17 answers: (1) the Bands slider: "everything should obey" — moving it respreads all bands evenly, moved and added ones included (their values carried over by position, as now); (2) two bands on the same frequency: refused; (3) frequency input 20 Hz – 20 kHz in 1 Hz steps with −100 / −10 / −1 / +1 / +10 / +100 Hz buttons: ok; (4) an added band can be deleted from the table: yes.
     — noted, waits for "go"
