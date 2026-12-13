@@ -633,9 +633,11 @@ data class EqProfile(
     fun toJson(): JSONObject = JSONObject().put("id", id).put("num", num).put("user", user).put("volPct", volPct).put("kind", kind).put("eq", eq.toJson())
     companion object {
         val KINDS = listOf("linear", "bassy", "highs")
+        /** The fourth word (request 287): typed freely — no "/", 16 characters at most. */
+        fun cleanKind(v: String) = v.replace("/", "").replace("\n", " ").take(16)
         fun nameOf(num: Int, user: String, volPct: Int, kind: String) = String.format(java.util.Locale.US, "%02d/%s/+%d%%/%s", num, user.trim(), volPct, kind)
         fun fromJson(o: JSONObject) = EqProfile(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optInt("num", 1).coerceIn(1, 99),
-            o.optString("user"), o.optInt("volPct", 0).coerceIn(0, 100), o.optString("kind", "linear").let { if (it in KINDS) it else "linear" },
+            o.optString("user"), o.optInt("volPct", 0).coerceIn(0, 100), cleanKind(o.optString("kind", "linear")).trim().ifBlank { "linear" },
             DeviceEq.fromJson(o.optJSONObject("eq")))
     }
 }
@@ -658,7 +660,8 @@ data class DeviceEqSet(val profiles: List<EqProfile> = emptyList(), val active: 
 }
 
 /**
- * One output device's equaliser (request 262): [bands] bands (3 … 24) spread over 20 Hz – 20 kHz in equal musical steps,
+ * One output device's equaliser (request 262): [bands] bands (3 … 60, request 286) spread over 20 Hz – 20 kHz in equal musical steps
+ * — or, once a band was moved, added or deleted from the band table, at the centres in [freqs] (Hz, rising, one per band) —
  * each with its level ([gains], −10 … +10 dB) and its left / right balance ([bal], −10 … +10 dB: below 0 the right side is
  * lowered, above 0 the left side), the calibration's test volume ([testDb], dB of full scale) and clipping prevention.
  */
@@ -673,7 +676,15 @@ data class DeviceEq(
     val preampDb: Float = 0f,
     /** Curve strength, % (request 272): 0 = flat, 100 = as calibrated, 200 = twice as marked — levels and balances together. */
     val strength: Int = 100,
+    /** Band centres, Hz, rising (request 286); empty = the even spread of [bands]. */
+    val freqs: List<Float> = emptyList(),
+    /** Each band's width as Q (request 285), MIN_Q … MAX_Q; 0 (or missing) = calculated from the neighbouring bands. */
+    val qs: List<Float> = emptyList(),
 ) {
+    /** Band [i]'s Q as typed, 0 = calculated. */
+    fun qSet(i: Int) = qs.getOrElse(i) { 0f }
+    /** Bands placed by hand: moved / added / deleted ones, or a Q typed. */
+    val custom: Boolean get() = freqs.size == bands || (0 until bands).any { qSet(it) > 0f }
     fun gain(i: Int) = gains.getOrElse(i) { 0f }
     fun balance(i: Int) = bal.getOrElse(i) { 0f }
     /** Level of band [i] on the left and the right side as heard, dB: the curve strength applied, never past ±10 dB. */
@@ -686,10 +697,15 @@ data class DeviceEq(
     fun toJson(): JSONObject = JSONObject().put("on", on).put("bands", bands)
         .put("gains", JSONArray(gains.map { it.toDouble() })).put("bal", JSONArray(bal.map { it.toDouble() }))
         .put("testDb", testDb.toDouble()).put("noClip", noClip).put("preampDb", preampDb.toDouble()).put("strength", strength)
+        .also { j -> if (freqs.size == bands) j.put("freqs", JSONArray(freqs.map { it.toDouble() })); if (qs.any { it > 0f }) j.put("q", JSONArray(List(bands) { qSet(it).toDouble() })) }
 
     companion object {
         const val MIN_BANDS = 3
-        const val MAX_BANDS = 24
+        /** 60 since request 286 (was 24). */
+        const val MAX_BANDS = 60
+        /** Band width as Q (request 285): 0.10 (very wide) … 10 (narrow). */
+        const val MIN_Q = 0.1f
+        const val MAX_Q = 10f
         /** ±10 dB since 2026-12-12 (request 272, was ±20) — band levels, balances and the preamp. */
         const val MAX_DB = 10f
         const val MAX_BAL = 10f
@@ -700,7 +716,12 @@ data class DeviceEq(
             return DeviceEq(o.optBoolean("on", true), n, list("gains", MAX_DB), list("bal", MAX_BAL),
                 o.optDouble("testDb", -30.0).toFloat().coerceIn(-60f, -10f), o.optBoolean("noClip", true),
                 o.optDouble("preampDb", 0.0).toFloat().let { if (it.isNaN()) 0f else it.coerceIn(-MAX_DB, MAX_DB) },
-                o.optInt("strength", 100).coerceIn(0, 200))
+                o.optInt("strength", 100).coerceIn(0, 200),
+                // Centres kept only when there's one per band, each in 20 Hz – 20 kHz, rising, no two on the same hertz.
+                o.optJSONArray("freqs")?.let { a -> List(a.length()) { a.optDouble(it, 0.0).toFloat() } }
+                    ?.takeIf { f -> f.size == n && f.all { it in 20f..20000f } && f.zipWithNext().all { (x, y) -> Math.round(y) > Math.round(x) } } ?: emptyList(),
+                o.optJSONArray("q")?.let { a -> List(n) { i -> a.optDouble(i, 0.0).toFloat().let { q -> if (q.isNaN() || q <= 0f) 0f else q.coerceIn(MIN_Q, MAX_Q) } } }
+                    ?.takeIf { l -> l.any { it > 0f } } ?: emptyList())
         }
     }
 }

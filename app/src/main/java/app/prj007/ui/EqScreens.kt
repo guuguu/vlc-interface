@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,9 +108,8 @@ private fun balText(v: Float): String = when {
     else -> String.format(java.util.Locale.US, "R %.1f dB", v)
 }
 
-/** The equaliser with [n] bands, values carried over (in steps) from the old count. */
-private fun DeviceEq.withBands(n: Int): DeviceEq =
-    if (n == bands) this else copy(bands = n, gains = EqBands.resample(List(bands) { gain(it) }, n), bal = EqBands.resample(List(bands) { balance(it) }, n))
+/** The equaliser with [n] bands: spread again, or bands placed by hand kept and combined / spread around (request 286). */
+private fun DeviceEq.withBands(n: Int): DeviceEq = EqBands.reband(this, n)
 
 /** One button: fixed height, the text on one line (shrunk if needed), centred; in a row they share the width. */
 @Composable
@@ -134,11 +134,14 @@ fun EqCurve(eq: DeviceEq, modifier: Modifier = Modifier, selected: Int = -1, hei
     val labelStyle = TextStyle(color = C.muted, fontSize = 10.sp)
     val preStyle = TextStyle(color = a, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     val n = eq.bands
-    val left = remember(eq.bands, eq.gains, eq.bal) { FloatArray(n) { eq.leftDb(it) } }
-    val right = remember(eq.bands, eq.gains, eq.bal) { FloatArray(n) { eq.rightDb(it) } }
+    // Keyed on the strength too (it scales what's drawn; until 2026-12-13 the curve kept its old shape when only the strength moved).
+    val left = remember(eq.bands, eq.gains, eq.bal, eq.strength) { FloatArray(n) { eq.leftDb(it) } }
+    val right = remember(eq.bands, eq.gains, eq.bal, eq.strength) { FloatArray(n) { eq.rightDb(it) } }
+    val fs = remember(eq.bands, eq.freqs, eq.qs) { EqBands.centres(eq) }
+    val qs = remember(eq.bands, eq.freqs, eq.qs) { EqBands.qs(eq) }
     val points = 160
-    val curveL = remember(eq.bands, eq.gains, eq.bal) { FloatArray(points + 1) { EqBands.response(EqBands.LO * 1000f.pow(it / points.toFloat()), left) } }
-    val curveR = remember(eq.bands, eq.gains, eq.bal) { FloatArray(points + 1) { EqBands.response(EqBands.LO * 1000f.pow(it / points.toFloat()), right) } }
+    val curveL = remember(left, fs, qs) { FloatArray(points + 1) { EqBands.response(EqBands.LO * 1000f.pow(it / points.toFloat()), left, fs, qs) } }
+    val curveR = remember(right, fs, qs) { FloatArray(points + 1) { EqBands.response(EqBands.LO * 1000f.pow(it / points.toFloat()), right, fs, qs) } }
     val centred = (0 until n).all { eq.balance(it) == 0f }
     val pre by animateFloatAsState(eq.preampDb, tween(260), label = "eq-preamp")
     Canvas(modifier.fillMaxWidth().height(height.dp)) {
@@ -148,7 +151,7 @@ fun EqCurve(eq: DeviceEq, modifier: Modifier = Modifier, selected: Int = -1, hei
         fun y(db: Float) = padT + h * (1f - (db.coerceIn(-DeviceEq.MAX_DB, DeviceEq.MAX_DB) + DeviceEq.MAX_DB) / (2 * DeviceEq.MAX_DB))
         // Band areas: shaded in turn, the selected one in the accent colour.
         for (i in 0 until n) {
-            val x0 = x(EqBands.lowEdge(i, n).coerceAtLeast(EqBands.LO)); val x1 = x(EqBands.highEdge(i, n).coerceAtMost(EqBands.HI))
+            val x0 = x(EqBands.lowEdge(eq, i).coerceAtLeast(EqBands.LO)); val x1 = x(EqBands.highEdge(eq, i).coerceAtMost(EqBands.HI))
             val c = if (i == selected) a.copy(alpha = 0.22f) else if (i % 2 == 0) Color.White.copy(alpha = 0.035f) else Color.Transparent
             if (c != Color.Transparent) drawRect(c, Offset(x0, padT), Size(x1 - x0, h))
         }
@@ -186,7 +189,7 @@ fun EqCurve(eq: DeviceEq, modifier: Modifier = Modifier, selected: Int = -1, hei
         // Band levels.
         val r = 3.dp.toPx()
         for (i in 0 until n) {
-            val cx = x(EqBands.centre(i, n))
+            val cx = x(fs[i])
             if (centred) drawCircle(if (i == selected) Color.White else a, r, Offset(cx, y(eq.heardDb(i) + pre)))
             else {
                 drawCircle(a, r, Offset(cx, y(left[i] + pre)))
@@ -222,38 +225,61 @@ private fun FlowRowSimple(content: @Composable () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
 }
 
+/** One value of the band table, right-aligned in its column; tapped to type it when [onTap] is given. */
+@Composable
+private fun RowScope.EqCell(w: Float, text: String, head: Boolean, color: Color = C.text, bold: Boolean = false, extra: String = "", onTap: (() -> Unit)? = null) {
+    val cell = RoundedCornerShape(6.dp)
+    Box(Modifier.weight(w), contentAlignment = Alignment.CenterEnd) {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            modifier = if (onTap != null) Modifier.clip(cell).border(1.dp, C.line, cell).clickable { onTap() }.padding(horizontal = 5.dp, vertical = 2.dp)
+                else Modifier.padding(horizontal = 6.dp)) {
+            Text(text, color = if (head) C.muted else color, fontSize = if (head) 12.sp else 13.sp, fontWeight = if (bold && !head) FontWeight.SemiBold else null, maxLines = 1)
+            if (extra.isNotEmpty()) Text(extra, color = C.muted, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
 /**
- * Every band in one table: number, centre, level, balance — each in its own right-aligned column. With [onEdit]
- * (request 278) the level and balance values are tapped to type a value (band index, true = level / false = balance).
+ * Every band in one table: number, centre, level, Q, balance (requests 278, 285, 286) — each in its own right-aligned column.
+ * With [onEdit] the values are tapped to type them (band index; 0 = level, 1 = balance, 2 = Q, 3 = centre — moved or deleted);
+ * with [onAdd] a band can be added (60 at most).
  */
 @Composable
-private fun EqTable(eq: DeviceEq, onEdit: ((Int, Boolean) -> Unit)? = null) {
+private fun EqTable(eq: DeviceEq, onEdit: ((Int, Int) -> Unit)? = null, onAdd: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
-        @Composable fun row(a: String, b: String, c: String, d: String, head: Boolean, band: Int = -1) {
-            val col = if (head) C.muted else C.text; val fs = if (head) 12.sp else 13.sp
-            val tap = !head && onEdit != null && band >= 0
-            val cell = RoundedCornerShape(6.dp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Band", color = C.muted, fontSize = 12.sp, modifier = Modifier.width(30.dp), textAlign = TextAlign.End)
+            EqCell(1.15f, "Centre", true); EqCell(1f, "Level", true); EqCell(1f, "Q", true); EqCell(1.1f, "Balance", true)
+        }
+        Divider()
+        for (i in 0 until eq.bands) {
+            fun tap(k: Int): (() -> Unit)? = onEdit?.let { f -> { f(i, k) } }
+            val typed = eq.qSet(i) > 0f
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a, color = col, fontSize = fs, modifier = Modifier.width(32.dp), textAlign = TextAlign.End)
-                Text(b, color = col, fontSize = fs, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Text(c, color = if (head) col else accent(), fontSize = fs, textAlign = TextAlign.End, fontWeight = if (head) null else FontWeight.SemiBold,
-                        modifier = if (tap) Modifier.clip(cell).border(1.dp, C.line, cell).clickable { onEdit?.invoke(band, true) }.padding(horizontal = 6.dp, vertical = 2.dp)
-                            else Modifier.padding(horizontal = 7.dp))
-                }
-                Box(Modifier.weight(1.1f), contentAlignment = Alignment.CenterEnd) {
-                    Text(d, color = col, fontSize = fs, textAlign = TextAlign.End,
-                        modifier = if (tap) Modifier.clip(cell).border(1.dp, C.line, cell).clickable { onEdit?.invoke(band, false) }.padding(horizontal = 6.dp, vertical = 2.dp)
-                            else Modifier.padding(horizontal = 7.dp))
-                }
+                Text("${i + 1}", color = C.text, fontSize = 13.sp, modifier = Modifier.width(30.dp), textAlign = TextAlign.End)
+                EqCell(1.15f, EqBands.name(eq, i), false, onTap = tap(3))
+                // As heard: the curve strength applied (the same as set when it's 100 %).
+                EqCell(1f, dbText(eq.heardDb(i)), false, accent(), bold = true, onTap = tap(0))
+                EqCell(1f, qText(EqBands.q(eq, i)), false, if (typed) C.text else C.muted, extra = if (typed) "" else " calc", onTap = tap(2))
+                EqCell(1.1f, balText((eq.balance(i) * eq.strength / 100f).coerceIn(-DeviceEq.MAX_BAL, DeviceEq.MAX_BAL)), false, onTap = tap(1))
             }
         }
-        row("Band", "Centre", "Level", "Balance", true)
-        Divider()
-        // As heard: the curve strength applied (the same as set when it's 100 %).
-        for (i in 0 until eq.bands) row("${i + 1}", EqBands.label(EqBands.centre(i, eq.bands)), dbText(eq.heardDb(i)),
-            balText((eq.balance(i) * eq.strength / 100f).coerceIn(-DeviceEq.MAX_BAL, DeviceEq.MAX_BAL)), false, i)
-        if (onEdit != null) Text("Tap a level or a balance to type its value.", color = C.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (onEdit != null) Text("Tap a value to type it: a centre to move or delete its band, a level, a Q (band width) or a balance. " +
+            "\"calc\" = the Q worked out from the neighbouring bands.", color = C.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp).explain("Band width (Q)"))
+        if (onAdd != null) EqBtn("+  Add a band  (${eq.bands} of ${DeviceEq.MAX_BANDS})", Modifier.fillMaxWidth().padding(top = 6.dp).explain("Add a band"),
+            enabled = eq.bands < DeviceEq.MAX_BANDS) { onAdd() }
+    }
+}
+
+private fun qText(q: Float): String = String.format(java.util.Locale.US, "%.2f", q)
+
+/** Step buttons under a typed value (−big … +big), as under the profile page's level slider: three on each row. */
+@Composable
+private fun EqSteps(steps: List<Float>, fmt: (Float) -> String, onStep: (Float) -> Unit) {
+    listOf(steps.filter { it < 0f }, steps.filter { it > 0f }).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { d -> EqBtn(fmt(d), Modifier.weight(1f)) { onStep(d) } }
+        }
     }
 }
 
@@ -269,16 +295,82 @@ private fun EqValueDialog(device: String, profile: String, eq: DeviceEq, band: I
     val v = text.trim().replace(',', '.').replace('−', '-').toFloatOrNull()
     val ok = v != null && !v.isNaN() && v >= -lim - 1e-4f && v <= lim + 1e-4f
     val range = String.format(java.util.Locale.US, "−%.1f … +%.1f dB", lim, lim)
-    EqDialog("Band ${band + 1} · ${EqBands.label(EqBands.centre(band, eq.bands))} — ${if (level) "level" else "balance"}", device, "Set", false, enabled = ok,
-        onYes = { if (ok) onSet((Math.round(v!! * 10f) / 10f).coerceIn(-lim, lim)) }, onNo = onNo) {
+    EqDialog("Band ${band + 1} · ${EqBands.name(eq, band)} — ${if (level) "level" else "balance"}", device, "Set", false, enabled = ok,
+        onYes = { if (v != null && ok) onSet((Math.round(v * 10f) / 10f).coerceIn(-lim, lim)) }, onNo = onNo) {
         Text("Profile $profile", color = C.muted, fontSize = 13.sp)
         Text(if (level) "Range $range, in 0.1 dB steps." else "Range $range, in 0.1 dB steps: minus = towards L (the right side lowered), plus = towards R (the left side lowered), 0 = centre.",
             color = C.text, fontSize = 14.sp)
         // The app's own number field and digit pad, as everywhere (± and . keys for this signed, decimal value).
         DigitField(text, if (level) "Level, dB" else "Balance, dB", 6, Modifier.fillMaxWidth(), openAtStart = true, signed = true, decimal = true) { text = it }
-        Text(if (ok) "Now ${if (level) dbText(now) else balText(now)} → ${if (level) dbText(Math.round(v!! * 10f) / 10f) else balText(Math.round(v!! * 10f) / 10f)}"
-            else "Type a number between ${range.removeSuffix(" dB")}.", color = if (ok) C.muted else C.bad, fontSize = 13.sp)
+        if (v != null && ok) Text("Now ${if (level) dbText(now) else balText(now)} → ${if (level) dbText(Math.round(v * 10f) / 10f) else balText(Math.round(v * 10f) / 10f)}",
+            color = C.muted, fontSize = 13.sp)
+        else Text("Type a number between ${range.removeSuffix(" dB")}.", color = C.bad, fontSize = 13.sp)
         if (eq.strength != 100) Text("This is the value as set; the curve strength (${eq.strength} %) scales what's heard.", color = C.muted, fontSize = 12.sp)
+    }
+}
+
+/**
+ * A band's width as Q typed in (request 285): 0.10 … 10 in 0.01 steps, the calculated value shown as the default with what
+ * it is, step buttons (±0.01 / 0.1 / 1); "Calculated" goes back to the worked-out width.
+ */
+@Composable
+private fun EqQDialog(device: String, profile: String, eq: DeviceEq, band: Int, onSet: (Float) -> Unit, onNo: () -> Unit) {
+    val calc = EqBands.qCalc(eq, band)
+    val typedNow = eq.qSet(band)
+    var text by remember(band) { mutableStateOf(qText(EqBands.q(eq, band))) }
+    val v = text.trim().replace(',', '.').toFloatOrNull()
+    val ok = v != null && !v.isNaN() && v >= DeviceEq.MIN_Q - 1e-4f && v <= DeviceEq.MAX_Q + 1e-4f
+    val r = (v ?: 0f).let { Math.round(it * 100f) / 100f }
+    EqDialog("Band ${band + 1} · ${EqBands.name(eq, band)} — width (Q)", device, "Set", false, enabled = ok,
+        // The calculated value set = calculated (it then follows the neighbours when bands move).
+        onYes = { if (ok) onSet(if (abs(r - calc) < 0.005f) 0f else r.coerceIn(DeviceEq.MIN_Q, DeviceEq.MAX_Q)) }, onNo = onNo) {
+        Text("Profile $profile", color = C.muted, fontSize = 13.sp)
+        Text("Range ${qText(DeviceEq.MIN_Q)} … ${qText(DeviceEq.MAX_Q)}, in 0.01 steps. Lower = a wider band, higher = a narrower one.", color = C.text, fontSize = 14.sp)
+        Text("Calculated: Q ${qText(calc)} — the width at which this band meets its neighbours evenly" +
+            (if (eq.freqs.size == eq.bands) "." else " (${eq.bands} bands evenly spread).") + " Keep it unless this band should act wider or narrower.",
+            color = C.muted, fontSize = 12.sp)
+        DigitField(text, "Width, Q", 5, Modifier.fillMaxWidth(), openAtStart = true, decimal = true) { text = it }
+        EqSteps(listOf(-1f, -0.1f, -0.01f, 0.01f, 0.1f, 1f), { d -> (if (d > 0) "+" else "−") + (if (abs(d) >= 1f) "1" else String.format(java.util.Locale.US, "%.2f", abs(d)).trimEnd('0')) }) { d ->
+            text = qText(((v ?: calc) + d).coerceIn(DeviceEq.MIN_Q, DeviceEq.MAX_Q)) }
+        EqBtn("Calculated (${qText(calc)})", Modifier.fillMaxWidth(), if (ok && abs(r - calc) < 0.005f) BtnState.ACTIVE else BtnState.NORMAL) { text = qText(calc) }
+        if (ok) Text("Now ${qText(EqBands.q(eq, band))}${if (typedNow == 0f) " (calculated)" else ""} → ${qText(r)}${if (abs(r - calc) < 0.005f) " (calculated)" else ""}",
+            color = C.muted, fontSize = 13.sp)
+        else Text("Type a number between ${qText(DeviceEq.MIN_Q)} and ${qText(DeviceEq.MAX_Q)}.", color = C.bad, fontSize = 13.sp)
+    }
+}
+
+/**
+ * A band's centre typed in (request 286), or a new band's ([band] −1): 20 Hz – 20 kHz to the hertz, step buttons
+ * (±1 / 10 / 100 Hz); refused on a frequency another band has. A band can be deleted here (3 bands at least stay).
+ */
+@Composable
+private fun EqFreqDialog(device: String, profile: String, eq: DeviceEq, band: Int, onSet: (Float) -> Unit, onDelete: () -> Unit, onNo: () -> Unit) {
+    val add = band < 0
+    val start = if (add) 1000f else EqBands.centre(eq, band)
+    var text by remember(band) { mutableStateOf("${Math.round(start)}") }
+    val v = text.trim().toIntOrNull()
+    val inRange = v != null && v in 20..20000
+    val taken = inRange && EqBands.taken(eq, v!!.toFloat(), band)
+    val ok = inRange && !taken
+    EqDialog(if (add) "Add a band" else "Band ${band + 1} · ${EqBands.name(eq, band)} — centre", device, if (add) "Add" else "Set", false, enabled = ok,
+        onYes = { if (ok) onSet(v!!.toFloat()) }, onNo = onNo) {
+        Text("Profile $profile", color = C.muted, fontSize = 13.sp)
+        Text("Range 20 Hz … 20 000 Hz, in 1 Hz steps." + if (add) " The new band starts at 0 dB, centred, with its calculated Q (${eq.bands + 1} of ${DeviceEq.MAX_BANDS})."
+            else " Its level, Q and balance go with it.", color = C.text, fontSize = 14.sp)
+        DigitField(text, "Centre, Hz", 5, Modifier.fillMaxWidth(), openAtStart = true) { text = it }
+        EqSteps(listOf(-100f, -10f, -1f, 1f, 10f, 100f), { d -> (if (d > 0) "+" else "−") + "${abs(d).toInt()} Hz" }) { d ->
+            text = "${((v ?: Math.round(start)) + d.toInt()).coerceIn(20, 20000)}" }
+        when {
+            !inRange -> Text("Type a frequency between 20 and 20 000 Hz.", color = C.bad, fontSize = 13.sp)
+            taken -> Text("Another band is on ${EqBands.exact(v!!.toFloat())}: choose another frequency.", color = C.bad, fontSize = 13.sp)
+            !add -> Text("Now ${EqBands.name(eq, band)} → ${EqBands.exact(v!!.toFloat())}", color = C.muted, fontSize = 13.sp)
+        }
+        if (!add) {
+            Divider()
+            EqBtn("Delete this band", Modifier.fillMaxWidth(), BtnState.DANGER, enabled = eq.bands > DeviceEq.MIN_BANDS) { onDelete() }
+            Text(if (eq.bands > DeviceEq.MIN_BANDS) "Its neighbours stay as they are; ${eq.bands - 1} bands remain." else "${DeviceEq.MIN_BANDS} bands is the least.",
+                color = C.muted, fontSize = 12.sp)
+        }
     }
 }
 
@@ -314,18 +406,22 @@ private fun EqDialog(title: String, device: String, confirm: String, danger: Boo
     } }
 }
 
-/** The name's parts: user name (typed) and the option (linear / bassy / highs — only a name), with the whole name shown. */
+/**
+ * The name's parts: user name (typed) and the fourth word — typed freely (request 287: e.g. the speakers on this output, "jbl"),
+ * or one of linear / bassy / highs with a tap — with the whole name shown.
+ */
 @Composable
 private fun EqNameFields(num: Int, user: String, kind: String, vol: Int, onUser: (String) -> Unit, onKind: (String) -> Unit) {
     Field("User name", user) { v -> onUser(v.replace("/", "").take(24)) }
+    Field("Fourth word (speakers, or the curve's kind)", kind) { v -> onKind(EqProfile.cleanKind(v)) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         EqProfile.KINDS.forEach { k -> EqBtn(k, Modifier.weight(1f), if (k == kind) BtnState.ACTIVE else BtnState.NORMAL) { onKind(k) } }
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text("Name", color = C.muted, fontSize = 12.sp)
-        Text(if (user.isBlank()) EqProfile.nameOf(num, "…", vol, kind) else EqProfile.nameOf(num, user, vol, kind),
-            color = if (user.isBlank()) C.muted else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        if (user.isBlank()) Text("Write a user name to complete it.", color = C.bad, fontSize = 12.sp)
+        Text(EqProfile.nameOf(num, user.ifBlank { "…" }, vol, kind.ifBlank { "…" }),
+            color = if (user.isBlank() || kind.isBlank()) C.muted else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (user.isBlank() || kind.isBlank()) Text(if (user.isBlank()) "Write a user name to complete it." else "Write the fourth word (or tap linear / bassy / highs).", color = C.bad, fontSize = 12.sp)
     }
 }
 
@@ -381,7 +477,7 @@ fun EqLinkCard(nav: Navigator) {
     val inUse = st.eqSets[active]?.activeProfile
     SectionTitle("Equaliser")
     CardBox {
-        ValueRow("Equaliser per output device", "Up to 20 profiles per device, made by ear: 3 to 24 bands, each with its own level and left / right balance" +
+        ValueRow("Equaliser per output device", "Up to 20 profiles per device, made by ear: 3 to 60 bands, each with its own level, width (Q) and left / right balance" +
             (if (active.isNotBlank()) " · output now: $active" else ""),
             inUse?.name ?: "Open") { nav.go(Screen.EqSettings(active.ifBlank { names.firstOrNull() ?: "" })) }
     }
@@ -403,7 +499,7 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
     var rename by remember { mutableStateOf<EqProfile?>(null) }
     var delete by remember { mutableStateOf<EqProfile?>(null) }
     var note by remember { mutableStateOf("") }
-    var editCell by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }     // band, level (true) / balance (false) typed in (278)
+    var editCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }     // band, 0 level / 1 balance / 2 Q / 3 centre (−1 = a band added), typed in (278, 285, 286)
     val ctx = LocalContext.current
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -481,7 +577,7 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                             Text("${inUse.eq.bands} bands · preamp ${dbText(inUse.eq.preampDb)} · strength ${inUse.eq.strength} %" +
                                 (if (inUse.eq.noClip && head < -0.05f) " · whole sound lowered ${dbText(head)} for the boosts" else ""), color = C.muted, fontSize = 12.sp)
                             Divider()
-                            EqTable(inUse.eq) { b, lv -> editCell = b to lv }
+                            EqTable(inUse.eq, onEdit = { b, k -> editCell = b to k }, onAdd = { editCell = -1 to 3 })
                         }
                     }
 
@@ -508,16 +604,27 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
         }
     }
     val ec = editCell
-    if (ec != null && inUse != null && ec.first < inUse.eq.bands) EqValueDialog(device, inUse.name, inUse.eq, ec.first, ec.second, onSet = { x ->
-        val (b, lv) = ec
-        EqProfiles.edit(device, inUse.id) { e ->
-            if (lv) e.copy(gains = List(e.bands) { if (it == b) x else e.gain(it) }) else e.copy(bal = List(e.bands) { if (it == b) x else e.balance(it) }) }
-        editCell = null
-    }, onNo = { editCell = null })
+    if (ec != null && inUse != null && ec.first < inUse.eq.bands) {
+        val (b, k) = ec
+        val id = inUse.id
+        when {
+            k == 3 -> EqFreqDialog(device, inUse.name, inUse.eq, b, onSet = { hz ->
+                EqProfiles.edit(device, id) { e -> (if (b < 0) EqBands.addBand(e, hz) else EqBands.moveBand(e, b, hz)) ?: e }; editCell = null },
+                onDelete = { EqProfiles.edit(device, id) { e -> EqBands.deleteBand(e, b) ?: e }; editCell = null }, onNo = { editCell = null })
+            b < 0 -> {}
+            k == 2 -> EqQDialog(device, inUse.name, inUse.eq, b, onSet = { q -> EqProfiles.edit(device, id) { e -> EqBands.setQ(e, b, q) }; editCell = null },
+                onNo = { editCell = null })
+            else -> EqValueDialog(device, inUse.name, inUse.eq, b, k == 0, onSet = { x ->
+                EqProfiles.edit(device, id) { e ->
+                    if (k == 0) e.copy(gains = List(e.bands) { if (it == b) x else e.gain(it) }) else e.copy(bal = List(e.bands) { if (it == b) x else e.balance(it) }) }
+                editCell = null
+            }, onNo = { editCell = null })
+        }
+    }
     rename?.let { p ->
         var user by remember(p.id) { mutableStateOf("") }
         var kind by remember(p.id) { mutableStateOf(p.kind) }
-        EqDialog("Rename profile", device, "Rename", false, enabled = user.isNotBlank(), onYes = { EqProfiles.rename(device, p.id, user, kind); rename = null }, onNo = { rename = null }) {
+        EqDialog("Rename profile", device, "Rename", false, enabled = user.isNotBlank() && kind.isNotBlank(), onYes = { EqProfiles.rename(device, p.id, user, kind); rename = null }, onNo = { rename = null }) {
             Text("Now: ${p.name}", color = C.muted, fontSize = 13.sp)
             EqNameFields(p.num, user, kind, p.volPct, { user = it }, { kind = it })
             Text("The order number and the volume stay (they say when it was made).", color = C.muted, fontSize = 12.sp)
@@ -576,10 +683,10 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
     // What the noise plays follows the page (the profile's preamp included).
     SideEffect {
         if (band < 0) EqNoise.set(draft.testDb, false, EqBands.LO, EqBands.HI, 0f, 0f)
-        else EqNoise.set(draft.testDb, true, EqBands.lowEdge(band, n), EqBands.highEdge(band, n), draft.leftDb(band) + draft.preampDb, draft.rightDb(band) + draft.preampDb)
+        else EqNoise.set(draft.testDb, true, EqBands.lowEdge(draft, band), EqBands.highEdge(draft, band), draft.leftDb(band) + draft.preampDb, draft.rightDb(band) + draft.preampDb)
         // A song previewed follows every change on the page at once.
         if (UserEqTarget.preview != null && UserEqTarget.preview != draft) UserEqTarget.startPreview(draft)
-        if (whole) EqNoise.setCurve(FloatArray(n) { draft.leftDb(it) }, FloatArray(n) { draft.rightDb(it) }, draft.preampDb)
+        if (whole) EqNoise.setCurve(FloatArray(n) { draft.leftDb(it) }, FloatArray(n) { draft.rightDb(it) }, draft.preampDb, EqBands.centres(draft), EqBands.qs(draft))
         else EqNoise.setCurve(null, null, 0f)
     }
 
@@ -614,14 +721,15 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(strip), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         for (k in 0..n) {
                             val sel = k == step
-                            val dirty = k > 0 && (draft.gain(k - 1) != baseEq.gain(k - 1) || draft.balance(k - 1) != baseEq.balance(k - 1) || draft.bands != baseEq.bands)
+                            val dirty = k > 0 && (draft.gain(k - 1) != baseEq.gain(k - 1) || draft.balance(k - 1) != baseEq.balance(k - 1) || draft.bands != baseEq.bands ||
+                                draft.freqs != baseEq.freqs || draft.qSet(k - 1) != baseEq.qSet(k - 1))
                             val set0 = k > 0 && (draft.gain(k - 1) != 0f || draft.balance(k - 1) != 0f)
                             val shape = RoundedCornerShape(10.dp)
                             Column(Modifier.size(chipW, 48.dp).btnLook(if (sel) BtnState.MAIN else if (dirty) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape)
                                 .clickable { stepS = k }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 val fg = if (sel) Color(0xFF1A0E05) else C.text
                                 Text(if (k == 0) "Vol" else "$k", color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 16.sp)
-                                Text(if (k == 0) "test" else EqBands.short(EqBands.centre(k - 1, n)), color = if (sel) fg else if (set0) accent() else C.muted,
+                                Text(if (k == 0) "test" else EqBands.short(EqBands.centre(draft, k - 1)), color = if (sel) fg else if (set0) accent() else C.muted,
                                     fontSize = 11.sp, lineHeight = 13.sp)
                             }
                         }
@@ -649,8 +757,9 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(EqBands.label(EqBands.centre(band, n)), color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text("${EqBands.label(EqBands.lowEdge(band, n))} – ${EqBands.label(EqBands.highEdge(band, n))}", color = C.muted, fontSize = 13.sp)
+                                Text(EqBands.name(draft, band), color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("${EqBands.label(EqBands.lowEdge(draft, band))} – ${EqBands.label(EqBands.highEdge(draft, band))} · Q ${qText(EqBands.q(draft, band))}" +
+                                    (if (draft.qSet(band) > 0f) "" else " calculated"), color = C.muted, fontSize = 13.sp)
                             }
                             Text(dbText(draft.gain(band)), color = accent(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -664,7 +773,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                             ThinSlider(draft.testDb, { v -> edit(draft.copy(testDb = Math.round(v).toFloat().coerceIn(-60f, -10f))) }, valueRange = -60f..-10f,
                                 onHoldStill = { if (AutoHelp.ok("audio", "Test volume")) help = "Test volume" })
                         }
-                        SliderArea("Bands", "$n bands", labelMod = Modifier.explain("Bands")) {
+                        SliderArea("Bands", if (draft.freqs.size == n) "$n bands · custom" else "$n bands", labelMod = Modifier.explain("Bands")) {
                             ThinSlider(n.toFloat(), { v -> val k = Math.round(v).coerceIn(DeviceEq.MIN_BANDS, DeviceEq.MAX_BANDS); if (k != n) edit(draft.withBands(k)) },
                                 valueRange = DeviceEq.MIN_BANDS.toFloat()..DeviceEq.MAX_BANDS.toFloat(), steps = DeviceEq.MAX_BANDS - DeviceEq.MIN_BANDS - 1)
                         }
@@ -777,7 +886,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
     }
     when (ask) {
         "new" -> {
-            EqDialog("Save a new profile", device, "Save", false, enabled = newUser.isNotBlank(), onYes = {
+            EqDialog("Save a new profile", device, "Save", false, enabled = newUser.isNotBlank() && newKind.isNotBlank(), onYes = {
                 ask = ""; if (EqProfiles.addNew(device, newUser, newKind, draft) != null) EqDraft.drafts.remove(device)
             }, onNo = { ask = "" }) {
                 EqNameFields(set.freeNum().coerceAtLeast(1), newUser, newKind, vol, { newUser = it }, { newKind = it })
@@ -787,7 +896,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
         "over", "band" -> {
             val t = set.profiles.firstOrNull { it.id == target }
             EqDialog(if (ask == "band") "Save band ${band + 1} into which profile?" else "Overwrite which profile?", device, "Overwrite", true,
-                enabled = t != null && (ask == "band" || newUser.isNotBlank()), onYes = {
+                enabled = t != null && (ask == "band" || (newUser.isNotBlank() && newKind.isNotBlank())), onYes = {
                 if (t != null) {
                     if (ask == "band") {
                         EqProfiles.overwriteBand(device, t.id, band, draft)
@@ -799,7 +908,7 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
             }, onNo = { ask = "" }) {
                 EqProfilePickList(set.profiles, target) { target = it }
                 if (t == null) Text("Choose the profile to overwrite.", color = C.bad, fontSize = 13.sp)
-                else if (ask == "band") Text("Band ${band + 1} (${EqBands.label(EqBands.centre(band, n))}) of ${t.name} becomes ${dbText(draft.gain(band))}, ${balText(draft.balance(band)).lowercase()}; its other bands and its name stay.", color = C.muted, fontSize = 13.sp)
+                else if (ask == "band") Text("Band ${band + 1} (${EqBands.name(draft, band)}) of ${t.name} becomes ${dbText(draft.gain(band))}, ${balText(draft.balance(band)).lowercase()}, Q ${qText(EqBands.q(draft, band))}; its other bands and its name stay.", color = C.muted, fontSize = 13.sp)
                 else {
                     Divider()
                     Text("Its new name (the number ${String.format(java.util.Locale.US, "%02d", t.num)} stays):", color = C.muted, fontSize = 13.sp)

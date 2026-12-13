@@ -47,7 +47,7 @@ object EqProfiles {
     /** A new profile, in use from now on. Null when the device has its 20 profiles already. */
     fun addNew(device: String, user: String, kind: String, eq: DeviceEq): EqProfile? {
         val n = set(device).freeNum(); if (n == 0) return null
-        val p = EqProfile(num = n, user = user.trim(), volPct = volumeNow(), kind = kind, eq = eq.copy(on = true))
+        val p = EqProfile(num = n, user = user.trim(), volPct = volumeNow(), kind = kind.trim(), eq = eq.copy(on = true))
         put(device) { it.copy(profiles = (it.profiles + p).sortedBy { x -> x.num }, active = p.id) }
         store.update { it.copy(eqUser = user.trim()) }
         return p
@@ -56,23 +56,25 @@ object EqProfiles {
     /** [id] gets [eq] (its number kept; the name takes the user name, option and volume now); in use from now on. */
     fun overwrite(device: String, id: String, user: String, kind: String, eq: DeviceEq) {
         val vol = volumeNow()
-        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind, volPct = vol, eq = eq.copy(on = true)) else it }, active = id) }
+        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim(), volPct = vol, eq = eq.copy(on = true)) else it }, active = id) }
         store.update { it.copy(eqUser = user.trim()) }
     }
 
-    /** Band [band] of profile [id] only (level and balance), the rest of it kept. */
+    /** Band [band] of profile [id] only (level, balance and Q), the rest of it kept. */
     fun overwriteBand(device: String, id: String, band: Int, from: DeviceEq) {
         put(device) { s -> s.copy(profiles = s.profiles.map { p ->
             if (p.id != id) p else {
-                val e = if (p.eq.bands == from.bands) p.eq else p.eq.copy(bands = from.bands,
+                // Another band layout: the page's bands (centres, widths) with this profile's values carried over by position.
+                val same = p.eq.bands == from.bands && p.eq.freqs == from.freqs
+                val e = if (same) p.eq else p.eq.copy(bands = from.bands, freqs = from.freqs, qs = from.qs,
                     gains = EqBands.resample(List(p.eq.bands) { p.eq.gain(it) }, from.bands), bal = EqBands.resample(List(p.eq.bands) { p.eq.balance(it) }, from.bands))
-                p.copy(eq = e.copy(gains = List(e.bands) { if (it == band) from.gain(band) else e.gain(it) },
-                    bal = List(e.bands) { if (it == band) from.balance(band) else e.balance(it) }))
+                EqBands.setQ(e.copy(gains = List(e.bands) { if (it == band) from.gain(band) else e.gain(it) },
+                    bal = List(e.bands) { if (it == band) from.balance(band) else e.balance(it) }), band, from.qSet(band)).let { p.copy(eq = it) }
             } }, active = id) }
     }
 
     fun rename(device: String, id: String, user: String, kind: String) =
-        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind) else it }) }
+        put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(user = user.trim(), kind = kind.trim()) else it }) }
 
     fun delete(device: String, id: String) =
         put(device) { s -> s.copy(profiles = s.profiles.filterNot { it.id == id }, active = if (s.active == id) "" else s.active) }
