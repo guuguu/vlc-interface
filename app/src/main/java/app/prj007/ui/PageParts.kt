@@ -642,7 +642,7 @@ class QueueDrag {
  * Android's keyboard stays hidden. Keys 1–9, ⌫, 0 and [lastKey] (→ next box, or ✓ done).
  */
 @Composable
-fun DigitPad(onKey: (String) -> Unit, lastKey: String = "✓", modifier: Modifier = Modifier) {
+fun DigitPad(onKey: (String) -> Unit, lastKey: String = "✓", modifier: Modifier = Modifier, extraRow: List<String>? = null) {
     // Keys shrink when the phone is sideways (short screen), so the pad and its pop-up stay on screen (17:53).
     // Sizes worked out from the screen (17:55): its pop-up keeps ~220 dp for the title, the field and the buttons; the
     // rest of the height (and the pop-up's width) is shared by the 3 × 4 keys, their text scaling with them.
@@ -651,7 +651,8 @@ fun DigitPad(onKey: (String) -> Unit, lastKey: String = "✓", modifier: Modifie
     val keyW = ((minOf(conf.screenWidthDp.toFloat(), 420f) - 96f - 12f) / 3f).coerceIn(44f, 88f)
     val keyFont = (minOf(keyW, keyH) * 0.42f).coerceIn(12f, 24f)
     Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", lastKey)).forEach { row ->
+        // [extraRow] (2026-12-13, request 278): a fourth row for signed / decimal values, e.g. ± . C.
+        (listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")) + listOfNotNull(extraRow) + listOf(listOf("⌫", "0", lastKey))).forEach { row ->
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                 row.forEach { k ->
                     Box(Modifier.size(width = keyW.dp, height = keyH.dp).clip(RoundedCornerShape(10.dp)).background(C.card).clickable { onKey(k) },
@@ -674,7 +675,8 @@ object DigitFieldUi {
  * under it, the first digit replaces what was there, ✓ closes it. [maxLen] digits at most.
  */
 @Composable
-fun DigitField(value: String, label: String, maxLen: Int, modifier: Modifier = Modifier, openAtStart: Boolean = false, onChange: (String) -> Unit) {
+fun DigitField(value: String, label: String, maxLen: Int, modifier: Modifier = Modifier, openAtStart: Boolean = false, signed: Boolean = false, decimal: Boolean = false,
+               onChange: (String) -> Unit) {
     val key = androidx.compose.runtime.remember { java.util.UUID.randomUUID().toString() }
     var fresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (openAtStart) DigitFieldUi.open = key }
@@ -689,9 +691,16 @@ fun DigitField(value: String, label: String, maxLen: Int, modifier: Modifier = M
             when (k) {
                 "⌫" -> { onChange(value.dropLast(1)); fresh = false }
                 "✓" -> DigitFieldUi.open = null
+                // Signed values: ± turns the sign of the value shown (also before typing).
+                "±" -> { onChange(if (value.startsWith("-")) value.drop(1) else "-$value"); fresh = false }
+                // Decimal values: one point, a 0 put before it when it comes first.
+                "." -> { val b = if (fresh) "" else value; if ('.' !in b) onChange((if (b.isEmpty() || b == "-") "${b}0." else "$b.").take(maxLen)); fresh = false }
+                "C" -> { onChange(""); fresh = false }
+                " " -> {}
                 else -> { onChange(((if (fresh) "" else value) + k).take(maxLen)); fresh = false }
             }
-        }, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
+        }, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally),
+            extraRow = if (signed || decimal) listOf(if (signed) "±" else "C", if (decimal) "." else "C", "C").distinct().let { r -> if (r.size < 3) r + List(3 - r.size) { " " } else r } else null)
     }
 }
 

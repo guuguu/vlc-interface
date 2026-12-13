@@ -258,7 +258,7 @@ private fun EqTable(eq: DeviceEq, onEdit: ((Int, Boolean) -> Unit)? = null) {
 }
 
 /**
- * A band's level or balance typed in (request 278): the range shown, a ± key (some number keyboards have no minus),
+ * A band's level or balance typed in (request 278): the range shown, the app's digit pad with ± and . keys,
  * 0.1 dB steps; Set only when the value is a number within the range. The dialog names the output device and the profile.
  */
 @Composable
@@ -274,10 +274,8 @@ private fun EqValueDialog(device: String, profile: String, eq: DeviceEq, band: I
         Text("Profile $profile", color = C.muted, fontSize = 13.sp)
         Text(if (level) "Range $range, in 0.1 dB steps." else "Range $range, in 0.1 dB steps: minus = towards L (the right side lowered), plus = towards R (the left side lowered), 0 = centre.",
             color = C.text, fontSize = 14.sp)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { Field(if (level) "Level, dB" else "Balance, dB", text, androidx.compose.ui.text.input.KeyboardType.Decimal) { text = it.take(7) } }
-            EqBtn("±", Modifier.width(56.dp)) { text = if (text.trimStart().startsWith("-") || text.trimStart().startsWith("−")) text.trimStart().drop(1) else "-" + text.trim() }
-        }
+        // The app's own number field and digit pad, as everywhere (± and . keys for this signed, decimal value).
+        DigitField(text, if (level) "Level, dB" else "Balance, dB", 6, Modifier.fillMaxWidth(), openAtStart = true, signed = true, decimal = true) { text = it }
         Text(if (ok) "Now ${if (level) dbText(now) else balText(now)} → ${if (level) dbText(Math.round(v!! * 10f) / 10f) else balText(Math.round(v!! * 10f) / 10f)}"
             else "Type a number between ${range.removeSuffix(" dB")}.", color = if (ok) C.muted else C.bad, fontSize = 13.sp)
         if (eq.strength != 100) Text("This is the value as set; the curve strength (${eq.strength} %) scales what's heard.", color = C.muted, fontSize = 12.sp)
