@@ -448,4 +448,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.14.2)
 285. **2026-12-13 17:07 — "add q factor (band width) column for eq bands table with same input as frequency db input corrections on settings page".**
     - 17:08: "always the default calculated q values should be presented as default on table and on input case with short explanation" — the table shows each band's calculated Q (from the band count) until changed; the Q input dialog shows that calculated value as the default, with a short line on what it is.
+    - 17:09: "provide also the scale of the value allowed e.g. as from 0 to 6" — the Q dialog states the allowed range (proposed 0.3 to 10, 0.1 steps).
     — noted, waits for "go"
