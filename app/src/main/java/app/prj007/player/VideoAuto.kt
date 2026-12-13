@@ -6,7 +6,7 @@ import android.content.Context
 import kotlinx.coroutines.launch
 
 /**
- * Settings → Video "Automatic": decoding and deinterlacing chosen per video from its encoding.
+ * Settings → Video "Automatic": decoding chosen per video from its encoding.
  * - Decoder: the phone's hardware decoder when it can decode that codec at that size; otherwise (or after a hardware
  *   failure) the app's software decoder for that file.
  * - Deinterlacing: on for encodings that are usually interlaced (MPEG-2 / DV, TV recordings: .ts .m2ts .mts .vob .mpg,
@@ -65,11 +65,9 @@ object VideoAuto {
     fun software(uri: String): Boolean = rec(uri).optBoolean("swA", false)
     fun markSoftware(uri: String) = edit(uri) { it.put("swA", true) }
 
-    private val TV_EXT = setOf("ts", "m2ts", "mts", "m2t", "vob", "mpg", "mpeg", "mpe", "m2v", "dv", "tod", "mod")
     private fun ext(uri: String) = uri.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
 
     /** Deinterlace this file? Known from an earlier play, else guessed from the file type. */
-    fun deinterlace(uri: String): Boolean = when (int(uri, "diA")) { 1 -> true; 0 -> false; else -> ext(uri) in TV_EXT }
 
     /** Re-open allowed once per file and run. */
     fun mayReopen(uri: String): Boolean = reopened.add(uri)

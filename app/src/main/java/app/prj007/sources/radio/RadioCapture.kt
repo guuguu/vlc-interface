@@ -426,7 +426,7 @@ object RadioCapture {
     @Volatile private var call: okhttp3.Call? = null
 
     private fun capture(url: String, reconnect: Boolean, alive: () -> Boolean): String? {
-        val rq = Request.Builder().url(url).header("Icy-MetaData", "1").header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").build()
+        val rq = Request.Builder().url(url).header("Icy-MetaData", "1").header("User-Agent", "prj007")      // was libVLC's (2026-12-13 recheck): the same name as engine007's own requests.build()
         val c = http.newCall(rq); call = c
         c.execute().use { r ->
             if (!r.isSuccessful) throw Exception("server answered ${r.code}")

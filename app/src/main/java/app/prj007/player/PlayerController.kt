@@ -245,24 +245,6 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (!item.isMusic || set.rgMode == "off") return
         askRgWriteAccess(item)
         rgLookAhead()
-        if (!appDsp()) {
-            // libVLC's own output applies ReplayGain itself; the line still shows the song's value from its tags.
-            val m = rgModeFor(s)
-            _state.value = _state.value.copy(rgInfo = "RG $m (libVLC)")
-            rgJob = bg.launch {
-                val rg = rgFor(item)
-                if (_state.value.item !== item) return@launch
-                val album = m == "album"
-                val g = if (album) rg?.albumGain ?: rg?.trackGain else rg?.trackGain ?: rg?.albumGain
-                val used = if (g == null) "" else if (album && rg?.albumGain != null || !album && rg?.trackGain == null) "album" else "track"
-                if (rg?.trackGain == null) askRgScan(item)      // only a missing track value starts the scan (2026-11-30)
-                _state.value = _state.value.copy(noRgShownDb = if (g == null) set.noRgDb else 0f, rgInfo = when {
-                    rg == null || g == null -> "No RG · ${dbText(set.noRgDb)} (libVLC)"
-                    else -> "RG $used " + (if (g >= 0) "+" else "−") + "%.2f".format(java.util.Locale.US, kotlin.math.abs(g)) + " dB (libVLC)"
-                })
-            }
-            return
-        }
         val mode = rgModeFor(s)
         rgJob = bg.launch {
             val rg = rgFor(item)
@@ -3195,13 +3177,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
         return out
     }
 
-    data class VideoNow(val software: Boolean, val deinterlace: Boolean, val codec: String, val w: Int, val h: Int)
+    data class VideoNow(val software: Boolean, val codec: String, val w: Int, val h: Int)
     fun videoNow(): VideoNow? {
         val it0 = _state.value.item ?: return null
         if (it0.isMusic || it0.isRadio) return null
         val vf = if (m3Active) m3.videoFormat() else null
         val soft = m3Active && m3.videoDecoderName().startsWith("ffmpeg")
-        return VideoNow(soft || decoderNow == "sw", false, (vf?.codecs ?: vf?.sampleMimeType?.substringAfter('/')).orEmpty(), vf?.width ?: 0, vf?.height ?: 0)
+        return VideoNow(soft || decoderNow == "sw", (vf?.codecs ?: vf?.sampleMimeType?.substringAfter('/')).orEmpty(), vf?.width ?: 0, vf?.height ?: 0)
     }
 
     private fun refreshTracks() {

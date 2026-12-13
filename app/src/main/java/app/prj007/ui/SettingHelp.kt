@@ -165,7 +165,9 @@ object SettingHelp {
         "Indexing" to "Folders indexed for search: how many songs and videos were found in each, every automatic start (and why it waits: server not answering, battery, VPN on, background work paused, a ReplayGain scan running), pauses for ReplayGain, interrupted runs resumed, and files that couldn't be read in the background.",
         "ReplayGain" to "Every ReplayGain scan (loudness measurement): files done, and each file that had a problem, with the reason.",
         "Crashes" to "App crashes with their technical details, and why the app ended last time as Android reports it (killed for memory, battery, crash…). Useful to report a problem.",
-        "Sound engine" to "The app's own sound output (AAudio): output switches, sample rates and problems, such as a device that refused a format.",
+        "Sound engine" to "engine007's log: what each song, station and video opened with (decoder — the phone's or FFmpeg —, format, rate, channels, what reaches Android), output checks and problems, a speed left on the player and set back, clipping (once per item) and the formats a decoder misreported.",
+        "Export profiles" to "Writes every output device's equaliser profiles (names, bands, levels, balances, preamp, strength, headroom) to one file you choose — to keep, or to bring to another phone with prj007. They're also in Settings → Export / import with \"Per output device sound and equaliser\".",
+        "Import profiles" to "Adds the profiles of a file made with Export profiles to their output devices. Nothing here is replaced: a profile already here with the same name and curve is skipped, a number already taken gets the next free one, and a device takes 20 profiles at most (the others are counted as left out).",
         "engine007 output" to "How precisely engine007 hands the sound to Android after your sound settings.\n\n" +
             "24-bit (default): the song keeps its full resolution through Preamp, Loudness, Treble and ReplayGain; a 16-bit song " +
             "loses nothing either (it just travels in a bigger container).\n\n" +
@@ -387,7 +389,7 @@ object SettingHelp {
         // ---------------------------------------------------------------- Settings groups (main page links)
         "Audio" to "Start volume, preamp, ReplayGain, loudness and treble, the sound engine and per-output settings (speaker, headphones, each Bluetooth device).",
         "Playback & gestures" to "Gestures in the video player, resuming videos, background playback and its battery setting.",
-        "Video" to "Picture (decoding, deinterlacing), subtitle format, subtitle languages and downloads, on-screen button size, video lists autoscroll and rotation. Hue and saturation are in the video player (Hue/Sat).",
+        "Video" to "Picture (decoding), subtitle format, subtitle languages and downloads, on-screen button size, video lists autoscroll and rotation. Hue and saturation are in the video player (Hue/Sat).",
         "Radio" to "Keeping the radio ready to save songs, the buffer, where and how saved songs are stored, free-space limits.",
         "Look" to "Colours, button size, menus and pop-ups, list row spacing, the order of the player rows and of these links.",
         "Library & files" to "Indexing of network folders, scanning, watching folders, album pictures, removed files.",

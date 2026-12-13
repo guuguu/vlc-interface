@@ -74,7 +74,7 @@ object LogPack {
         } catch (_: Exception) {}
         val rt = Runtime.getRuntime()
         appendLine("App memory: ${(rt.totalMemory() - rt.freeMemory()) / 1048576} MB used, max ${rt.maxMemory() / 1048576} MB")
-        try { appendLine("Sound engine active: ${app.prj007.player.NativeAudio.active}") } catch (_: Throwable) {}
+        try { appendLine("engine007 active: ${app.prj007.App.instance.player.m3Active}") } catch (_: Throwable) {}
         try { appendLine("projectM library loaded: ${app.prj007.player.ProjectM.loaded}") } catch (_: Throwable) {}
         try {
             val p = app.prj007.App.instance.player.state.value

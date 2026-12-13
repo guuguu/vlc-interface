@@ -103,7 +103,7 @@ object HelpGuide {
             "Subtitles and rotation" to "Preferred subtitle languages, subtitle style and per-file sync offsets; auto-rotate follows the phone or keeps " +
                 "the app upright (videos still turn with their rotate button).",
             "Picture" to "In the video player: Subs/Change, Subs/Sync, Audio/Sync, Hue/Sat, Subs/Format, speed, Browse (every place, subtitles " +
-                "and season archives), Find, format and Rotate. Settings → Video: decoding, deinterlacing, subtitle format, on-screen button size.",
+                "and season archives), Find, format and Rotate. Settings → Video: decoding, subtitle format, on-screen button size.",
         )),
         Chapter("radio", "Radio", listOf(
             "Stations" to "Search and save stations; the radio player shows the song playing and its album picture when found.",

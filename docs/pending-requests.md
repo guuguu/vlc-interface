@@ -421,3 +421,14 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - (01:38) **"I hope the number field is built as the previous inputs around the application"**: it is now the app's own number field with its digit pad (as for alarms, timers and the other number settings), opened at once, with an extra row for this value: ± (turns the sign), . (decimal point) and C (clears); the first key replaces the value shown, as in the other fields. The digit pad takes the extra row only where asked (signed / decimal values); every other number field is unchanged.
     — done, not built (waits for "prj007 full apk")
 279. **2026-12-13 01:41 — Sound check: "failed: Player is accessed on the wrong thread. Current thread: 'DefaultDispatcher-worker-6', expected: 'main'".** The check runs in the background; at its end it asked engine007's player for the stream format ("engine007 reads …") and built "The app's corrections now" from there — Media3 accepts calls to its player from the screen's thread only, so the whole check failed after its 10 s of listening. Now those two questions are asked on the screen's thread (the measuring stays in the background). — done, not built (waits for "prj007 full apk")
+280. **2026-12-13 01:42 — "recheck entire application for inconsistencies or leftovers".** Checked: every text the app shows or logs that still named libVLC or removed settings, code paths that can't run any more since libVLC went, calls to engine007's player from background threads (279's kind — none other found: the rest are asked from the screen), helpers missing for the settings added since 262, the equaliser texts after 272. Cleaned:
+    - Sound check: the old libVLC capture path (its "libVLC hands the engine", "libVLC vs Android" rows) removed — the check is engine007's only.
+    - ReplayGain line on the player: the "(libVLC)" variant removed (it could only show for an item started before engine007 was set up).
+    - Audio → Between songs: the "songs on engine007 only (Music engine above)" note removed (that choice no longer exists; an old setup file could bring it back).
+    - Deinterlacing gone from the help guide, the Video settings group text and the video details' internals.
+    - Radio song saving's own connection introduced itself as "VLC/3.0.20 LibVLC/3.0.20": now "prj007", as engine007's requests.
+    - Collect error logs: "Sound engine active" (the old native output, always false now) → "engine007 active".
+    - Unused code: the first left-side volume swipe (replaced by the strip in 274), VideoAuto's deinterlacing choice.
+    - Equaliser: comments and curve scale texts at ±10 dB; helpers added for Export / Import profiles; the "Sound engine" log helper describes engine007's log.
+    - Kept on purpose: old settings' keys (soundEngine, m3Music, m3Radio) still read from setup files so older files import cleanly; they act on nothing.
+    — done, not built (waits for "prj007 full apk")

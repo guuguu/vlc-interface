@@ -659,7 +659,7 @@ data class DeviceEqSet(val profiles: List<EqProfile> = emptyList(), val active: 
 
 /**
  * One output device's equaliser (request 262): [bands] bands (3 … 24) spread over 20 Hz – 20 kHz in equal musical steps,
- * each with its level ([gains], −20 … +20 dB) and its left / right balance ([bal], −12 … +12 dB: below 0 the right side is
+ * each with its level ([gains], −10 … +10 dB) and its left / right balance ([bal], −10 … +10 dB: below 0 the right side is
  * lowered, above 0 the left side), the calibration's test volume ([testDb], dB of full scale) and clipping prevention.
  */
 data class DeviceEq(

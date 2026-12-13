@@ -86,7 +86,7 @@ fun SongJoinBox(s: Settings, set: (Settings) -> Unit) {
                 "gapless" -> "The next song follows sample to sample, no silence between — for albums played in order, live records, mixes"
                 "crossfade" -> "The next song comes in while the one ending fades out"
                 else -> "Each song plays to its end, then the next starts"
-            } + if (!s.m3Music) " · songs on engine007 only (Music engine above)" else "", color = C.muted, fontSize = 12.sp)
+            }, color = C.muted, fontSize = 12.sp)
             if (s.songJoin == "crossfade") {
                 Divider()
                 Row(verticalAlignment = Alignment.CenterVertically) {

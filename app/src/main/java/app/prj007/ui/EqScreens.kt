@@ -123,7 +123,7 @@ private fun EqBtn(text: String, modifier: Modifier = Modifier, state: BtnState =
 }
 
 /**
- * The curve: −20 … +20 dB over 20 Hz – 20 kHz (musical scale), the profile's preamp included. Left side in the accent
+ * The curve: −10 … +10 dB over 20 Hz – 20 kHz (musical scale), the profile's preamp included. Left side in the accent
  * colour, right side in blue (one line when centred), each band's area shaded in turn, [selected] band highlighted, a dot
  * at each band's level. The preamp's line (where 0 dB of the bands now sits) glides up / down when it changes.
  */
