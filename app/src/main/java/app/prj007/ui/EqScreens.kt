@@ -424,6 +424,20 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                             Text("dB  ·  Hz", color = C.muted, fontSize = 11.sp)
                             EqCurve(inUse.eq)
                             EqLegend(inUse.eq)
+                            // The sliders right under the curve (277).
+                            SliderArea("Curve strength", "${inUse.eq.strength} %", labelMod = Modifier.explain("Curve strength"),
+                                onValue = { EqProfiles.edit(device, inUse.id) { it.copy(strength = 100) } }, under = { EqScale("flat", "as set", "×2") }) {
+                                ThinSlider(inUse.eq.strength.toFloat(), { v -> EqProfiles.edit(device, inUse.id) { it.copy(strength = (Math.round(v / 5f) * 5).coerceIn(0, 200)) } },
+                                    valueRange = 0f..200f, onHoldStill = { if (AutoHelp.ok("audio", "Curve strength")) help = "Curve strength" })
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Headroom for boosts", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Headroom for boosts"))
+                                    Text("Lowers the whole sound by what would still go over 0 dB", color = C.muted, fontSize = 13.sp)
+                                }
+                                AppSwitch(inUse.eq.noClip, { v -> EqProfiles.edit(device, inUse.id) { it.copy(noClip = v) }; if (AutoHelp.ok("audio", "Headroom for boosts")) help = "Headroom for boosts" })
+                            }
+                            Divider()
                             val head = if (device == active) UserEqTarget.headroomDb else 0f
                             Text("${inUse.eq.bands} bands · preamp ${dbText(inUse.eq.preampDb)} · strength ${inUse.eq.strength} %" +
                                 (if (inUse.eq.noClip && head < -0.05f) " · whole sound lowered ${dbText(head)} for the boosts" else ""), color = C.muted, fontSize = 12.sp)
@@ -431,14 +445,7 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                             EqTable(inUse.eq)
                         }
                     }
-                    CardBox {
-                        ValueSlider("Curve strength", "0 % flat · 100 % as calibrated · 200 % twice as marked (never past ±10 dB)", "${inUse.eq.strength} %",
-                            inUse.eq.strength, 0..200, step = 5, onFirst = { if (AutoHelp.ok("audio", "Curve strength")) help = "Curve strength" }) { v ->
-                            EqProfiles.edit(device, inUse.id) { it.copy(strength = v.coerceIn(0, 200)) } }
-                        Divider()
-                        ToggleRow("Headroom for boosts", "Lowers the whole sound by what would still go over 0 dB, so boosts never distort", inUse.eq.noClip) { v ->
-                            EqProfiles.edit(device, inUse.id) { it.copy(noClip = v) }; if (AutoHelp.ok("audio", "Headroom for boosts")) help = "Headroom for boosts" }
-                    }
+
                 }
                 SectionTitle("Make a profile")
                 CardBox {
@@ -586,30 +593,27 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                 }
             }
 
-            // ---- the curve and the profile's preamp (every page) ----
-            SectionTitle("Curve and preamp")
-            CardBox {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                    EqCurve(draft, selected = band, height = 150)
-                    EqLegend(draft)
-                    SliderArea("Preamp", dbText(draft.preampDb), labelMod = Modifier.explain("Profile preamp"), onValue = { edit(draft.copy(preampDb = 0f)) }, under = { EqScale("−10", "0", "+10") }) {
-                        ThinSlider(draft.preampDb, { v -> edit(draft.copy(preampDb = (Math.round(v * 10f) / 10f).coerceIn(-DeviceEq.MAX_DB, DeviceEq.MAX_DB))) },
-                            valueRange = -DeviceEq.MAX_DB..DeviceEq.MAX_DB, onHoldStill = { if (AutoHelp.ok("audio", "Profile preamp")) help = "Profile preamp" })
-                    }
-                    SliderArea("Curve strength", "${draft.strength} %", labelMod = Modifier.explain("Curve strength"), onValue = { edit(draft.copy(strength = 100)) }, under = { EqScale("flat", "as set", "×2") }) {
-                        ThinSlider(draft.strength.toFloat(), { v -> edit(draft.copy(strength = (Math.round(v / 5f) * 5).coerceIn(0, 200))) },
-                            valueRange = 0f..200f, onHoldStill = { if (AutoHelp.ok("audio", "Curve strength")) help = "Curve strength" })
-                    }
-                }
-            }
-
-            // ---- this step ----
+            // ---- this page: the curve, then every slider under it (2026-12-13 01:34, request 277) ----
             SectionTitle(if (band < 0) "Test volume and bands" else "Band ${band + 1} of $n")
             CardBox {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                     if (band < 0) {
                         Text("White noise over the whole 20 Hz – 20 kHz. Set a comfortable, clearly heard level first: every band's noise starts at this same loudness.",
                             color = C.muted, fontSize = 13.sp)
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(EqBands.label(EqBands.centre(band, n)), color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("${EqBands.label(EqBands.lowEdge(band, n))} – ${EqBands.label(EqBands.highEdge(band, n))}", color = C.muted, fontSize = 13.sp)
+                            }
+                            Text(dbText(draft.gain(band)), color = accent(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text("Raise the level until this band sounds as loud as you like it, then go to the next.", color = C.muted, fontSize = 12.sp)
+                    }
+                    EqCurve(draft, selected = band, height = 150)
+                    EqLegend(draft)
+                    Divider()
+                    if (band < 0) {
                         SliderArea("Test volume", String.format(java.util.Locale.US, "%.0f dB", draft.testDb).replace("-", "−"), labelMod = Modifier.explain("Test volume")) {
                             ThinSlider(draft.testDb, { v -> edit(draft.copy(testDb = Math.round(v).toFloat().coerceIn(-60f, -10f))) }, valueRange = -60f..-10f,
                                 onHoldStill = { if (AutoHelp.ok("audio", "Test volume")) help = "Test volume" })
@@ -628,14 +632,6 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                             AppSwitch(draft.noClip, { v -> edit(draft.copy(noClip = v)) })
                         }
                     } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(EqBands.label(EqBands.centre(band, n)), color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text("${EqBands.label(EqBands.lowEdge(band, n))} – ${EqBands.label(EqBands.highEdge(band, n))}", color = C.muted, fontSize = 13.sp)
-                            }
-                            Text(dbText(draft.gain(band)), color = accent(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Text("Raise the level until this band sounds as loud as you like it, then go to the next.", color = C.muted, fontSize = 12.sp)
                         fun setGain(v: Float) {
                             val g = (Math.round(v * 10f) / 10f).coerceIn(-DeviceEq.MAX_DB, DeviceEq.MAX_DB)
                             edit(draft.copy(gains = List(n) { if (it == band) g else draft.gain(it) }))
@@ -660,6 +656,15 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                         }
                         EqBtn("Reset this band to 0 dB, centred", Modifier.fillMaxWidth(),
                             enabled = draft.gain(band) != 0f || draft.balance(band) != 0f) { setGain(0f); setBal(0f) }
+                    }
+                    Divider()
+                    SliderArea("Preamp", dbText(draft.preampDb), labelMod = Modifier.explain("Profile preamp"), onValue = { edit(draft.copy(preampDb = 0f)) }, under = { EqScale("−10", "0", "+10") }) {
+                        ThinSlider(draft.preampDb, { v -> edit(draft.copy(preampDb = (Math.round(v * 10f) / 10f).coerceIn(-DeviceEq.MAX_DB, DeviceEq.MAX_DB))) },
+                            valueRange = -DeviceEq.MAX_DB..DeviceEq.MAX_DB, onHoldStill = { if (AutoHelp.ok("audio", "Profile preamp")) help = "Profile preamp" })
+                    }
+                    SliderArea("Curve strength", "${draft.strength} %", labelMod = Modifier.explain("Curve strength"), onValue = { edit(draft.copy(strength = 100)) }, under = { EqScale("flat", "as set", "×2") }) {
+                        ThinSlider(draft.strength.toFloat(), { v -> edit(draft.copy(strength = (Math.round(v / 5f) * 5).coerceIn(0, 200))) },
+                            valueRange = 0f..200f, onHoldStill = { if (AutoHelp.ok("audio", "Curve strength")) help = "Curve strength" })
                     }
                 }
             }
