@@ -498,6 +498,9 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
     var menu by remember { mutableStateOf("") }            // profile id whose ⋮ menu is open
     var rename by remember { mutableStateOf<EqProfile?>(null) }
     var delete by remember { mutableStateOf<EqProfile?>(null) }
+    var toDevice by remember { mutableStateOf<Pair<EqProfile, Boolean>?>(null) }      // profile copied (false) / moved (true) to another device (288)
+    var importing by remember { mutableStateOf<List<Pair<String, EqProfile>>?>(null) }  // a file's profiles, each to be given its device (288)
+    var importUser by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var editCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }     // band, 0 level / 1 balance / 2 Q / 3 centre (−1 = a band added), typed in (278, 285, 286)
     val ctx = LocalContext.current
@@ -508,8 +511,13 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        note = try { EqProfiles.importJson(ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: "") }
-            catch (e: Exception) { "Import failed: ${e.message}" }
+        // The file's profiles are listed first, each with the device it goes to (288).
+        note = try {
+            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: ""
+            val l = EqProfiles.readFile(text)
+            importUser = try { org.json.JSONObject(text).optString("user") } catch (_: Exception) { "" }
+            if (l.isEmpty()) "No profiles in that file." else { importing = l; "" }
+        } catch (e: Exception) { "Import failed: ${e.message}" }
     }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -530,7 +538,7 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                 SectionTitle("Profiles · ${set.profiles.size} of ${DeviceEqSet.MAX}")
                 CardBox {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                        Text("Tap a profile to use it on $device; ⋮ to rename or delete it.", color = C.muted, fontSize = 13.sp, modifier = Modifier.explain("Equaliser profiles"))
+                        Text("Tap a profile to use it on $device; ⋮ to rename it, copy or move it to another device, share it or delete it.", color = C.muted, fontSize = 13.sp, modifier = Modifier.explain("Equaliser profiles"))
                         @Composable fun row(id: String, label: String, on: Boolean, p: EqProfile?) {
                             val shape = RoundedCornerShape(10.dp)
                             Row(Modifier.fillMaxWidth().height(BTN_H).btnLook(if (on) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape)
@@ -542,6 +550,11 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                                     Box(Modifier.size(BTN_H).clickable { menu = id }, contentAlignment = Alignment.Center) { Text("⋮", color = C.text, fontSize = SYM) }
                                     SDropdownMenu(menu == id, { menu = "" }) {
                                         SMenuItem({ Text("Rename…") }, { menu = ""; rename = p })
+                                        SMenuItem({ Text("Copy to another device…") }, { menu = ""; toDevice = p to false })
+                                        SMenuItem({ Text("Move to another device…") }, { menu = ""; toDevice = p to true })
+                                        SMenuItem({ Text("Share / export…") }, { menu = ""
+                                            EqProfiles.exportOne(device, p.id)?.let { t ->
+                                                shareTextFile(ctx, "prj007-eq_" + p.name.replace(Regex("[^A-Za-z0-9+%-]+"), "_").trim('_') + ".json", t, "Share equaliser profile") } })
                                         SMenuItem({ Text("Delete…", color = C.bad) }, { menu = ""; delete = p })
                                     }
                                 } else Box(Modifier.size(BTN_H))
@@ -591,10 +604,10 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                 }
                 SectionTitle("Export / import")
                 CardBox {
-                    ValueRow("Export profiles", "Every device's equaliser profiles in one file", "Export") {
+                    ValueRow("Export profiles", "Every device's equaliser profiles in one file (⋮ on a profile shares just that one)", "Export") {
                         exporter.launch("prj007-eq-profiles_" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".json") }
                     Divider()
-                    ValueRow("Import profiles", "Adds the file's profiles to their devices (nothing here is replaced; 20 per device at most)", "Import") {
+                    ValueRow("Import profiles", "Lists the file's profiles: choose the device each one goes to (nothing here is replaced; 20 per device at most)", "Import") {
                         importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                     if (note.isNotEmpty()) Text(note, color = accent(), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
@@ -628,6 +641,60 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
             Text("Now: ${p.name}", color = C.muted, fontSize = 13.sp)
             EqNameFields(p.num, user, kind, p.volPct, { user = it }, { kind = it })
             Text("The order number and the volume stay (they say when it was made).", color = C.muted, fontSize = 12.sp)
+        }
+    }
+    toDevice?.let { (p, move) ->
+        var target by remember(p.id, move) { mutableStateOf("") }
+        var typed by remember(p.id, move) { mutableStateOf("") }
+        val dest = typed.trim().ifEmpty { target }
+        val tSet = st.eqSets[dest] ?: DeviceEqSet()
+        val why = when {
+            dest.isEmpty() -> "Choose a device."
+            tSet.profiles.any { it.name == p.name && it.eq == p.eq } -> "$dest already has this profile."
+            tSet.profiles.size >= DeviceEqSet.MAX -> "$dest has its ${DeviceEqSet.MAX} profiles: delete one there first."
+            else -> ""
+        }
+        EqDialog(if (move) "Move profile to…" else "Copy profile to…", device, if (move) "Move" else "Copy", false, enabled = why.isEmpty(), onYes = {
+            note = EqProfiles.copyTo(device, p.id, dest, move) ?: "${p.name} ${if (move) "moved" else "copied"} to $dest."; toDevice = null
+        }, onNo = { toDevice = null }) {
+            Text(p.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("To the device:", color = C.muted, fontSize = 13.sp)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                names.filter { it != device }.forEach { nm ->
+                    Pill("$nm · ${(st.eqSets[nm] ?: DeviceEqSet()).profiles.size}/${DeviceEqSet.MAX}", selected = typed.isBlank() && nm == target) { target = nm; typed = "" } }
+            }
+            if (names.none { it != device }) Text("No other output device known yet: type its name below.", color = C.muted, fontSize = 12.sp)
+            Field("Or a device not seen yet (its name exactly as the phone shows it)", typed) { typed = it.take(60) }
+            Text(if (move) "It leaves $device" + (if (p.id == set.active) " (its equaliser goes off there)" else "") + "; on the other device it's ready to choose."
+                else "$device keeps it; the copy is ready to choose on the other device.", color = C.muted, fontSize = 12.sp)
+            Text("Its number stays if free there, else the lowest free one; its curve and the rest of its name stay.", color = C.muted, fontSize = 12.sp)
+            if (why.isNotEmpty() && dest.isNotEmpty()) Text(why, color = C.bad, fontSize = 13.sp)
+        }
+    }
+    importing?.let { list ->
+        // Each profile goes to the device of the same name when known here, else to this page's device (288).
+        val targets = remember(list) { androidx.compose.runtime.mutableStateListOf(*list.map { (dev, _) -> if (dev in names) dev else device }.toTypedArray()) }
+        var openAt by remember(list) { mutableStateOf(-1) }
+        EqDialog("Import profiles", device, "Import", false, enabled = targets.any { it.isNotBlank() }, onYes = {
+            note = EqProfiles.importTo(list.mapIndexed { i, (_, p) -> p to targets[i] }, importUser); importing = null
+        }, onNo = { importing = null }) {
+            Text("${list.size} profile${if (list.size == 1) "" else "s"} in the file. Tap a device to change where one goes.", color = C.muted, fontSize = 13.sp)
+            list.forEachIndexed { i, (dev, p) ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(p.name, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Made for $dev · ${p.eq.bands} bands", color = C.muted, fontSize = 12.sp)
+                    Box {
+                        Text("→  " + targets[i].ifBlank { "not imported" } + "  ▾", color = if (targets[i].isBlank()) C.muted else accent(), fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { openAt = i }.padding(vertical = 6.dp))
+                        SDropdownMenu(openAt == i, { openAt = -1 }) {
+                            (names + listOf(dev, device)).filter { it.isNotBlank() }.distinct().forEach { nm ->
+                                SMenuItem({ Text((if (nm == targets[i]) "✓  " else "     ") + nm) }, { targets[i] = nm; openAt = -1 }) }
+                            SMenuItem({ Text((if (targets[i].isBlank()) "✓  " else "     ") + "Don't import this one") }, { targets[i] = ""; openAt = -1 })
+                        }
+                    }
+                }
+            }
+            Text("A profile already on its device (same name and curve) is skipped; a number taken there gets the lowest free one.", color = C.muted, fontSize = 12.sp)
         }
     }
     delete?.let { p ->

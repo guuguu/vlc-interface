@@ -83,6 +83,78 @@ object EqProfiles {
     fun edit(device: String, id: String, f: (DeviceEq) -> DeviceEq) =
         put(device) { s -> s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(eq = f(it.eq)) else it }) }
 
+    // ---------------------------------------------------------------- between devices (request 288)
+
+    /**
+     * Profile [id] of [from] copied to [to] (or moved: taken off [from]; if it was in use there, that device's equaliser goes off).
+     * Its order number is kept when free on [to], else the lowest free one; its name's other parts and its curve stay.
+     * Not in use on [to] until chosen there. Returns null when done, else why not.
+     */
+    fun copyTo(from: String, id: String, to: String, move: Boolean): String? {
+        val p = set(from).profiles.firstOrNull { it.id == id } ?: return "That profile is gone."
+        val dest = to.trim()
+        if (dest.isEmpty() || dest == from) return "Choose another device."
+        val t = set(dest)
+        if (t.profiles.any { it.name == p.name && it.eq == p.eq }) return "$dest already has ${p.name}."
+        if (t.profiles.size >= DeviceEqSet.MAX) return "$dest has its ${DeviceEqSet.MAX} profiles: delete one there first."
+        val n = if (t.profiles.none { it.num == p.num }) p.num else t.freeNum()
+        val q = p.copy(id = java.util.UUID.randomUUID().toString(), num = n)
+        store.update { s ->
+            var sets = s.eqSets + (dest to (s.eqSets[dest] ?: DeviceEqSet()).let { it.copy(profiles = (it.profiles + q).sortedBy { x -> x.num }) })
+            if (move) sets = sets + (from to (sets[from] ?: DeviceEqSet()).let { it.copy(profiles = it.profiles.filterNot { x -> x.id == id }, active = if (it.active == id) "" else it.active) })
+            s.copy(eqSets = sets)
+        }
+        try { App.instance.player.applySoundChain() } catch (_: Exception) {}
+        return null
+    }
+
+    /** One profile in a file of its own (the same format as [exportJson], so either import reads it), to share or keep. */
+    fun exportOne(device: String, id: String): String? {
+        val p = set(device).profiles.firstOrNull { it.id == id } ?: return null
+        return JSONObject().put("format", "prj007-eq-profiles").put("version", 1).put("user", store.current.eqUser)
+            .put("devices", JSONObject().put(device, DeviceEqSet(listOf(p)).toJson())).toString(2)
+    }
+
+    /** A profiles file read: each profile with the device it was made for (to choose where each goes before importing). */
+    fun readFile(text: String): List<Pair<String, EqProfile>> {
+        val o = JSONObject(text)
+        if (o.optString("format") != "prj007-eq-profiles") throw IllegalArgumentException("not a prj007 equaliser profiles file")
+        val devs = o.optJSONObject("devices") ?: JSONObject()
+        val out = ArrayList<Pair<String, EqProfile>>()
+        devs.keys().forEach { dev -> DeviceEqSet.fromJson(devs.optJSONObject(dev)).profiles.sortedBy { it.num }.forEach { out += dev to it } }
+        return out
+    }
+
+    /**
+     * [items] (profile → device to add it to; blank = left out) added as [importJson] does: one with the same name and curve
+     * already there is skipped, a number taken gets the lowest free one, 20 per device at most; nothing replaced. A summary back.
+     */
+    fun importTo(items: List<Pair<EqProfile, String>>, fileUser: String = ""): String {
+        var added = 0; var same = 0; var full = 0; var skipped = 0
+        store.update { s ->
+            var sets = s.eqSets
+            items.forEach { (p, dev0) ->
+                val dev = dev0.trim()
+                if (dev.isEmpty()) { skipped++; return@forEach }
+                var cur = sets[dev] ?: DeviceEqSet()
+                when {
+                    cur.profiles.any { it.name == p.name && it.eq == p.eq } -> same++
+                    cur.profiles.size >= DeviceEqSet.MAX -> full++
+                    else -> {
+                        val n = if (cur.profiles.none { it.num == p.num }) p.num else cur.freeNum()
+                        val id = if (sets.values.any { st -> st.profiles.any { it.id == p.id } }) java.util.UUID.randomUUID().toString() else p.id
+                        cur = cur.copy(profiles = (cur.profiles + p.copy(id = id, num = n)).sortedBy { it.num }); added++
+                        sets = sets + (dev to cur)
+                    }
+                }
+            }
+            s.copy(eqSets = sets, eqUser = s.eqUser.ifBlank { fileUser })
+        }
+        try { App.instance.player.applySoundChain() } catch (_: Exception) {}
+        return "$added profile" + (if (added == 1) "" else "s") + " added" + (if (same > 0) " · $same already there" else "") +
+            (if (full > 0) " · $full left out (20 per device)" else "") + (if (skipped > 0) " · $skipped not imported" else "")
+    }
+
     // ---------------------------------------------------------------- export / import (own file)
 
     /** Every device's profiles in one file. */
