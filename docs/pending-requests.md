@@ -446,3 +446,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - **Approach 2 — reading every change made since 0.10.0 (46 commits) for wrong logic:** threads (engine007's player only from the screen's thread — Sound check fixed in 279; file reads off the screen — Songs list 275, rescan 281), state written while drawing, forced unwraps (all guarded), retries that could loop (the ReplayGain scan's, 283; the phone-file relink tries once per file), speed and volume after reopening an item, crossfade's two players, the equaliser's preview / cache / profiles, the volume strip, the songs-player rule after Exit / restart / alarm. Nothing new found beyond what 275–283 already fixed.
     - Left as they are on purpose: the native sound library keeps its old functions (not called; removing them means a native rebuild for no gain), old settings' keys read from setup files (older files import cleanly).
     — done (prj007 0.14.2)
+285. **2026-12-13 17:07 — "add q factor (band width) column for eq bands table with same input as frequency db input corrections on settings page".**
+    — noted, waits for "go"
