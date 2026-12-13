@@ -123,6 +123,13 @@ object SoundCheck {
             engRows += "Out vs in" to when {
                 exact -> "bit-identical — the processing doesn't touch the sound"
                 res < 1e-5 -> "only a level change of ${db(g)}, nothing else (residual ${db(res)})"
+                // A strong tone change (an equaliser curve): the sample-by-sample level fit means nothing then (0.14.1 said
+                // "level −8.3 dB" while the sound came out 3 dB louder) — the average level change is given instead (282).
+                res > 0.25 -> {
+                    var pi = 0.0; var po = 0.0
+                    for (k in 0 until n * 2) { pi += inF[k].toDouble() * inF[k]; po += outF[k].toDouble() * outF[k] }
+                    "reshaped — average level ${if (pi > 0 && po > 0) "%+.1f dB".format(java.util.Locale.US, 10 * log10(po / pi)) else "?"}, the tone changed too much for a sample-by-sample level (equaliser / loudness / treble)"
+                }
                 else -> "level ${db(g)} and more (residual ${db(res)} under the music — equaliser / loudness / treble / limiter)"
             }
             engRows += "Handed to Android" to dsp.info() + (if (dsp.capEnc == androidx.media3.common.C.ENCODING_PCM_16BIT) " (TPDF dither at 16-bit)" else "")
