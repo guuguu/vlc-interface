@@ -192,15 +192,17 @@ object RgScanner {
     /** The scan running now reads network files (phone files don't need a connection). */
     fun currentUsesNetwork(): Boolean = current?.items?.any { u -> u.uri.contains("://") && !u.uri.startsWith("content://") && !u.uri.startsWith("file://") } == true
 
-    private suspend fun serverGone(item: PlayItem): Boolean = try {
+    private suspend fun serverGone(item: PlayItem): Boolean {
         // A phone file has no server (2026-12-13, error log of 0.14.1: phone songs counted as server "media" not
         // answering — the scan paused and logged it every 34 s).
         if (item.uri.startsWith("content://") || item.uri.startsWith("file://") || item.uri.startsWith("/")) return false
+        return try {
         val u = android.net.Uri.parse(item.uri)
         val port = if (u.port > 0) u.port else when (u.scheme?.lowercase()) { "smb" -> 445; "https", "davs" -> 443; "sftp" -> 22; "ftp" -> 21; else -> 80 }
         // A NAS whose port answers but whose files don't come (held off by the player, 2026-12-06 16:06) counts as gone.
         NetIndex.heldOffHost(u.host ?: "") || !Net.reachable(u.host ?: "", port, 2500)
-    } catch (_: Exception) { false }
+        } catch (_: Exception) { false }
+    }
 
     /** The server answers again (NetIndex's monitor): a scan waiting for it goes on now, not at its next 30 s look. */
     fun serverBack() {
