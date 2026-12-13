@@ -503,4 +503,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — noted, waits for "go"
 297. **2026-12-13 23:17 — "i want an addition to the player screensaver, on the empty area i want a list of alarms with active alarm always first on top, only three alarms displayed and underneath a notification display area where if too many notifications, scroll it continously as to be able to read all of it".**
     - On the full-screen clock (296): in its free area, up to 3 alarms (the active one first), and under them the phone's notifications, gliding continuously when they don't fit. Reading other apps' notifications needs Android's "Notification access" for prj007 (a permission you grant once). Mock-up first.
+    - 23:17: notifications: "all excepting prj007 notifications".
     — noted, waits for "go"
