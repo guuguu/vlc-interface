@@ -922,9 +922,12 @@ class PlayerController(internal val context: Context, internal val store: Store)
         toneDirty = false
         if (!(item.isMusic || item.isRadio)) return
         ToneStore.put(item, s.loudDb, s.trebleDb); ToneStore.putPre(item.uri, s.radioPreDb)
+        // 310: a station's preamp is kept for the output device it played on too.
+        val dev = if (item.isRadio) outName() else ""
+        if (dev.isNotEmpty()) ToneStore.putPreOn(item.uri, dev, s.radioPreDb)
         _state.value = _state.value.copy(toneSaved = true)
         ServerLog.log("player", "tone", "", "", true, "\"${item.title}\": sound profile kept after 30 s of play — Loudness %.1f, Treble %.1f, Preamp %+.1f dB"
-            .format(java.util.Locale.US, s.loudDb, s.trebleDb, s.radioPreDb))
+            .format(java.util.Locale.US, s.loudDb, s.trebleDb, s.radioPreDb) + (if (dev.isNotEmpty()) " (Preamp also for $dev)" else ""))
     }
 
     /** Slider moved (live); [done] = finger lifted. Kept as the "last values" too. */
@@ -982,10 +985,27 @@ class PlayerController(internal val context: Context, internal val store: Store)
         store.update { it.copy(settings = it.settings.copy(toneLoud = v.first, toneTreble = v.second)) }
     }
 
+    private fun outName(): String = try { app.prj007.App.instance.output.active?.name ?: "" } catch (_: Exception) { "" }
+
+    /**
+     * The output device changed while a station plays (310): its preamp kept for that device comes in (none kept → as it
+     * is). Not while a change by hand waits for its 30 s.
+     */
+    fun preForOutput(device: String) {
+        val s = _state.value
+        val item = s.item ?: return
+        if (!item.isRadio || toneDirty || device.isBlank()) return
+        val v = ToneStore.getPreOn(item.uri, device) ?: return
+        if (kotlin.math.abs(v - s.radioPreDb) < 0.05f) return
+        _state.value = s.copy(radioPreDb = v)
+        applySoundChain()
+        ServerLog.log("player", "tone", "", "", true, "\"${item.title}\" on $device: its Preamp for that output (%+.1f dB)".format(java.util.Locale.US, v))
+    }
+
     /** The preamp's ↺ (2026-11-30 20:37): this song's / station's own preamp back, loudness and treble left as they are. */
     fun recallPre() {
         val item = _state.value.item ?: return
-        val pre = ToneStore.getPre(item.uri) ?: return
+        val pre = (if (item.isRadio) ToneStore.getPreOn(item.uri, outName()) else null) ?: ToneStore.getPre(item.uri) ?: return
         _state.value = _state.value.copy(radioPreDb = pre)
         applySoundChain()
     }
@@ -2517,7 +2537,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val tone = if (item.isMusic || item.isRadio) toneFor(item) else Triple(0f, 0f, false)
         _state.value = _state.value.copy(loudDb = tone.first, trebleDb = tone.second, toneSaved = tone.third,
             radioPreDb = when {
-                item.isRadio -> ToneStore.getPre(item.uri) ?: store.current.settings.radioPreLast
+                item.isRadio -> ToneStore.getPreOn(item.uri, outName()) ?: ToneStore.getPre(item.uri) ?: store.current.settings.radioPreLast
                 item.isMusic -> ToneStore.getPre(item.uri) ?: store.current.settings.songPreLast
                 else -> 0f
             })

@@ -44,6 +44,14 @@ object ToneStore {
     /** Radio station pre-amp (cut, dB) — same file, its own key. */
     fun getPre(url: String): Float? = synchronized(map) { map[hash("pre|$url")] }?.let { (it.toInt() shr 8).toByte() / 2f }
     fun putPre(url: String, db: Float) = putRaw(hash("pre|$url"), db, 0f)
+    /**
+     * A station's preamp on one output device (request 310, 2026-12-14 17:06): the same station on the phone's speaker
+     * and on a Bluetooth speaker keeps a value for each. Falls back to the station's own ([getPre]) where none is kept.
+     */
+    fun getPreOn(url: String, device: String): Float? = if (device.isBlank()) null
+        else synchronized(map) { map[hash("pre|$url|$device")] }?.let { (it.toInt() shr 8).toByte() / 2f }
+    fun putPreOn(url: String, device: String, db: Float) { if (device.isNotBlank()) putRaw(hash("pre|$url|$device"), db, 0f) }
+    fun removePreOn(url: String, device: String) { if (device.isNotBlank()) synchronized(map) { map.remove(hash("pre|$url|$device")) } }
 
     fun put(item: PlayItem, loud: Float, treble: Float) = putRaw(keyOf(item), loud, treble)
 
@@ -51,10 +59,13 @@ object ToneStore {
     fun remove(item: PlayItem) {
         synchronized(map) {
             val a = map.remove(keyOf(item)); val b = map.remove(hash("pre|${item.uri}"))
-            if (a == null && b == null) return
+            val c = outputName().takeIf { it.isNotBlank() }?.let { map.remove(hash("pre|${item.uri}|$it")) }
+            if (a == null && b == null && c == null) return
         }
         rewrite()
     }
+
+    private fun outputName(): String = try { app.prj007.App.instance.output.active?.name ?: "" } catch (_: Exception) { "" }
 
     private fun putRaw(h: Long, loud: Float, treble: Float) {
         val v = (((Math.round(loud * 2).coerceIn(-127, 127) and 0xFF) shl 8) or (Math.round(treble * 2).coerceIn(-127, 127) and 0xFF)).toShort()

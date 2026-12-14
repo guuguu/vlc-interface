@@ -207,6 +207,8 @@ class App : Application() {
             } })
         }
         output.onActiveChanged = { before, after, picked ->
+            // 310: a station's own Preamp for the new output, if one is kept.
+            if (after != null && before?.name != after.name) try { player.preForOutput(after.name) } catch (_: Exception) {}
             player.currentOutputName = after?.name ?: ""
             // Video playing: the audio sync kept for the new device (and this video) is put on at once.
             try { player.applyAudioSync() } catch (_: Exception) {}
