@@ -554,3 +554,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 310. **2026-12-14 17:06 — "preamp settings should also be memorised for radio stations and output devices when playing for more than 30 seconds with a specific preamp setting".**
     - Already so: a station's Preamp (with its Loudness / Treble) is kept after 30 s of play with it (2026-11-28). Added: kept per output device too — the same station on the phone's speaker and on the JBL each keep their own; a station starts with its value for the output in use, else its own, else the last used; when the output changes while it plays, that output's value comes in (not while a change by hand waits for its 30 s); the ↺ recall takes the output's value first; Reset forgets the output's value too. Logged.
     — done, not built (waits for "prj007 full apk")
+311. **2026-12-14 17:10 — "when i change the output and the new output doesn't have a setting saved, go to 0 value for preamp".**
+    - Done: a station playing when the output changes takes that output's own Preamp, or 0 dB when none is kept for it; a hand change still waiting for its 30 s belonged to the old output and is dropped.
+    — done, not built (waits for "prj007 full apk")

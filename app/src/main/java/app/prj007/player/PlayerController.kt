@@ -988,18 +988,21 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private fun outName(): String = try { app.prj007.App.instance.output.active?.name ?: "" } catch (_: Exception) { "" }
 
     /**
-     * The output device changed while a station plays (310): its preamp kept for that device comes in (none kept → as it
-     * is). Not while a change by hand waits for its 30 s.
+     * The output device changed while a station plays (310): its preamp kept for that device comes in; none kept → 0 dB
+     * (2026-12-14 17:10, request 311). A change by hand still waiting for its 30 s belonged to the old output: dropped.
      */
     fun preForOutput(device: String) {
         val s = _state.value
         val item = s.item ?: return
-        if (!item.isRadio || toneDirty || device.isBlank()) return
-        val v = ToneStore.getPreOn(item.uri, device) ?: return
+        if (!item.isRadio || device.isBlank()) return
+        toneDirty = false
+        val kept = ToneStore.getPreOn(item.uri, device)
+        val v = kept ?: 0f
         if (kotlin.math.abs(v - s.radioPreDb) < 0.05f) return
         _state.value = s.copy(radioPreDb = v)
         applySoundChain()
-        ServerLog.log("player", "tone", "", "", true, "\"${item.title}\" on $device: its Preamp for that output (%+.1f dB)".format(java.util.Locale.US, v))
+        ServerLog.log("player", "tone", "", "", true, "\"${item.title}\" on $device: " +
+            (if (kept != null) "its Preamp for that output (%+.1f dB)".format(java.util.Locale.US, v) else "no Preamp kept for that output — 0 dB"))
     }
 
     /** The preamp's ↺ (2026-11-30 20:37): this song's / station's own preamp back, loudness and treble left as they are. */
