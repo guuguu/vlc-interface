@@ -261,7 +261,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
                             listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, l ->
                                 val on = a.days and (1 shl i) != 0
                                 Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) accent() else Color.Transparent)
-                                    .border(1.dp, if (on) accent() else C.line, CircleShape).clickable { a = a.copy(days = a.days xor (1 shl i)); showHelp(a) },
+                                    .border(1.dp, if (on) accent() else C.line, CircleShape).pressFlash(CircleShape).clickable { a = a.copy(days = a.days xor (1 shl i)); showHelp(a) },
                                     contentAlignment = Alignment.Center) { Text(l, color = if (on) onAccent(accent()) else C.text, fontWeight = FontWeight.SemiBold) }
                             }
                         }
@@ -1558,7 +1558,7 @@ private fun ShortAlarmDialog(a0: ShortAlarm, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
                     val on = a.days and (1 shl i) != 0
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) accent() else C.card).clickable { a = a.copy(days = a.days xor (1 shl i)) },
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) accent() else C.card).pressFlash(CircleShape).clickable { a = a.copy(days = a.days xor (1 shl i)) },
                         contentAlignment = Alignment.Center) { Text(d, color = if (on) onAccent(accent()) else C.text, fontSize = 14.sp) }
                 }
             }

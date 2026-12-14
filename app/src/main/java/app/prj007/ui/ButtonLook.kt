@@ -138,7 +138,8 @@ fun Modifier.btnLook(state: BtnState = BtnState.NORMAL, shape: androidx.compose.
         BtnState.DANGER -> BtnLook.fill to BtnLook.dangerEdge
         BtnState.INACTIVE -> Color.Transparent to BtnLook.offEdge
     }
-    this.drawBehind {
+    val press = if (state == BtnState.INACTIVE) null else rememberPress()
+    (if (press != null) this.pressInput(press) else this).drawWithContent {
         val hair = maxOf(1f, 0.5.dp.toPx())
         val outline = shape.createOutline(size, layoutDirection, this)
         drawOutline(outline, bg)
@@ -150,15 +151,81 @@ fun Modifier.btnLook(state: BtnState = BtnState.NORMAL, shape: androidx.compose.
         val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - hair, size.height - hair), layoutDirection, this)
         translate(hair / 2, hair / 2) { drawOutline(inner, edge, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair,
             pathEffect = if (state == BtnState.INACTIVE) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())) else null)) }
+        drawContent()
+        if (press != null) drawPressFlash(outline, press.k.value)
     }
 }
 
-/** A very thin edge (half a dp, never under one pixel) for buttons that keep their own fill (players, over the video). */
-fun Modifier.hairEdge(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier = this.drawBehind {
-    val hair = maxOf(1f, 0.5.dp.toPx())
-    // Drawn just inside the edge, so a clip on the button never halves it.
-    val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - hair, size.height - hair), layoutDirection, this)
-    translate(hair / 2, hair / 2) { drawOutline(inner, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair)) }
+// ---------------------------------------------------------------- press flash (request 306)
+
+/**
+ * 2026-12-14 16:11 (request 306: "animation with inversion of the colours on any button when pressed as to see it's
+ * actioning"): while a button is held its colours turn inverted (body, edge, letters, symbol — everything in it), and
+ * fade back once let go. A quick tap still shows the whole flash (in 70 ms, back in 260 ms); a finger that moves away
+ * to scroll cancels it at once. Watched without taking the touch, so every button works as before.
+ */
+class PressAnim(val k: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>) {
+    var down by mutableStateOf(false)
+    var cancel by mutableStateOf(false)
+    var gen by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+@androidx.compose.runtime.Composable
+fun rememberPress(): PressAnim {
+    val p = remember { PressAnim(androidx.compose.animation.core.Animatable(0f)) }
+    LaunchedEffect(p.gen) {
+        if (p.gen == 0) return@LaunchedEffect
+        when {
+            p.cancel -> p.k.animateTo(0f, androidx.compose.animation.core.tween(120))
+            p.down -> p.k.animateTo(1f, androidx.compose.animation.core.tween(70))
+            else -> {   // let go: the flash is shown whole even after a very quick tap, then fades back
+                if (p.k.value < 1f) p.k.animateTo(1f, androidx.compose.animation.core.tween(70))
+                p.k.animateTo(0f, androidx.compose.animation.core.tween(260))
+            }
+        }
+    }
+    return p
+}
+
+/** Watches the touches on this element without taking them (the button's own click works as before). */
+fun Modifier.pressInput(p: PressAnim): Modifier = this.pointerInput(p) {
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        p.cancel = false; p.down = true; p.gen++
+        val slop = viewConfiguration.touchSlop
+        var moved = false
+        while (true) {
+            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val c = e.changes.firstOrNull { it.id == first.id } ?: break
+            if (!moved && (c.position - first.position).getDistance() > slop) { moved = true; p.cancel = true; p.down = false; p.gen++ }
+            if (!c.pressed) break
+        }
+        if (!moved) { p.down = false; p.gen++ }
+    }
+}
+
+/** The press flash for a button drawn its own way (not with [btnLook]): put it after its fill and edge. */
+fun Modifier.pressFlash(shape: androidx.compose.ui.graphics.Shape): Modifier = composed {
+    val press = rememberPress()
+    this.pressInput(press).drawWithContent { drawContent(); drawPressFlash(shape.createOutline(size, layoutDirection, this), press.k.value) }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPressFlash(outline: androidx.compose.ui.graphics.Outline, k: Float) {
+    if (k <= 0.001f) return
+    drawOutline(outline, Color.White, alpha = k, blendMode = androidx.compose.ui.graphics.BlendMode.Difference)
+}
+
+/** A very thin edge (half a dp, never under one pixel) for buttons that keep their own fill (players, over the video); they flash when pressed too (306). */
+fun Modifier.hairEdge(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier = composed {
+    val press = rememberPress()
+    this.pressInput(press).drawWithContent {
+        val hair = maxOf(1f, 0.5.dp.toPx())
+        // Drawn just inside the edge, so a clip on the button never halves it.
+        val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - hair, size.height - hair), layoutDirection, this)
+        translate(hair / 2, hair / 2) { drawOutline(inner, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = hair)) }
+        drawContent()
+        drawPressFlash(shape.createOutline(size, layoutDirection, this), press.k.value)
+    }
 }
 
 /**

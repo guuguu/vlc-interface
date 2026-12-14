@@ -836,7 +836,7 @@ private fun JumpToTimeDialog(len: Long, onDismiss: () -> Unit, onJump0: (Long) -
                     @Composable
                     fun cell(v: String, ph: String, on: Boolean, pick: () -> Unit) =
                         Box(Modifier.width(76.dp).clip(RoundedCornerShape(8.dp)).background(if (on) accent() else Color.Transparent).border(if (on) 2.dp else 1.dp, if (on) accent() else C.line, RoundedCornerShape(8.dp))
-                            .clickable(onClick = pick).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            .pressFlash(RoundedCornerShape(8.dp)).clickable(onClick = pick).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                             if (v.isEmpty()) Text(ph, color = if (on) onAccent(accent()) else C.muted, fontSize = 20.sp) else Text(v, color = if (on) onAccent(accent()) else C.text, fontSize = 26.sp)
                         }
                     cell(min, "min", !atSec) { atSec = false }
