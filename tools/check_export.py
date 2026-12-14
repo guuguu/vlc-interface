@@ -10,6 +10,8 @@ for d, _, fs in os.walk(root):
         if f.endswith('.kt'): code += open(os.path.join(d, f)).read()
 store = open(os.path.join(root, 'data/Store.kt')).read()
 ex = store[store.index('object ExportExtras'):]
+# Comments don't count (2026-12-14: two names sat in a comment and passed as classified).
+ex = re.sub(r'//[^\n]*', '', ex)
 def names(block):
     i = ex.index(block); j = ex.index(')', ex.index('(', i))
     return set(re.findall(r'"([^"]+)"', ex[i:j]))

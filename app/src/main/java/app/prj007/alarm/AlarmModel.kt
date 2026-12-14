@@ -394,6 +394,8 @@ object Alarms {
         val d = current
         return JSONObject().put("alarms", JSONArray().apply { d.alarms.forEach { put(it.toJson()) } }).put("global", d.global.toJson())
             .put("aspect", d.aspect.toJson()).put("showClock", d.showClock)
+            // The last alarm made, the pattern for a new one (2026-12-14 recheck, 300).
+            .also { o -> prefs.getString("lastAlarm", null)?.let { o.put("lastAlarm", it) } }
     }
 
     /** Export category "Visualisation": the pattern in use and every pattern's own settings. */
@@ -422,6 +424,7 @@ object Alarms {
         val g = o.optJSONObject("global")?.let { AlarmGlobal.fromJson(it).copy(calSync = d.global.calSync, calId = d.global.calId, calName = d.global.calName) } ?: d.global
         save(d.copy(alarms = list, global = g, aspect = o.optJSONObject("aspect")?.let { ClockAspect.fromJson(it) } ?: d.aspect,
             showClock = o.optBoolean("showClock", d.showClock)))
+        o.optString("lastAlarm").takeIf { it.isNotEmpty() }?.let { prefs.edit().putString("lastAlarm", it).apply() }
         AlarmScheduler.reschedule(ctx)
     }
 

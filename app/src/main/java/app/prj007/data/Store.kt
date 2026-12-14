@@ -351,7 +351,7 @@ object ExportCat {
         VIDEOS to "Per-video choices (format, decoder, tracks, colours, audio sync)", RG to "ReplayGain values kept in the app",
         ASSOC to "File associations", INDEX to "Indexes of the network locations (search)",
         TONE to "Loudness, Treble and Preamp per song and station",
-        DEVICES to "Per output device sound and equaliser (this phone's speakers, headphones, Bluetooth)",
+        DEVICES to "Per output device sound, equaliser and visualisation timing (this phone's speakers, headphones, Bluetooth)",
         PLEX to "Plex (server, address, progress switch; sign-in with the saved passwords)")
     val ALL_IDS = LIST.map { it.first }
     /** Settings that belong to the VPN category. */
@@ -377,7 +377,10 @@ object ExportExtras {
         "netindex_at" to ExportCat.INDEX,
         "lan_seen" to ExportCat.NAS,
         "timer_set" to ExportCat.ALARMS,              // the clock timer's settings (2026-12-06 02:24)
-        "short_alarms" to ExportCat.ALARMS,           // the short notification alarms (2026-11-28 01:17)                  // servers once found on the LAN, with their addresses (01:13)             // when each indexed folder was indexed, and what its index holds (2026-11-28 01:12)
+        "short_alarms" to ExportCat.ALARMS,           // the short notification alarms (2026-11-28 01:17)
+        // 2026-12-14 15:20 recheck (request 300): two of your own choices were kept on this phone only.
+        "screenon" to ExportCat.SETTINGS,             // the players' sun button: screen kept on or not (2026-11-29)
+        "vissync" to ExportCat.DEVICES,               // visualisation ahead of the sound, per output device and pattern (2026-11-30)
     )
     /** Data files in the app's storage → category. */
     val FILES = mapOf(
@@ -403,9 +406,12 @@ object ExportExtras {
         "tone.bin" to ExportCat.TONE,                 // Loudness / Treble / Preamp kept per song and station (01:12)
     )
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
-    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "screenon", "vissync", "timer_run")
+    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "timer_run")
+    // (2026-12-14: "phone-caps.json" and "power-profile.json" had slipped into a comment — listed again.)
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
-        "rgpatch", "subtitles-undo", "tags.json", "queue.json",   // queue.json: the old single queue, moved at start "phone-caps.json", "power-profile.json",   // phone measurements: this phone only
+        "rgpatch", "subtitles-undo", "tags.json",
+        "queue.json",                                  // the old single queue, moved at start
+        "phone-caps.json", "power-profile.json",       // phone measurements: this phone only
         "plex.json")   // Plex sign-in (sealed with this phone's keystore) and server (2026-12-10)
 
     fun export(ctx: android.content.Context, cats: Set<String>): JSONObject {
