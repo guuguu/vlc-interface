@@ -406,7 +406,8 @@ object ExportExtras {
         "tone.bin" to ExportCat.TONE,                 // Loudness / Treble / Preamp kept per song and station (01:12)
     )
     /** Never exported (this phone only): caches, logs, indexes, battery / crash / sleep notes, weather. */
-    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "timer_run")
+    val LOCAL_PREFS = setOf("output", "alarms", "battery", "crashlog", "sleep", "volkeep", "unreadable", "rgfix", "timer_run",
+        "notifquiet")   // Do Not Disturb as it was before "Notifications silenced" (307): this phone only
     // (2026-12-14: "phone-caps.json" and "power-profile.json" had slipped into a comment — listed again.)
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
         "rgpatch", "subtitles-undo", "tags.json",

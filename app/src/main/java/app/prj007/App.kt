@@ -124,6 +124,8 @@ class App : Application() {
         // Phone capabilities (2026-12-08 23:39): conditions watched, use profiled, an evaluation due after install / update.
         app.prj007.phone.Governor.init(this)
         app.prj007.phone.PhoneCaps.onAppStart(this, updated)
+        // 307: notifications always active at a start; Do Not Disturb put back if a crash left it on.
+        try { app.prj007.player.NotifQuiet.onAppStart(this) } catch (_: Exception) {}
         // 2026-12-08 21:08 (your choice): Exit ends the session — every start after Exit plays at the start volume, whatever
         // was set meanwhile (it used to keep the volume of the moment of Exit within "Reset volume after"). Only a restart by
         // a short hiccup (not Exit, back within 2 min) keeps the volume.

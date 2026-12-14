@@ -1334,7 +1334,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 // only this) pauses, like a phone call (2026-11-30 19:28).
                 // Another app's notification sound (2026-12-06): playback pauses while it sounds, and comes back after it on
                 // the same output device at the same volume (the sound had jumped to Bluetooth and back).
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() else notePause() }
+                // "Notifications silenced" on the player (307): a notification changes nothing in what plays; a call still pauses.
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { if (inCallMode()) callPause() else if (!NotifQuiet.silenced.value) notePause() }
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     ducked = false; eSetVolume((100 * fadeK).toInt())
                     if (resumeOnGain) {

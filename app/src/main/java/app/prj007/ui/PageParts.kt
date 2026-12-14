@@ -102,6 +102,8 @@ fun exitApp(restart: Boolean = false, keepNotice: Boolean = false, keepSaver: Bo
     // The sleep timer (2026-12-06): the app's clock screen saver stays — it isn't switched off, and while it shows, the
     // app's process lives on (everything else closed) until the screen saver ends; Android's own one doesn't take over.
     val a = app.prj007.App.instance
+    // 307: notifications active again (Do Not Disturb as it was) — at Exit and at a restart of the app.
+    try { app.prj007.player.NotifQuiet.activate(a, if (restart) "restart" else "Exit") } catch (_: Exception) {}
     // 2026-12-12 09:26 ("sleep timer didn't keep the screensaver active when phone was on charge"): the screen saver didn't
     // show yet (the player was on screen, kept on) — the app closed and the phone was left on its home screen. Now, on
     // charge with the app's clock chosen as screen saver and the app on screen, the screen saver is started at once.

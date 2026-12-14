@@ -214,11 +214,11 @@ fun Modifier.keepWhenHidden(hidden: Boolean): Modifier = this.layout { m, c ->
 
 
 /** Player rows (Look → "Order of the player rows"); sideways the picture and title stay on the left side. */
-val PLAYER_SONG_ROWS = listOf("picture", "title", "position", "buttons", "tone", "from", "eq", "playnext", "extra", "upnext")
-val PLAYER_RADIO_ROWS = listOf("picture", "title", "buttons", "tone", "from", "eq", "extra", "upnext")
+val PLAYER_SONG_ROWS = listOf("picture", "title", "position", "buttons", "tone", "from", "eq", "notif", "playnext", "extra", "upnext")
+val PLAYER_RADIO_ROWS = listOf("picture", "title", "buttons", "tone", "from", "eq", "notif", "extra", "upnext")
 val PLAYER_LEFT_ROWS = setOf("picture", "title")
 val PLAYER_ROW_NAMES = mapOf("picture" to "Picture / clock", "title" to "Title", "position" to "Position bar",
-    "buttons" to "Buttons", "tone" to "Tone sliders", "from" to "Playing from", "eq" to "Equaliser profile", "playnext" to "Play next…",
+    "buttons" to "Buttons", "tone" to "Tone sliders", "from" to "Playing from", "eq" to "Equaliser profile", "notif" to "Notifications", "playnext" to "Play next…",
     "extra" to "Extra buttons", "upnext" to "Up next / stations")
 
 /** The rows shown on the player, in their order. */
@@ -232,9 +232,9 @@ fun playerRowOrderAll(s: app.prj007.data.Settings, radio: Boolean): List<String>
 }
 
 /** Video player upright: the rows under the picture (2026-11-21 15:42), in Look → "Order of the player rows" → Video. */
-val PLAYER_VIDEO_ROWS = listOf("title", "playing", "subs", "picture", "files", "format", "upnext")
+val PLAYER_VIDEO_ROWS = listOf("title", "playing", "subs", "picture", "files", "format", "notif", "upnext")
 val VIDEO_ROW_NAMES = mapOf("title" to "Title", "playing" to "Play buttons (⏮ −10 ▶ +10 ⏭)", "subs" to "Subs/Change, Subs/Sync, Audio/Sync", "picture" to "Hue/Sat, Subs/Format, speed",
-    "files" to "Browse", "format" to "Format, Rotate", "upnext" to "Queue box (Up next)")
+    "files" to "Browse", "format" to "Format, Rotate", "notif" to "Notifications", "upnext" to "Queue box (Up next)")
 
 /** Song rows → the video rows that match them. */
 private val SONG_TO_VIDEO_ROW = mapOf("title" to "title", "buttons" to "playing", "upnext" to "upnext")
@@ -358,3 +358,75 @@ fun MobileDataLine(compact: Boolean = false, modifier: Modifier = Modifier, extr
 
 /** The space between two sections of the player (2026-11-30 20:14: constant, under 8 dp). */
 internal val SECTION_GAP = 6.dp
+
+
+/**
+ * The players' notifications button (request 307, mock-ups 16:19 – 16:35): "🔔 Notifications active" (default) /
+ * "🔕 Notifications silenced [until HH:mm]" (filled in the accent colour). A tap (after the touch guard, like the players'
+ * other buttons) opens the window: a slider 5 min – 24 h (bigger steps further right), "Silence for …", "Silence until I
+ * turn it back" — and when silenced "Notifications active again" on top. The length chosen is remembered. A long press
+ * shows the helper. The app's own button, slider and pop-up, so sizes follow the app's settings. See [NotifQuiet].
+ */
+@androidx.compose.runtime.Composable
+fun NotifButton() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val quiet by app.prj007.player.NotifQuiet.silenced.collectAsState()
+    val until by app.prj007.player.NotifQuiet.until.collectAsState()
+    val note by app.prj007.player.NotifQuiet.note.collectAsState()
+    var winOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val untilTxt = if (quiet && until > 0) " until " + app.prj007.util.Fmt.at("HH:mm", until) else ""
+    Pill(if (quiet) "🔕  Notifications silenced$untilTxt" else "🔔  Notifications active", selected = quiet,
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth().explain("Notifications button")) { winOpen = true }
+    if (winOpen) NotifWindow(quiet, until) { winOpen = false }
+    if (note.isNotEmpty()) AutoInfoDialog(onDismissRequest = { app.prj007.player.NotifQuiet.note.value = "" }, containerColor = C.panel,
+        title = { androidx.compose.material3.Text("Notifications", color = C.text) },
+        text = { androidx.compose.material3.Text(note, color = C.text) },
+        confirmButton = { STextButton({ app.prj007.player.NotifQuiet.note.value = ""; app.prj007.player.NotifQuiet.openAccess(ctx) }) {
+            androidx.compose.material3.Text("Allow", color = accent()) } },
+        dismissButton = { STextButton({ app.prj007.player.NotifQuiet.note.value = "" }) { androidx.compose.material3.Text("Not now") } })
+}
+
+/** 5 min … 24 h on a 0…1 slider, growing faster to the right; rounded to 5 min (under 1 h), 15 min (under 6 h), 30 min. */
+private fun quietMinutes(t: Float): Int {
+    val m = 5.0 * Math.pow(288.0, t.coerceIn(0f, 1f).toDouble())
+    val r = when { m < 60 -> Math.round(m / 5) * 5; m < 360 -> Math.round(m / 15) * 15; else -> Math.round(m / 30) * 30 }
+    return r.toInt().coerceIn(5, 1440)
+}
+private fun quietPos(min: Int): Float = (Math.log(min.coerceIn(5, 1440) / 5.0) / Math.log(288.0)).toFloat()
+private fun quietText(m: Int): String = if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 != 0) " ${m % 60} min" else "")
+
+@androidx.compose.runtime.Composable
+private fun NotifWindow(quiet: Boolean, until: Long, close: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var pos by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(quietPos(app.prj007.player.NotifQuiet.lastMinutes(ctx))) }
+    val min = quietMinutes(pos)
+    val end = System.currentTimeMillis() + min * 60_000L
+    val endTxt = (if (min >= 1440) "until tomorrow " else "until ") + app.prj007.util.Fmt.at("HH:mm", end)
+    androidx.compose.material3.AlertDialog(onDismissRequest = close, containerColor = C.panel,
+        title = { androidx.compose.material3.Text(if (quiet) "Notifications silenced" else "Silence notifications", color = C.text) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                androidx.compose.material3.Text((if (quiet && until > 0) "Until " + app.prj007.util.Fmt.at("HH:mm", until) + " · " else "") +
+                    "calls and alarms still come through.", color = C.muted, fontSize = 13.sp)
+                if (quiet) {
+                    Pill("🔔  Notifications active again", filled = true, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                        app.prj007.player.NotifQuiet.activate(ctx, "the button"); close() }
+                    androidx.compose.material3.Text("Or silence for another time:", color = C.muted, fontSize = 13.sp, modifier = androidx.compose.ui.Modifier.padding(top = 6.dp))
+                }
+                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                    androidx.compose.material3.Text(quietText(min), color = accent(), fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = androidx.compose.ui.Modifier.weight(1f))
+                    androidx.compose.material3.Text(endTxt, color = C.muted, fontSize = 13.sp)
+                }
+                ThinSlider(pos, { pos = it; app.prj007.player.NotifQuiet.setLastMinutes(ctx, quietMinutes(it)) }, androidx.compose.ui.Modifier.fillMaxWidth())
+                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                    listOf("5 min", "1 h", "6 h", "24 h").forEach { androidx.compose.material3.Text(it, color = C.muted, fontSize = 11.sp) }
+                }
+                Pill("🔕  Silence for ${quietText(min)}", filled = !quiet, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                    app.prj007.player.NotifQuiet.setLastMinutes(ctx, min); app.prj007.player.NotifQuiet.silenceFor(ctx, min); close() }
+                Pill("🔕  Silence until I turn it back", modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                    app.prj007.player.NotifQuiet.silenceFor(ctx, null); close() }
+            }
+        },
+        confirmButton = { STextButton(close) { androidx.compose.material3.Text("Cancel") } })
+}

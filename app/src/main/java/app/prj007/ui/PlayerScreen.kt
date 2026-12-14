@@ -994,7 +994,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         }
         // In the order set in Look → "Order of the player rows" → Video.
         for (id in videoRowOrder(st.settings)) when (id) {
-            "title" -> rowTitle(); "playing" -> rowPlaying(); "subs" -> rowSubs(); "picture" -> rowPicture(); "files" -> rowFiles(); "format" -> rowFormat(); "upnext" -> rowUpNext()
+            "title" -> rowTitle(); "playing" -> rowPlaying(); "subs" -> rowSubs(); "picture" -> rowPicture(); "files" -> rowFiles(); "format" -> rowFormat(); "notif" -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NotifButton() }; "upnext" -> rowUpNext()
         }
     }
 }
