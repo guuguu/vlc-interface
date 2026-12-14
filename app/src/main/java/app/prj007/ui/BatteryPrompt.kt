@@ -96,6 +96,17 @@ fun BatteryPromptHost() {
 }
 
 
+/** The start volume was put on and it's low (request 302): raise it with the volume buttons, or a higher Start volume. */
+@Composable
+fun StartVolumeNoteHost() {
+    val t by App.instance.player.startVolNote.collectAsState()
+    if (t.isEmpty()) return
+    AutoInfoDialog(onDismissRequest = { App.instance.player.startVolNote.value = "" }, containerColor = C.panel,
+        title = { Text("Volume", color = C.text) },
+        text = { Text(t, color = C.text) },
+        confirmButton = { STextButton({ App.instance.player.startVolNote.value = "" }) { Text("OK") } })
+}
+
 /** "Playback stopped by sleep timer" — shown when the sleep timer stopped playback (also on coming back to the app). */
 @Composable
 fun SleepClosedHost() {

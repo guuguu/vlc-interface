@@ -2693,6 +2693,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
      * is opened next; cleared when seen.
      */
     private val sleepPrefs get() = context.getSharedPreferences("sleep", Context.MODE_PRIVATE)
+    /** The low start volume pop-up's text (302); "" = none. */
+    val startVolNote = kotlinx.coroutines.flow.MutableStateFlow("")
     val sleptAt = kotlinx.coroutines.flow.MutableStateFlow(try { sleepPrefs.getLong("at", 0L) } catch (_: Exception) { 0L })
     fun sleepSeen() { sleptAt.value = 0L; try { sleepPrefs.edit().remove("at").apply() } catch (_: Exception) {} }
 

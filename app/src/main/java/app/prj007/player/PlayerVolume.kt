@@ -59,6 +59,7 @@ internal fun PlayerController.volumeAfterIdle() {
                 setAppVolume(1f)
             }
             ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): ${name.ifEmpty { "the output" }} set to the start volume ($pend %)")
+            lowStartNote(pend, when (a.pendingWhy) { "app updated" -> "after the app's update"; "after Exit" -> "after Exit"; else -> "at the app's start" })
         } else {
             try {
                 val am2 = context.getSystemService(android.media.AudioManager::class.java)
@@ -89,6 +90,21 @@ internal fun PlayerController.volumeAfterIdle() {
         setAppVolume(1f)
         ServerLog.log("player", "volume", "", "", true, "Nothing played for $min min or more: ${name.ifEmpty { "the output" }} set back to the start volume ($start %)")
     }
+    lowStartNote(start, "after $min min with nothing playing")
+}
+
+/** A start volume this low may not be heard (request 302). */
+internal const val LOW_START_PCT = 20
+
+/**
+ * 2026-12-14 15:32 (request 302: "add a pop-up to say, you need to increase global volume after restart, whenever is the
+ * case"): the start volume was just put on and it's low ([LOW_START_PCT] % or less) — after an update it played at 3 %
+ * and seemed silent. A pop-up says so, and how to raise it.
+ */
+internal fun PlayerController.lowStartNote(pct: Int, why: String) {
+    if (pct > LOW_START_PCT) return
+    startVolNote.value = "The phone's volume was set to the Start volume, $pct %, $why.\n\n" +
+        "If you hear little or nothing, raise it with the phone's volume buttons — or choose a higher Start volume in Settings → Audio."
 }
 
 internal fun PlayerController.volumeAfterVideo(item: PlayItem) {

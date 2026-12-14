@@ -241,6 +241,7 @@ fun AppRoot(nav: Navigator, onFinish: () -> Unit) {
                 ExitDialogHost()
                 BatteryPromptHost()
                 SleepClosedHost()
+                StartVolumeNoteHost()
                 FailAskHost()
                 RgAskHost()
                 RgAutoSummaryHost()

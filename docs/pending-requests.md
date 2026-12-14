@@ -521,3 +521,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 301. **2026-12-14 15:23 — "on global export settings name of the file should contain also phone name".**
     - The setup file is now named prj007-setup_<phone>_<date-time>.json (e.g. prj007-setup_Galaxy-A56_20261214-1523.json): the phone's name from Android's settings (About phone), else its model; letters, digits, "-" and "_" only. The per-page files (299) will carry it too.
     — done (prj007 0.16.2)
+302. **2026-12-14 15:30 — "following the update i have vu-meters working, Bluetooth output connected, playing working but no sound onto speaker" → 15:32 "indeed it work, then add a pop-up to say, you need to increase global volume after restart, whenever is the case".**
+    - Cause (by design): Start volume is 3 %; after an update (and after Exit, a fresh start, the quiet time) the phone's volume is set to it before the first sound — with the equaliser profile's −11 dB headroom it was silent. Raising the volume brought the sound back.
+    - Done: whenever the start volume is put on at 20 % or less (app start, update, Exit, the quiet time), a pop-up "Volume" says it was set to N % and why, and to raise it with the volume buttons or choose a higher Start volume (Settings → Audio). Start volume's helper says so.
+    — done, not built (waits for "prj007 full apk")
