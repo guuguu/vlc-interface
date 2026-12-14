@@ -69,7 +69,8 @@ internal fun PlayerController.levelDelta(n: PlayItem): Float {
             d
         }
     }
-    val pre = if (set.toneSliders) ToneStore.getPre(n.uri) ?: set.songPreLast else 0f
+    val pre = if (set.toneSliders) ToneStore.getPreOn(n.uri, try { app.prj007.App.instance.output.active?.name ?: "" } catch (_: Exception) { "" })
+        ?: ToneStore.getPre(n.uri) ?: set.songPreLast else 0f
     var total = (set.preampDb + (st.devicePreamp[currentOutputName] ?: 0f) + rg + pre + deviceLoudComp()).coerceIn(-36f, 12f)
     if (set.rgClipProtect && peak > 0f) total = minOf(total, -20f * log10(peak))
     return total - lastTotalDb

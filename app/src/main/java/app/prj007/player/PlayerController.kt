@@ -922,8 +922,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         toneDirty = false
         if (!(item.isMusic || item.isRadio)) return
         ToneStore.put(item, s.loudDb, s.trebleDb); ToneStore.putPre(item.uri, s.radioPreDb)
-        // 310: a station's preamp is kept for the output device it played on too.
-        val dev = if (item.isRadio) outName() else ""
+        // 310 / 312: a station's or song's preamp is kept for the output device it played on too.
+        val dev = outName()
         if (dev.isNotEmpty()) ToneStore.putPreOn(item.uri, dev, s.radioPreDb)
         _state.value = _state.value.copy(toneSaved = true)
         ServerLog.log("player", "tone", "", "", true, "\"${item.title}\": sound profile kept after 30 s of play — Loudness %.1f, Treble %.1f, Preamp %+.1f dB"
@@ -994,7 +994,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
     fun preForOutput(device: String) {
         val s = _state.value
         val item = s.item ?: return
-        if (!item.isRadio || device.isBlank()) return
+        if (!(item.isRadio || item.isMusic) || device.isBlank()) return   // songs too (312)
         toneDirty = false
         val kept = ToneStore.getPreOn(item.uri, device)
         val v = kept ?: 0f
@@ -1008,7 +1008,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** The preamp's ↺ (2026-11-30 20:37): this song's / station's own preamp back, loudness and treble left as they are. */
     fun recallPre() {
         val item = _state.value.item ?: return
-        val pre = (if (item.isRadio) ToneStore.getPreOn(item.uri, outName()) else null) ?: ToneStore.getPre(item.uri) ?: return
+        val pre = ToneStore.getPreOn(item.uri, outName()) ?: ToneStore.getPre(item.uri) ?: return
         _state.value = _state.value.copy(radioPreDb = pre)
         applySoundChain()
     }
@@ -2541,7 +2541,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         _state.value = _state.value.copy(loudDb = tone.first, trebleDb = tone.second, toneSaved = tone.third,
             radioPreDb = when {
                 item.isRadio -> ToneStore.getPreOn(item.uri, outName()) ?: ToneStore.getPre(item.uri) ?: store.current.settings.radioPreLast
-                item.isMusic -> ToneStore.getPre(item.uri) ?: store.current.settings.songPreLast
+                item.isMusic -> ToneStore.getPreOn(item.uri, outName()) ?: ToneStore.getPre(item.uri) ?: store.current.settings.songPreLast
                 else -> 0f
             })
         loadReplayGain(item, _state.value)

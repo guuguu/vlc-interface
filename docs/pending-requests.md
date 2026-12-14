@@ -557,3 +557,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 311. **2026-12-14 17:10 — "when i change the output and the new output doesn't have a setting saved, go to 0 value for preamp".**
     - Done: a station playing when the output changes takes that output's own Preamp, or 0 dB when none is kept for it; a hand change still waiting for its 30 s belonged to the old output and is dropped.
     — done, not built (waits for "prj007 full apk")
+312. **2026-12-14 17:10 — "also do it for songs".**
+    - Done: songs too keep their Preamp per output device after 30 s of play (with the crossfade's next song as well); a song starts with its value for the output in use, else its own, else the last used; when the output changes while it plays, that output's value or 0 dB; the ↺ recall takes the output's value first.
+    — done, not built (waits for "prj007 full apk")
