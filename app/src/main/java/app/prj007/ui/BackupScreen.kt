@@ -125,7 +125,7 @@ fun BackupScreen(nav: Navigator) {
                 exporter.launch(name)
             }, Modifier.fillMaxWidth().height(64.dp), enabled = all || cats.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent())) { Text(if (all) "Export entire setup" else "Export chosen", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-            Text("One file you can save to Downloads, your NAS or a cloud drive.", color = C.muted, fontSize = 13.sp)
+            Text("One file you can save to Downloads, your NAS or a cloud drive. A single settings page: ↑ / ↓ in that page's header export or import just its settings.", color = C.muted, fontSize = 13.sp)
             SectionTitle("What's in the file")
             CardBox {
                 CatRow("Everything", "", all, true, bold = true) { on -> setCats(if (on) setOf(ExportCat.ALL) else ExportCat.ALL_IDS.toSet()) }

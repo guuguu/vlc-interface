@@ -134,6 +134,8 @@ fun BackHeader(title: String, nav: Navigator, sub: String = "", afterHome: @Comp
             afterHome()
             Spacer(Modifier.weight(1f))
             actions()
+            // 299: export / import of this settings page alone.
+            if (inSettings) PageIO.pageOf(nav.top)?.let { PageIOButtons(it, nav) }
             // Settings pages: a red ✕ straight back to the player (main page when no player is open) instead of the gear.
             if (LocalSettingsClose.current) CloseToPlayerButton(nav)
             // Settings symbol on every other page: opens the main Settings page.
