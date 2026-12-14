@@ -43,6 +43,40 @@ object NotifQuiet {
     }
     /** Shown once when silenced without the access: "" = nothing to say. */
     val note = MutableStateFlow("")
+    /** The helper after silencing (309): where apps that ignore Do Not Disturb are switched off; "" = none. Once a session. */
+    val dndHelp = MutableStateFlow("")
+    private var dndHelpShown = false
+
+    /**
+     * Request 309 (2026-12-14 16:57): the paths, for this phone's Android (and Samsung's One UI), to stop an app sounding
+     * through Do Not Disturb. Which apps do can't be read by prj007 — that needs the notification reader Play Protect
+     * blocks (298) — so the helper shows where to look.
+     */
+    fun dndPaths(): String {
+        val v = Build.VERSION.SDK_INT
+        val av = Build.VERSION.RELEASE ?: "$v"
+        val samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        val head = "Calls and alarms still come through. Some apps can still sound: those allowed through Do Not Disturb, or with a notification category set to ignore it. To stop one (Android $av" + (if (samsung) ", Samsung" else "") + "):\n\n"
+        val list = if (samsung) when {
+            v >= 34 -> "• Allowed apps: Settings → Notifications → Do not disturb → App notifications — remove the app.\n" +
+                "• Per category: Settings → Apps → the app → Notifications → Notification categories → the category → switch off \"Ignore Do not disturb\"."
+            else -> "• Allowed apps: Settings → Notifications → Do not disturb → Allowed during Do not disturb → Apps — remove the app.\n" +
+                "• Per category: Settings → Apps → the app → Notifications → the category → switch off \"Ignore Do not disturb\"."
+        } else when {
+            v >= 35 -> "• Allowed apps: Settings → Modes → Do Not Disturb → Apps — remove the app.\n" +
+                "• Per category: Settings → Apps → the app → Notifications → the category → switch off \"Override Do Not Disturb\"."
+            else -> "• Allowed apps: Settings → Sound & vibration → Do Not Disturb → Apps — remove the app.\n" +
+                "• Per category: Settings → Apps → the app → Notifications → the category → switch off \"Override Do Not Disturb\"."
+        }
+        return head + list
+    }
+
+    /** Opens the phone's Do Not Disturb settings (else its notification settings). */
+    fun openDndSettings(ctx: Context) {
+        for (a in listOf("android.settings.ZEN_MODE_SETTINGS", "android.settings.NOTIFICATION_SETTINGS", android.provider.Settings.ACTION_SOUND_SETTINGS)) {
+            try { ctx.startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+        }
+    }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("notifquiet", Context.MODE_PRIVATE)
     private fun nm(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
@@ -88,6 +122,7 @@ object NotifQuiet {
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
             ServerLog.log("player", "notif", "", "", true, "Notifications silenced: Do Not Disturb on (calls, alarms and media still come through; filter now " +
                 nm.currentInterruptionFilter + ")")
+            if (!dndHelpShown) { dndHelpShown = true; dndHelp.value = dndPaths() }
         } catch (e: Exception) {
             ServerLog.log("player", "notif", "", "", false, "Notifications silenced, but Do Not Disturb couldn't be switched on: ${e.message}")
         }

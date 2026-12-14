@@ -378,6 +378,14 @@ fun NotifButton() {
     Pill(if (quiet) "🔕  Notifications silenced$untilTxt" else "🔔  Notifications active", selected = quiet,
         modifier = androidx.compose.ui.Modifier.fillMaxWidth().explain("Notifications button")) { winOpen = true }
     if (winOpen) NotifWindow(quiet, until) { winOpen = false }
+    // 309: once a session, after silencing — where to stop an app sounding through Do Not Disturb.
+    val dndHelp by app.prj007.player.NotifQuiet.dndHelp.collectAsState()
+    if (dndHelp.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { app.prj007.player.NotifQuiet.dndHelp.value = "" }, containerColor = C.panel,
+        title = { androidx.compose.material3.Text("Notifications silenced", color = C.text) },
+        text = { androidx.compose.material3.Text(dndHelp, color = C.text, fontSize = 14.sp) },
+        confirmButton = { STextButton({ app.prj007.player.NotifQuiet.dndHelp.value = ""; app.prj007.player.NotifQuiet.openDndSettings(ctx) }) {
+            androidx.compose.material3.Text("Open settings", color = accent()) } },
+        dismissButton = { STextButton({ app.prj007.player.NotifQuiet.dndHelp.value = "" }) { androidx.compose.material3.Text("OK") } })
     if (note.isNotEmpty()) AutoInfoDialog(onDismissRequest = { app.prj007.player.NotifQuiet.note.value = "" }, containerColor = C.panel,
         title = { androidx.compose.material3.Text("Notifications", color = C.text) },
         text = { androidx.compose.material3.Text(note, color = C.text) },

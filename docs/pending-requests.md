@@ -550,16 +550,17 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.17.3)
 309. **2026-12-14 16:57 — "on next iteration when notifications silence is opted on, display a helper showing the applications which are overriding do not disturb and the path to disable it for android version on which prj007 is running".**
     - Noted for the next iteration. Limit found: Android lets an app read other apps' notification channels (where "Override Do Not Disturb" is set) only as a notification reader — the permission Play Protect blocked (298). Proposed: the helper on silencing gives the exact path for this phone's Android / One UI version, with a button to that settings page; the list of apps needs the reader, so it isn't offered.
-    — noted, waits for "go"
+    - 17:13 "go and add everything". Done: the first silencing in a session shows a helper with the paths for this phone (Samsung One UI or other Android, by version: the apps allowed through Do Not Disturb, and an app's category set to ignore it) and "Open settings" (the phone's Do Not Disturb page, else its notification settings); the button's helper says it too.
+    — done (prj007 0.17.4)
 310. **2026-12-14 17:06 — "preamp settings should also be memorised for radio stations and output devices when playing for more than 30 seconds with a specific preamp setting".**
     - Already so: a station's Preamp (with its Loudness / Treble) is kept after 30 s of play with it (2026-11-28). Added: kept per output device too — the same station on the phone's speaker and on the JBL each keep their own; a station starts with its value for the output in use, else its own, else the last used; when the output changes while it plays, that output's value comes in (not while a change by hand waits for its 30 s); the ↺ recall takes the output's value first; Reset forgets the output's value too. Logged.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.4)
 311. **2026-12-14 17:10 — "when i change the output and the new output doesn't have a setting saved, go to 0 value for preamp".**
     - Done: a station playing when the output changes takes that output's own Preamp, or 0 dB when none is kept for it; a hand change still waiting for its 30 s belonged to the old output and is dropped.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.4)
 312. **2026-12-14 17:10 — "also do it for songs".**
     - Done: songs too keep their Preamp per output device after 30 s of play (with the crossfade's next song as well); a song starts with its value for the output in use, else its own, else the last used; when the output changes while it plays, that output's value or 0 dB; the ↺ recall takes the output's value first.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.4)
 313. **2026-12-14 17:11 — "whenever a song is shorter than 30 seconds, the value on the end of it should be saved".**
     - Done: a song under 30 s long keeps the Loudness / Treble / Preamp it has when it's left (its end or a skip), on the output in use too — it could never reach the 30 s otherwise.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.4)
