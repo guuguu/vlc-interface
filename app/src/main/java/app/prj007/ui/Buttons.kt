@@ -113,12 +113,15 @@ fun Scaled(content: @Composable () -> Unit) {
 /** Symbol button (replaces IconButton). */
 @Composable
 fun SymButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp,
-              state: BtnState = BtnState.NORMAL, plain: Boolean = false, content: @Composable () -> Unit) = Scaled {
+              state: BtnState = BtnState.NORMAL, plain: Boolean = false, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Scaled {
     // A round body behind the symbol (2026-11-30 17:25), smaller than the touch area and with the screen; the touch
     // area stays as large as set.
     val st = if (!enabled) BtnState.INACTIVE else state
     val ring = (size * 0.74f * btnK()).coerceAtMost(size)
-    Box(modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+    // A long press, where given (2026-12-14: the helper of a settings page's ↑ / ↓).
+    val click = if (onLongClick != null) Modifier.combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick)
+        else Modifier.clickable(enabled = enabled, onClick = onClick)
+    Box(modifier.size(size).clip(CircleShape).then(click), contentAlignment = Alignment.Center) {
         // plain: just the symbol, where asked (2026-11-30 20:02: the ⋮ of a playlist's items).
         if (!plain) Box(Modifier.size(ring).btnLook(st, CircleShape))
         content()

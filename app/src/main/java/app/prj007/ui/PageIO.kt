@@ -172,11 +172,14 @@ fun PageIOButtons(id: String, nav: Navigator) {
         val text = try { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: "" } catch (e: Exception) { note = "Couldn't read the file: ${e.message}"; return@rememberLauncherForActivityResult }
         prev = PageIO.preview(id, text)
     }
+    // Helpers (2026-12-14 15:42): a long press on either explains it (a tap does its job at once — the share list or the file picker opens).
+    val ex = LocalExplain.current
     SymButton({
         try { shareTextFile(ctx, PageIO.fileName(ctx, id), PageIO.export(ctx, id), "Export $name settings") }
         catch (e: Exception) { note = "Export failed: ${e.message}" }
-    }) { androidx.compose.material3.Text("↑", color = accent(), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-    SymButton({ opener.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }) {
+    }, onLongClick = { ex("Export this page", "") }) { androidx.compose.material3.Text("↑", color = accent(), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+    SymButton({ opener.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) },
+        onLongClick = { ex("Import into this page", "") }) {
         androidx.compose.material3.Text("↓", color = accent(), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
     val p = prev

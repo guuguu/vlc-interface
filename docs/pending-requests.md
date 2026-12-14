@@ -527,3 +527,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Cause (by design): Start volume is 3 %; after an update (and after Exit, a fresh start, the quiet time) the phone's volume is set to it before the first sound — with the equaliser profile's −11 dB headroom it was silent. Raising the volume brought the sound back.
     - Done: whenever the start volume is put on at 20 % or less (app start, update, Exit, the quiet time), a pop-up "Volume" says it was set to N % and why, and to raise it with the volume buttons or choose a higher Start volume (Settings → Audio). Start volume's helper says so.
     — done (prj007 0.16.3)
+303. **2026-12-14 15:42 — "add helpers for the export import buttons".**
+    - A long press on ↑ / ↓ in a settings page's header shows its helper ("Export this page" / "Import into this page": what goes in the file, its name, where it's saved, that it only goes back onto its own page, what Audio / Alarm clock / equaliser add, no passwords; the import's check and the other page's file). A tap does its job at once. SymButton got an optional long press.
+    — done, not built (waits for "prj007 full apk")
