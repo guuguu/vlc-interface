@@ -567,9 +567,9 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 314. **2026-12-14 17:34 — "preamp setting on player front is reflecting very slow like 3 seconds or more"** (with a Sound check of Dave's Record Collection on the JBL Flip 4).
     - Cause: the app's sound changes are made before Android's output buffer, so they're heard once it has played; with Android's own speed control on (engine007's playback params), Media3 sizes that buffer for 8× speed — seconds of sound already processed ahead. Fixed: the buffer sized as for normal speed (Media3's own 250–750 ms) — Preamp, Loudness, Treble, equaliser and balance are heard within a fraction of a second (plus the Bluetooth speaker's own delay).
     - The Sound check itself: all as set; the equaliser profile's −11.4 dB headroom makes the output ~12 dB quieter than the station (peaks −14.5 dBFS). Offered: switch "Headroom for boosts" off for the profile (limiter catches overs), or build a headroom following the music's real peaks.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.5)
 315. **2026-12-14 17:39 — "B for songs but it should be updated on replaygain as not to be repeated again, radio i dont care too much"** (after: "on variant B wouldn't this be a variation of volume during a song?").
     - Headroom for boosts now follows each song's own loudest peak: its ReplayGain peak (album or track, as ReplayGain is set) plus the level it starts at; only what would really go over 0 dB is taken off — a quiet master keeps (almost) all its level, a hot one gets the full headroom.
     - Decided when the song starts and kept until it ends — no level movement during a song. The only late decision is the tags read a moment after the start; a peak measured by a scan while the song plays is written into the file (the existing automatic ReplayGain scan, once per song) and used from its next play.
     - Radio and songs not measured yet: the full headroom, as before.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.17.5)
