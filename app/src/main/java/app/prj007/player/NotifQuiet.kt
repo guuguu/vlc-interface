@@ -74,10 +74,17 @@ object NotifQuiet {
             // 2026-12-14 16:50 (a Mattermost message was still heard): since Android 11 "priority conversations" come through
             // Do Not Disturb unless the policy says none — the 3-value policy left that as it was. Now none, and no
             // messages category: only calls, repeat callers, alarms and media.
+            // 2026-12-14 16:52 ("hidden"): the silenced notifications don't show either — no pop-up on top, no screen waking,
+            // no light, no status-bar icon, badge or always-on-display note; they wait in the notification list. (Calls and
+            // alarms, let through, aren't touched by this.)
+            val hide = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_ON or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_STATUS_BAR or NotificationManager.Policy.SUPPRESSED_EFFECT_BADGE or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT
             nm.notificationPolicy = if (Build.VERSION.SDK_INT >= 30)
                 NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY,
-                    0, NotificationManager.Policy.CONVERSATION_SENDERS_NONE)
-            else NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY)
+                    hide, NotificationManager.Policy.CONVERSATION_SENDERS_NONE)
+            else NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY, hide)
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
             ServerLog.log("player", "notif", "", "", true, "Notifications silenced: Do Not Disturb on (calls, alarms and media still come through; filter now " +
                 nm.currentInterruptionFilter + ")")
