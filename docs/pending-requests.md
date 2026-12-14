@@ -548,3 +548,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Can't be changed by an app: a channel set in the app to "Override Do Not Disturb" / an app in Samsung's Do Not Disturb "App exceptions" still sounds. Asked: was "Do Not Disturb access" allowed; should the pop-ups be hidden too (not only silent)?
     - 16:52 answers: access allowed — "yes"; "hidden". Done: silenced notifications also don't show — no pop-up, no screen waking, no light, no full-screen, no status-bar icon, badge or always-on-display note; they stay in the notification list (calls and alarms let through aren't touched). Helper updated.
     — done (prj007 0.17.3)
+309. **2026-12-14 16:57 — "on next iteration when notifications silence is opted on, display a helper showing the applications which are overriding do not disturb and the path to disable it for android version on which prj007 is running".**
+    - Noted for the next iteration. Limit found: Android lets an app read other apps' notification channels (where "Override Do Not Disturb" is set) only as a notification reader — the permission Play Protect blocked (298). Proposed: the helper on silencing gives the exact path for this phone's Android / One UI version, with a button to that settings page; the list of apps needs the reader, so it isn't offered.
+    — noted, waits for "go"
