@@ -206,6 +206,13 @@ object UserEqTarget {
     @Volatile var headroomDb = 0f
         private set
 
+    /** The playing song's loudest peak as it reaches the equaliser (dB, ≤ ~0), from its ReplayGain peak and the level the
+     *  song started at; null = unknown (radio, a song without ReplayGain yet): the full headroom, as before (request 315). */
+    @Volatile var songPeakDb: Float? = null
+        private set
+    /** Set once when a song starts — kept for the whole song, so the level never moves while it plays (315). */
+    fun songPeak(db: Float?) { if (db != songPeakDb) { songPeakDb = db; lastSet = false; apply(preview ?: saved) } }
+
     /** The profile in use on this output, as saved (kept while a preview plays). */
     @Volatile private var saved: DeviceEq? = null
     /** The profile page's curve heard on the song (request 271), until [endPreview]. */
@@ -230,7 +237,9 @@ object UserEqTarget {
         val l = FloatArray(n) { eq.leftDb(it) }; val r = FloatArray(n) { eq.rightDb(it) }
         val f = EqBands.centres(eq); val q = EqBands.qs(eq)
         // The profile's preamp moves the whole curve; Headroom then lowers what would still go over 0 dB.
-        val head = if (eq.noClip) -maxOf(0f, maxOf(EqBands.peak(l, f, q), EqBands.peak(r, f, q)) + eq.preampDb) else 0f
+        // 2026-12-14 17:39 (request 315, "B for songs"): a song whose peak is known only gives up what its own loudest peak
+        // would put over 0 dB — a quiet master keeps (almost) all its level, a hot one gets the full headroom.
+        val head = if (eq.noClip) -maxOf(0f, maxOf(EqBands.peak(l, f, q), EqBands.peak(r, f, q)) + eq.preampDb + (songPeakDb ?: 0f)) else 0f
         headroomDb = head
         snap = Snap(n, l, r, eq.preampDb + head, f, q)
     }

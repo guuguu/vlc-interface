@@ -616,6 +616,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (appDsp() && st.settings.rgClipProtect && rgPeak > 0f && _state.value.item?.isMusic == true)
             total = minOf(total, -20f * log10(rgPeak))
         lastTotalDb = total
+        songHeadroom(total)
         // The output device's calibrated equaliser (request 262): every engine007 player follows it at once.
         UserEqTarget.set(st.eqSets[dev]?.activeProfile?.eq)
         val bal = (st.deviceBalance[dev] ?: 0).coerceIn(-100, 100)
@@ -759,6 +760,26 @@ class PlayerController(internal val context: Context, internal val store: Store)
         ServerLog.log("sound-engine", "clip", "engine007", "", false, msg, detail)
     }
     @Volatile internal var lastTotalDb = 0f
+
+    /** The song the equaliser's headroom was decided for, and whether its peak was known then (request 315). */
+    private var headFor = ""
+    private var headKnown = false
+    /**
+     * Headroom for boosts after the song's own peak (2026-12-14 17:39, request 315): decided when the song starts (its
+     * ReplayGain peak + the level it starts at) and kept for the whole song — the level doesn't move while it plays.
+     * The only late decision: the tags read a moment after the start. A peak measured by a scan while it plays is
+     * written into the file and used from its next play. Radio and songs without a known peak: the full headroom.
+     */
+    private fun songHeadroom(total: Float) {
+        val item = _state.value.item
+        if (item == null || !item.isMusic || !appDsp()) { headFor = ""; UserEqTarget.songPeak(null); return }
+        val pk = rgPeak
+        val fromScan = scannedRg?.first == item.uri
+        if (headFor == item.uri && (headKnown || pk <= 0f || fromScan)) return
+        headFor = item.uri
+        headKnown = pk > 0f
+        UserEqTarget.songPeak(if (pk > 0f) 20f * log10(pk) + total else null)
+    }
 
     private fun deviceLoudNow(): Float = store.current.deviceLoud[currentOutputName] ?: 0f
     /**
