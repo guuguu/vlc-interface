@@ -120,7 +120,8 @@ fun BackupScreen(nav: Navigator) {
         BackHeader("Export & import", nav)
         Column(Modifier.weight(1f).anchorViewport(scroll, "backup").scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy((12 * sg()).dp)) {
             SButton({
-                val name = "prj007-setup_" + app.prj007.util.Fmt.at("yyyyMMdd-HHmm", us = true) + ".json"
+                // The phone's name in it too (2026-12-14 15:23, request 301): prj007-setup_Galaxy-A56_20261214-1523.json.
+                val name = "prj007-setup_" + phoneFileName(ctx) + "_" + app.prj007.util.Fmt.at("yyyyMMdd-HHmm", us = true) + ".json"
                 exporter.launch(name)
             }, Modifier.fillMaxWidth().height(64.dp), enabled = all || cats.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent())) { Text(if (all) "Export entire setup" else "Export chosen", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
@@ -175,4 +176,15 @@ fun BackupScreen(nav: Navigator) {
         },
         dismissButton = { STextButton({ preview = null }) { Text("Cancel") } },
     )
+}
+
+/**
+ * The phone's name for file names (request 301): the name given to it in Android's settings ("About phone"), else the
+ * maker's model name; only letters, digits, "-" and "_" (spaces → "-"), 40 characters at most.
+ */
+fun phoneFileName(ctx: android.content.Context): String {
+    val n = try { android.provider.Settings.Global.getString(ctx.contentResolver, "device_name") } catch (_: Exception) { null }
+        ?.takeIf { it.isNotBlank() }
+        ?: (android.os.Build.MODEL ?: "phone")
+    return n.trim().replace(Regex("\\s+"), "-").replace(Regex("[^A-Za-z0-9_-]"), "").trim('-').take(40).ifEmpty { "phone" }
 }
