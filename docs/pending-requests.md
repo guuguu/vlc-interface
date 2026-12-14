@@ -517,7 +517,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 300. **2026-12-14 15:20 — "also recheck the global export import page for missing items and complete it accordingly".**
     - Missing, now added: the players' sun button choice (screen kept on or not) → Settings; the visualisation timing per output device and pattern → the per-device category (its text says so); the last alarm made (the pattern for a new one) → Alarms and clock. Fixed: two this-phone-only files ("phone-caps.json", "power-profile.json") had slipped into a comment; the build check now ignores comments.
     - Checked and complete: every main-state part (settings, devices, equaliser profiles, sources, stations, playlists, subtitles, resume, alarms, clock aspect, visualisation, Plex) and every other preference / data file is exported with a category or kept on this phone on purpose (caches, logs, battery, crash and sleep notes, sign-ins sealed by this phone).
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.16.2)
 301. **2026-12-14 15:23 — "on global export settings name of the file should contain also phone name".**
     - The setup file is now named prj007-setup_<phone>_<date-time>.json (e.g. prj007-setup_Galaxy-A56_20261214-1523.json): the phone's name from Android's settings (About phone), else its model; letters, digits, "-" and "_" only. The per-page files (299) will carry it too.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.16.2)
