@@ -434,8 +434,8 @@ private fun EqProfilePickList(profiles: List<EqProfile>, picked: String, onPick:
         val shape = RoundedCornerShape(10.dp)
         Row(Modifier.fillMaxWidth().height(BTN_H).btnLook(if (on) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).clickable { onPick(p.id) }
             .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (on) "●" else "○", color = if (on) accent() else C.muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
-            Text(p.name, color = C.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(if (on) "●" else "○", color = if (on) onAccent(accent()) else C.muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
+            Text(p.name, color = if (on) onAccent(accent()) else C.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -545,10 +545,10 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                             Row(Modifier.fillMaxWidth().height(BTN_H).btnLook(if (on) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape)
                                 .clickable { if (p == null) EqProfiles.off(device) else EqProfiles.use(device, id) }
                                 .padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (on) "●" else "○", color = if (on) accent() else C.muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
-                                Text(label, color = C.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(if (on) "●" else "○", color = if (on) onAccent(accent()) else C.muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
+                                Text(label, color = if (on) onAccent(accent()) else C.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (p != null) Box {
-                                    Box(Modifier.size(BTN_H).clickable { menu = id }, contentAlignment = Alignment.Center) { Text("⋮", color = C.text, fontSize = SYM) }
+                                    Box(Modifier.size(BTN_H).clickable { menu = id }, contentAlignment = Alignment.Center) { Text("⋮", color = if (on) onAccent(accent()) else C.text, fontSize = SYM) }
                                     SDropdownMenu(menu == id, { menu = "" }) {
                                         SMenuItem({ Text("Rename…") }, { menu = ""; rename = p })
                                         SMenuItem({ Text("Copy to another device…") }, { menu = ""; toDevice = p to false })
@@ -795,9 +795,9 @@ fun EqCalibrateScreen(nav: Navigator, device: String) {
                                 draft.freqs != baseEq.freqs || draft.qSet(k - 1) != baseEq.qSet(k - 1))
                             val set0 = k > 0 && (draft.gain(k - 1) != 0f || draft.balance(k - 1) != 0f)
                             val shape = RoundedCornerShape(10.dp)
-                            Column(Modifier.size(chipW, 48.dp).btnLook(if (sel) BtnState.MAIN else if (dirty) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape)
+                            Column(Modifier.size(chipW, 48.dp).btnLook(if (sel) BtnState.MAIN else if (dirty) BtnState.TINT else BtnState.NORMAL, shape).clip(shape)
                                 .clickable { stepS = k }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                val fg = if (sel) Color(0xFF1A0E05) else C.text
+                                val fg = if (sel) onAccent(accent()) else C.text
                                 Text(if (k == 0) "Vol" else "$k", color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 16.sp)
                                 Text(if (k == 0) "test" else EqBands.short(EqBands.centre(draft, k - 1)), color = if (sel) fg else if (set0) accent() else C.muted,
                                     fontSize = 11.sp, lineHeight = 13.sp)

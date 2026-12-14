@@ -814,7 +814,7 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.width(64.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (s.vpnHost.isNotBlank() || others.isNotEmpty())
-                        CardBtn("Auto", if (auto) a else C.text, if (auto) a else C.line, Modifier.fillMaxWidth(), fill = if (auto) a.copy(alpha = 0.15f) else Color.Transparent,
+                        CardBtn("Auto", if (auto) onAccent(a) else C.text, if (auto) a else C.line, Modifier.fillMaxWidth(), fill = if (auto) a else Color.Transparent,
                             onLong = { help = "Address: Auto" }) { vl.setMode(s, "auto"); if (AutoHelp.ok("library", "Address: Auto")) help = "Address: Auto" }
                     CardBtn("+", C.text, C.line, Modifier.fillMaxWidth(), onLong = { help = "Address: +" }) {
                         if (AutoHelp.ok("library", "Address: +")) help = "Address: +"
@@ -827,12 +827,12 @@ fun SourceCard(nav: Navigator, s: Source, online: Boolean?, twin: Boolean = fals
                             "LAN" -> s.addrMode == "lan" || (s.vpnHost.isBlank() && others.isEmpty() && auto)
                             else -> s.addrMode == h || (s.addrMode == "vpn" && h == s.vpnHost)
                         }
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (sel) a.copy(alpha = 0.15f) else Color.Transparent)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (sel) a else Color.Transparent)
                             .border(1.dp, if (sel) a else C.line, RoundedCornerShape(8.dp))
                             .combinedClickable(onClick = { vl.setMode(s, if (kind == "LAN") "lan" else h) }, onLongClick = { if (kind != "LAN") removing = h })
                             .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(kind, color = if (sel) a else C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Text(h, color = if (sel) a else C.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(kind, color = if (sel) onAccent(a) else C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(h, color = if (sel) onAccent(a) else C.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (sel) FontWeight.SemiBold else null)
                         }
                     }
                 }
@@ -1379,7 +1379,7 @@ private fun AccessSection(s: Source, onHelp: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(sa.SMB to "SMB", sa.SFTP to "SFTP", sa.AUTO to "Auto").forEach { (k, label) ->
             val sel = s.access == k
-            CardBtn(label, if (sel) a else C.text, if (sel) a else C.line, Modifier.weight(1f), fill = if (sel) a.copy(alpha = 0.15f) else Color.Transparent,
+            CardBtn(label, if (sel) onAccent(a) else C.text, if (sel) a else C.line, Modifier.weight(1f), fill = if (sel) a else Color.Transparent,
                 onLong = { onHelp("Access") }) {
                 if (k != sa.SMB && s.sftpRoot.isBlank()) edit = true
                 save(s.copy(access = k))

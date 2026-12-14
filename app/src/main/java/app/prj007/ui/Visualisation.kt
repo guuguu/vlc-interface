@@ -1258,10 +1258,11 @@ fun VisualisationSettings() {
             PALETTES.forEach { (key, label) ->
                 val cs = visColours(v.copy(palette = key))
                 val on = v.palette == key
-                Column(Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, if (on) accent() else C.line, RoundedCornerShape(10.dp))
+                // The chosen palette filled in the accent colour (305).
+                Column(Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) accent() else Color.Transparent).border(1.dp, if (on) accent() else C.line, RoundedCornerShape(10.dp))
                     .clickable { set(v.copy(palette = key)) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row { cs.forEach { Box(Modifier.size(14.dp).clip(CircleShape).background(it)) } }
-                    Text(label, color = if (on) accent() else C.text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    Row { cs.forEach { Box(Modifier.size(14.dp).clip(CircleShape).background(it).border(1.dp, Color(0x66000000), CircleShape)) } }
+                    Text(label, color = if (on) onAccent(accent()) else C.text, fontSize = 12.sp, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }

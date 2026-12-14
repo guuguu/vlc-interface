@@ -262,7 +262,7 @@ fun AlarmEditScreen(nav: Navigator, id: String) {
                                 val on = a.days and (1 shl i) != 0
                                 Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) accent() else Color.Transparent)
                                     .border(1.dp, if (on) accent() else C.line, CircleShape).clickable { a = a.copy(days = a.days xor (1 shl i)); showHelp(a) },
-                                    contentAlignment = Alignment.Center) { Text(l, color = if (on) Color(0xFF1A0E05) else C.text, fontWeight = FontWeight.SemiBold) }
+                                    contentAlignment = Alignment.Center) { Text(l, color = if (on) onAccent(accent()) else C.text, fontWeight = FontWeight.SemiBold) }
                             }
                         }
                         HValueRow("Start date", if (a.date.isEmpty()) "Not set: from now" else "Repeats from this date (nothing before it)",
@@ -1250,7 +1250,7 @@ private fun MonthDatesDialog(initial: List<String>, onDone: (List<String>?) -> U
                                 Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) accent() else Color.Transparent)
                                     .border(1.dp, if (key == today) C.muted else Color.Transparent, CircleShape)
                                     .clickable(enabled = !past) { picked = if (on) picked - key else picked + key }, contentAlignment = Alignment.Center) {
-                                    Text("$day", color = if (on) Color(0xFF1A0E05) else if (past) C.muted.copy(alpha = 0.4f) else C.text, fontSize = 14.sp)
+                                    Text("$day", color = if (on) onAccent(accent()) else if (past) C.muted.copy(alpha = 0.4f) else C.text, fontSize = 14.sp)
                                 }
                             }
                         }
@@ -1559,7 +1559,7 @@ private fun ShortAlarmDialog(a0: ShortAlarm, onClose: () -> Unit) {
                 listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
                     val on = a.days and (1 shl i) != 0
                     Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) accent() else C.card).clickable { a = a.copy(days = a.days xor (1 shl i)) },
-                        contentAlignment = Alignment.Center) { Text(d, color = if (on) Color(0xFF1A0E05) else C.text, fontSize = 14.sp) }
+                        contentAlignment = Alignment.Center) { Text(d, color = if (on) onAccent(accent()) else C.text, fontSize = 14.sp) }
                 }
             }
         } },

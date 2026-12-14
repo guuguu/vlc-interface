@@ -431,7 +431,7 @@ fun Pill(
 @Composable
 private fun PillBody(text: String, selected: Boolean, modifier: Modifier, filled: Boolean, enabled: Boolean, danger: Boolean, onClick: () -> Unit) {
     val state = when { !enabled -> BtnState.INACTIVE; filled -> BtnState.MAIN; selected -> BtnState.ACTIVE; danger -> BtnState.DANGER; else -> BtnState.NORMAL }
-    val fg = if (state == BtnState.ACTIVE) C.text else btnText(state)
+    val fg = btnText(state)   // selected: letters on the accent fill (305)
     val shape = RoundedCornerShape(18.dp)
     val k = btnK()
     val act = { if (enabled) onClick() }

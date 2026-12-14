@@ -1262,7 +1262,7 @@ private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () ->
         if (status.isNotEmpty()) Text(status, color = C.muted, fontSize = 13.sp)
         results?.forEachIndexed { ri, r ->
             Row(Modifier.fillMaxWidth().then(if (ri < reqs.size) Modifier.bringIntoViewRequester(reqs[ri]) else Modifier)
-                .btnLook(if (ri == at) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { use(r) }
+                .btnLook(if (ri == at) BtnState.TINT else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { use(r) }
                 .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.match, color = if (r.hashMatch) C.ok else C.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (r.hashMatch) Color(0xFF1E3A27) else Color(0xFF2A2F38)).padding(horizontal = 6.dp, vertical = 3.dp))
@@ -1492,7 +1492,7 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
 private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.btnLook(if (highlight) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
         .clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(text, color = if (highlight) onAccent(accent()) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -1527,7 +1527,7 @@ private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, on
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.bg).padding(3.dp)) {
             listOf("Subtitle sync", "Sound sync").forEachIndexed { i, l ->
                 Box(Modifier.weight(1f).btnLook(if (which == i) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { onSwitch(i) },
-                    contentAlignment = Alignment.Center) { Text(l, color = if (which == i) C.text else C.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    contentAlignment = Alignment.Center) { Text(l, color = if (which == i) onAccent(accent()) else C.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(vertical = BTN_PAD_V)) }
             }
         }

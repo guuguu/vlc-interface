@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,7 +104,8 @@ val BTN_PAD_H = 12.dp
  * NORMAL can be pressed (off) · ACTIVE on / chosen now · MAIN the one main action · DANGER deletes or removes ·
  * INACTIVE can't be pressed now.
  */
-enum class BtnState { NORMAL, ACTIVE, MAIN, DANGER, INACTIVE }
+/** ACTIVE = the selected one (filled in the accent colour since 305); TINT = marked but not chosen (a status, a changed band …). */
+enum class BtnState { NORMAL, ACTIVE, MAIN, DANGER, INACTIVE, TINT }
 
 object BtnLook {
     val fill = Color(0xFF22262E)
@@ -129,7 +131,9 @@ fun Modifier.btnLook(state: BtnState = BtnState.NORMAL, shape: androidx.compose.
     val a = accent()
     val (bg, edge) = when (state) {
         BtnState.NORMAL -> BtnLook.fill to BtnLook.edge
-        BtnState.ACTIVE -> a.copy(alpha = 0.12f) to a
+        // The selected one (2026-12-14 16:08, request 305, mock-up A): filled in the accent colour — seen at a glance.
+        BtnState.ACTIVE -> a to a
+        BtnState.TINT -> a.copy(alpha = 0.12f) to a
         BtnState.MAIN -> a to a
         BtnState.DANGER -> BtnLook.fill to BtnLook.dangerEdge
         BtnState.INACTIVE -> Color.Transparent to BtnLook.offEdge
@@ -166,9 +170,14 @@ fun Modifier.noTaller(): Modifier = this.then(Modifier.wrapContentHeight(Alignme
 /** The text colour that goes with a button state (the content's own colour wins when it sets one). */
 @Composable
 fun btnText(state: BtnState): Color = when (state) {
-    BtnState.MAIN -> Color(0xFF1A0E05); BtnState.ACTIVE -> accent(); BtnState.DANGER -> C.bad
+    BtnState.MAIN, BtnState.ACTIVE -> onAccent(accent()); BtnState.TINT -> accent(); BtnState.DANGER -> C.bad
     BtnState.INACTIVE -> BtnLook.offText; else -> C.text
 }
+/**
+ * Letters on the accent colour (305): dark on a light accent, white on a dark one — readable whichever accent is chosen.
+ */
+fun onAccent(a: Color): Color = if (a.luminance() > 0.40f) Color(0xFF0B1A1A) else Color.White
+
 /** One text size for every tile in the app; a row of tiles shrinks it together when a label doesn't fit. */
 val TILE_SP = 15f
 
@@ -215,7 +224,7 @@ fun Tile(label: String, modifier: Modifier = Modifier, selected: Boolean = false
             androidx.compose.runtime.DisposableEffect(group) { onDispose { group.sizes.remove(me) } }
         }
         val sp = group?.sizes?.values?.minOrNull()?.coerceAtMost(fit) ?: fit
-        Text(label, color = if (!enabled) BtnLook.offText else if (selected) a else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
+        Text(label, color = if (!enabled) BtnLook.offText else if (selected) onAccent(a) else color, fontSize = sp.sp, lineHeight = (sp * 1.2f).sp, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = BTN_PAD_V))
