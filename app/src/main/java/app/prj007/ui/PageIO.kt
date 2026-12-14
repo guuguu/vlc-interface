@@ -11,6 +11,12 @@ import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 
 /**
  * Export / import of one settings page (request 299, 2026-12-14 15:18): the two buttons in a settings page's header.
@@ -174,13 +180,15 @@ fun PageIOButtons(id: String, nav: Navigator) {
     }
     // Helpers (2026-12-14 15:42): a long press on either explains it (a tap does its job at once — the share list or the file picker opens).
     val ex = LocalExplain.current
-    SymButton({
-        try { shareTextFile(ctx, PageIO.fileName(ctx, id), PageIO.export(ctx, id), "Export $name settings") }
-        catch (e: Exception) { note = "Export failed: ${e.message}" }
-    }, onLongClick = { ex("Export this page", "") }) { androidx.compose.material3.Text("↑", color = accent(), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-    SymButton({ opener.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) },
-        onLongClick = { ex("Import into this page", "") }) {
-        androidx.compose.material3.Text("↓", color = accent(), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        PageIOBtn("↑", "Export settings", androidx.compose.ui.Modifier.weight(1f), onLong = { ex("Export this page", "") }) {
+            try { shareTextFile(ctx, PageIO.fileName(ctx, id), PageIO.export(ctx, id), "Export $name settings") }
+            catch (e: Exception) { note = "Export failed: ${e.message}" }
+        }
+        PageIOBtn("↓", "Import settings", androidx.compose.ui.Modifier.weight(1f), onLong = { ex("Import into this page", "") }) {
+            opener.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+        }
     }
     val p = prev
     if (p != null) {
@@ -211,4 +219,17 @@ fun PageIOButtons(id: String, nav: Navigator) {
     if (note.isNotEmpty()) AutoInfoDialog(onDismissRequest = { note = "" }, containerColor = C.panel,
         title = { androidx.compose.material3.Text(name, color = C.text) }, text = { androidx.compose.material3.Text(note, color = C.text) },
         confirmButton = { STextButton({ note = "" }) { androidx.compose.material3.Text("OK") } })
+}
+
+/** One of the two header buttons (mock-up B): the arrow and its words, in the app's button look; a long press explains it. */
+@androidx.compose.runtime.Composable
+private fun PageIOBtn(sym: String, label: String, modifier: androidx.compose.ui.Modifier, onLong: () -> Unit, onClick: () -> Unit) = Scaled {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    androidx.compose.foundation.layout.Box(modifier.height((36 * btnK()).dp).clip(shape).btnLook(BtnState.NORMAL, shape)
+        .combinedClickable(onLongClick = onLong, onClick = onClick), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Text(sym, color = accent(), fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            androidx.compose.material3.Text("  " + label, color = accent(), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+        }
+    }
 }

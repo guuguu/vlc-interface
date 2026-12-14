@@ -530,3 +530,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 303. **2026-12-14 15:42 — "add helpers for the export import buttons".**
     - A long press on ↑ / ↓ in a settings page's header shows its helper ("Export this page" / "Import into this page": what goes in the file, its name, where it's saved, that it only goes back onto its own page, what Audio / Alarm clock / equaliser add, no passwords; the import's check and the other page's file). A tap does its job at once. SymButton got an optional long press.
     — done (prj007 0.17.0)
+304. **2026-12-14 15:48 — "i dont like the export/import buttons, i want the words aside the symbol on each button" → mock-ups A / B → 15:50 "B with the texts Export settings and Import settings" → "go and prj007 full apk".**
+    - Done: the two buttons have their own row under a settings page's header buttons, side by side, full width: "↑ Export settings" and "↓ Import settings" in the app's button look and accent colour; a long press still shows their helpers.
+    — done (prj007 0.17.1)

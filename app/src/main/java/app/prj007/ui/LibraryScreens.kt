@@ -134,13 +134,13 @@ fun BackHeader(title: String, nav: Navigator, sub: String = "", afterHome: @Comp
             afterHome()
             Spacer(Modifier.weight(1f))
             actions()
-            // 299: export / import of this settings page alone.
-            if (inSettings) PageIO.pageOf(nav.top)?.let { PageIOButtons(it, nav) }
             // Settings pages: a red ✕ straight back to the player (main page when no player is open) instead of the gear.
             if (LocalSettingsClose.current) CloseToPlayerButton(nav)
             // Settings symbol on every other page: opens the main Settings page.
             else if (gear) SymButton({ nav.go(Screen.Settings) }) { SymIcon(Icons.Filled.Settings, "Settings", tint = C.muted) }
         }
+        // 299 / 2026-12-14 15:50 (mock-up B): "↑ Export settings" and "↓ Import settings" on their own row under the buttons.
+        if (inSettings) PageIO.pageOf(nav.top)?.let { PageIOButtons(it, nav) }
         if (sub.isNotEmpty()) Text(sub, color = C.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp))
     }
