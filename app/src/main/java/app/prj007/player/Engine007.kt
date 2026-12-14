@@ -97,7 +97,12 @@ class Engine007(private val ctx: Context, private val cb: Callbacks) {
         app.prj007.player.ff.FfDemux.init(ctx)
         val rf = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi).build(), dsp,
+                // 2026-12-14 17:34 (request 314: "preamp setting on player front is reflecting very slow like 3 seconds or
+                // more"): the app's sound changes (Preamp, Loudness, Treble, equaliser, balance) are made before Android's
+                // output buffer, so they're heard once that buffer has played. With Android's own speed control on, Media3
+                // makes it big enough for 8× speed — seconds of sound ahead. Now sized as for normal speed (about ¼ to ¾ s).
+                DspSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(hi).setEnableAudioTrackPlaybackParams(hi)
+                    .setAudioTrackBufferSizeProvider(SmallTrackBuffer).build(), dsp,
                     { m, ok -> main.post { cb.m3Note(m, ok) } }, { main.post { floatFailed() } }).also { sink = it; it.syncUs = syncUs }
             // FFmpeg after Android's own decoders: used for what the phone can't decode (2026-12-10).
             override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
@@ -699,6 +704,15 @@ class DspSink(sink: AudioSink, private val dsp: AppDsp, private val onNote: (Str
  * and the level ramping inside each buffer (no clicks), a soft limiter on overs. Peaks are kept every 10 ms with their
  * playing time, for the stereo meters.
  */
+/** Android's output buffer sized as for normal speed (request 314), whatever speed it's made ready for. */
+@UnstableApi
+object SmallTrackBuffer : DefaultAudioSink.AudioTrackBufferSizeProvider {
+    private val d = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder().build()
+    override fun getBufferSizeInBytes(minBufferSizeInBytes: Int, encoding: Int, outputMode: Int, pcmFrameSize: Int, sampleRate: Int, bitrate: Int,
+                                      maxAudioTrackPlaybackSpeed: Double): Int =
+        d.getBufferSizeInBytes(minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate, minOf(maxAudioTrackPlaybackSpeed, 1.0))
+}
+
 class AppDsp {
     private val nb = 10
     private val eqF = floatArrayOf(60f, 170f, 310f, 600f, 1000f, 3000f, 6000f, 12000f, 14000f, 16000f)

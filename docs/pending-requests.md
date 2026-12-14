@@ -564,3 +564,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 313. **2026-12-14 17:11 — "whenever a song is shorter than 30 seconds, the value on the end of it should be saved".**
     - Done: a song under 30 s long keeps the Loudness / Treble / Preamp it has when it's left (its end or a skip), on the output in use too — it could never reach the 30 s otherwise.
     — done (prj007 0.17.4)
+314. **2026-12-14 17:34 — "preamp setting on player front is reflecting very slow like 3 seconds or more"** (with a Sound check of Dave's Record Collection on the JBL Flip 4).
+    - Cause: the app's sound changes are made before Android's output buffer, so they're heard once it has played; with Android's own speed control on (engine007's playback params), Media3 sizes that buffer for 8× speed — seconds of sound already processed ahead. Fixed: the buffer sized as for normal speed (Media3's own 250–750 ms) — Preamp, Loudness, Treble, equaliser and balance are heard within a fraction of a second (plus the Bluetooth speaker's own delay).
+    - The Sound check itself: all as set; the equaliser profile's −11.4 dB headroom makes the output ~12 dB quieter than the station (peaks −14.5 dBFS). Offered: switch "Headroom for boosts" off for the profile (limiter catches overs), or build a headroom following the music's real peaks.
+    — done, not built (waits for "prj007 full apk")
