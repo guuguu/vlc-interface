@@ -560,3 +560,6 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 312. **2026-12-14 17:10 — "also do it for songs".**
     - Done: songs too keep their Preamp per output device after 30 s of play (with the crossfade's next song as well); a song starts with its value for the output in use, else its own, else the last used; when the output changes while it plays, that output's value or 0 dB; the ↺ recall takes the output's value first.
     — done, not built (waits for "prj007 full apk")
+313. **2026-12-14 17:11 — "whenever a song is shorter than 30 seconds, the value on the end of it should be saved".**
+    - Done: a song under 30 s long keeps the Loudness / Treble / Preamp it has when it's left (its end or a skip), on the output in use too — it could never reach the 30 s otherwise.
+    — done, not built (waits for "prj007 full apk")

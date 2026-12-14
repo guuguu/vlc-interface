@@ -1021,6 +1021,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // (A station reset to 0 with the reset button keeps no profile: nothing is written back for it.)
         // Songs and radio alike (2026-11-28 11:03): changes made by hand are kept only if the item played 30 s with them
         // (saved then, see [toneTick]); left sooner, nothing is written. A reset item keeps no profile until then.
+        // 2026-12-14 17:11 (request 313): a song shorter than 30 s can never play 30 s with a change — what it has when it's
+        // left (its end, or a skip) is kept.
+        val len = (if (item.endMs > 0) item.endMs - maxOf(item.startMs, 0L) else s.length.takeIf { it > 0 } ?: item.durationMs)
+        if (toneDirty && item.isMusic && len in 1 until 30_000L) { saveToneProfile(); return }
         if (toneDirty) ServerLog.log("player", "tone", "", "", true, "\"${item.title}\": sound changes not kept (played under 30 s with them)")
         toneDirty = false
     }
