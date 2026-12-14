@@ -71,9 +71,16 @@ object NotifQuiet {
             }
             val cats = NotificationManager.Policy.PRIORITY_CATEGORY_CALLS or NotificationManager.Policy.PRIORITY_CATEGORY_REPEAT_CALLERS or
                 NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
-            nm.notificationPolicy = NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY)
+            // 2026-12-14 16:50 (a Mattermost message was still heard): since Android 11 "priority conversations" come through
+            // Do Not Disturb unless the policy says none — the 3-value policy left that as it was. Now none, and no
+            // messages category: only calls, repeat callers, alarms and media.
+            nm.notificationPolicy = if (Build.VERSION.SDK_INT >= 30)
+                NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                    0, NotificationManager.Policy.CONVERSATION_SENDERS_NONE)
+            else NotificationManager.Policy(cats, NotificationManager.Policy.PRIORITY_SENDERS_ANY, NotificationManager.Policy.PRIORITY_SENDERS_ANY)
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-            ServerLog.log("player", "notif", "", "", true, "Notifications silenced: Do Not Disturb on (calls, alarms and media still come through)")
+            ServerLog.log("player", "notif", "", "", true, "Notifications silenced: Do Not Disturb on (calls, alarms and media still come through; filter now " +
+                nm.currentInterruptionFilter + ")")
         } catch (e: Exception) {
             ServerLog.log("player", "notif", "", "", false, "Notifications silenced, but Do Not Disturb couldn't be switched on: ${e.message}")
         }
