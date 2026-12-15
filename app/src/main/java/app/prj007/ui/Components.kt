@@ -312,10 +312,25 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
 }
 
+/**
+ * A section header with its on / off switch at the right (2026-12-15 19:03, request 317: the audio sections — Treble band,
+ * Per output device, Equaliser, Between songs, ReplayGain, Player sliders). The app's own switch, as everywhere.
+ */
 @Composable
-fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun SectionTitle(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().anchor(text).padding(top = (6 * sg()).dp, bottom = (4 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text.uppercase(), color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+        AppSwitch(on, onChange)
+    }
+}
+
+/** A section switched off: its box drawn faded (its settings kept, not applied). */
+const val OFF_ALPHA = 0.45f
+
+@Composable
+fun CardBox(modifier: Modifier = Modifier, off: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     // One box per category: rounded, a lighter shade of the page, a faint accent-tinted border.
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card)
+    Column(modifier.fillMaxWidth().graphicsLayer { alpha = if (off) OFF_ALPHA else 1f }.clip(RoundedCornerShape(16.dp)).background(C.card)
         .border(1.dp, accent().copy(alpha = 0.3f), RoundedCornerShape(16.dp)), content = content)
 }
 

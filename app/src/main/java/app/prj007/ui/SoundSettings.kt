@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -70,24 +71,28 @@ import java.util.Locale
 fun SongJoinBox(s: Settings, set: (Settings) -> Unit) {
     var help by remember { mutableStateOf("") }
     if (help.isNotEmpty()) HelperDialog(help, SettingHelp.text(help, "")) { help = "" }
-    SectionTitle("Between songs")
-    CardBox {
+    // Request 317: the header's switch replaces "As they are"; off keeps the choice (songJoinLast) for when it's back on.
+    val joinOn = s.songJoin != "off"
+    val joinPick = if (joinOn) s.songJoin else s.songJoinLast
+    SectionTitle("Between songs", joinOn, { on -> set(if (on) s.copy(songJoin = s.songJoinLast) else s.copy(songJoin = "off", songJoinLast = s.songJoin))
+        if (AutoHelp.ok("audio", "Between songs on / off")) help = "Between songs on / off" }, Modifier.explain("Between songs on / off"))
+    CardBox(off = !joinOn) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             Text("Between songs", color = C.text, fontSize = 15.sp, modifier = Modifier.explain("Between songs"))
             Row(horizontalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                listOf("off" to "As they are", "gapless" to "Gapless", "crossfade" to "Crossfade").forEach { (k, l) ->
-                    Pill(l, selected = s.songJoin == k) {
-                        set(s.copy(songJoin = k))
+                listOf("gapless" to "Gapless", "crossfade" to "Crossfade").forEach { (k, l) ->
+                    Pill(l, selected = joinPick == k) {
+                        set(if (joinOn) s.copy(songJoin = k, songJoinLast = k) else s.copy(songJoinLast = k))
                         if (AutoHelp.ok("audio", "Between songs")) help = "Between songs"
                     }
                 }
             }
-            Text(when (s.songJoin) {
+            Text(if (!joinOn) "Off: each song plays to its end, then the next starts" else when (s.songJoin) {
                 "gapless" -> "The next song follows sample to sample, no silence between — for albums played in order, live records, mixes"
                 "crossfade" -> "The next song comes in while the one ending fades out"
                 else -> "Each song plays to its end, then the next starts"
             }, color = C.muted, fontSize = 12.sp)
-            if (s.songJoin == "crossfade") {
+            if (joinPick == "crossfade") {
                 Divider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -100,7 +105,7 @@ fun SongJoinBox(s: Settings, set: (Settings) -> Unit) {
                     onHoldStill = { if (AutoHelp.ok("audio", "Crossfade length")) help = "Crossfade length" })
             }
         }
-        if (s.songJoin == "crossfade") {
+        if (joinPick == "crossfade") {
             Divider()
             ToggleRow("Beat sync", "The next song's first sound lands on a beat of the song ending", s.beatSync) { v ->
                 set(s.copy(beatSync = v)); if (AutoHelp.ok("audio", "Beat sync")) help = "Beat sync" }
@@ -141,8 +146,9 @@ fun DeviceSoundList() {
         Text("In use: engine007 (Media3 + FFmpeg) — every sound setting (Preamp, ReplayGain, Loudness, Treble, balance, per device) and the stereo meters active, for songs, radio and videos",
             color = C.muted, fontSize = 12.sp)
     } }
-    SectionTitle("Per output device")
-    CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+    SectionTitle("Per output device", st.settings.devCorrOn, { on ->
+        store.update { it.copy(settings = it.settings.copy(devCorrOn = on)) }; App.instance.player.applySoundChain() }, Modifier.explain("Per output device on / off"))
+    CardBox(off = !st.settings.devCorrOn) { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
         Text("Added on top of the general preamp (total max +12 dB). Applied automatically when the output changes.", color = C.muted, fontSize = 13.sp)
         // Auto loudness: Loudness follows the phone's volume; each device below has its own start %.
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,8 +171,16 @@ fun DeviceSoundControls(name: String) {
     val pre = st.devicePreamp[name] ?: 0f
     val bal = st.deviceBalance[name] ?: 0
     // Each setting in its own area: name and value on top, the slider across the whole width under them (2026-11-29 18:50).
-    Column(Modifier.fillMaxWidth().padding(vertical = (4 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
-        Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    // Request 317: the device's own switch on its name row — off keeps its values, not applied.
+    val devOn = name !in st.settings.devCorrOff
+    Row(Modifier.fillMaxWidth().padding(top = (4 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Output device on / off"))
+        AppSwitch(devOn, { on ->
+            store.update { it.copy(settings = it.settings.copy(devCorrOff = if (on) it.settings.devCorrOff - name else (it.settings.devCorrOff + name).distinct())) }
+            App.instance.player.applySoundChain()
+        })
+    }
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (devOn) 1f else OFF_ALPHA }.padding(bottom = (4 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
         SliderArea("Preamp – this device", "%+.1f dB".format(pre)) {
             ThinSlider(pre, { v ->
                 store.update { it.copy(devicePreamp = it.devicePreamp + (name to Math.round(v * 2) / 2f)) }; App.instance.player.applySoundChain()
@@ -266,12 +280,14 @@ fun SoundSettings(s: Settings, nav: Navigator? = null, set: (Settings) -> Unit) 
                 else "After ${s.idleResetMin} min with nothing playing, the next song, station or video starts at ${s.startVolume} % (Preamp as set: " + "%+.1f".format(s.preampDb) + " dB).",
                 color = C.muted, fontSize = 13.sp)
         }
-        Divider()
-        // All three player sliders on / off: off takes them off the players and stops their processing.
-        // (Outside the padded block: same left margin as every other row.)
-        ToggleRow("Loudness, Treble and Preamp sliders", "On the audio and radio players", s.toneSliders) { on ->
-            set(s.copy(toneSliders = on)); App.instance.player.applySoundChain()
-        }
+    }
+    // All three player sliders on / off: off takes them off the players and stops their processing. Its own section with
+    // the switch on its header (request 317; was a row at the end of Sound).
+    SectionTitle("Player sliders", s.toneSliders, { on -> set(s.copy(toneSliders = on)); App.instance.player.applySoundChain() },
+        Modifier.explain("Loudness, Treble and Preamp sliders"))
+    CardBox(off = !s.toneSliders) {
+        Text("Loudness, Treble and Preamp on the audio and radio players" + (if (s.toneSliders) "" else " — off: not shown there, not applied"),
+            color = C.muted, fontSize = 13.sp, modifier = Modifier.explain("Loudness, Treble and Preamp sliders").padding(horizontal = 16.dp, vertical = (10 * sg()).dp))
     }
     TrebleBandBox(s, set)
     // Own categories (they were headings inside the Sound box): sound engine, per output device, ReplayGain.
@@ -279,13 +295,17 @@ fun SoundSettings(s: Settings, nav: Navigator? = null, set: (Settings) -> Unit) 
     // Equaliser per output device (request 262): its own pages, linked here.
     if (nav != null) EqLinkCard(nav)
     SongJoinBox(s, set)
-    SectionTitle("ReplayGain")
-    CardBox {
+    // Request 317: the header's switch replaces the "Off" pill; off keeps the mode (rgLastMode, as the players' RGain does).
+    val rgOn = s.rgMode != "off"
+    SectionTitle("ReplayGain", rgOn, { on ->
+        set(if (on) s.copy(rgMode = s.rgLastMode) else s.copy(rgMode = "off", rgLastMode = s.rgMode)); App.instance.player.noRgChanged() },
+        Modifier.explain("ReplayGain on / off"))
+    CardBox(off = !rgOn) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             Text("ReplayGain (tagged music only)", color = C.text, modifier = Modifier.anchor("ReplayGain (tagged music only)"), fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
-                listOf("off" to "Off", "track" to "Track", "album" to "Album", "auto" to "Auto").forEach { (k, l) ->
-                    Pill(l, selected = s.rgMode == k) { set(s.copy(rgMode = k)) }
+                listOf("track" to "Track", "album" to "Album", "auto" to "Auto").forEach { (k, l) ->
+                    Pill(l, selected = (if (rgOn) s.rgMode else s.rgLastMode) == k) { set(if (rgOn) s.copy(rgMode = k, rgLastMode = k) else s.copy(rgLastMode = k)) }
                 }
             }
             Text("Auto: album gain when playing an album in order, track gain for shuffle and playlists. Videos are never adjusted.", color = C.muted, fontSize = 13.sp)
@@ -387,8 +407,8 @@ private fun TrebleBandBox(s: Settings, set: (Settings) -> Unit) {
         nowDb = App.instance.player.trebleNowDb()
         fsNow = (App.instance.player.m3Dsp()?.rate ?: 0).takeIf { it >= 8000 }?.toDouble() ?: 48000.0
         kotlinx.coroutines.delay(1000) } }
-    SectionTitle("Treble band")
-    CardBox {
+    SectionTitle("Treble band", s.trebleOn, { on -> put(s.copy(trebleOn = on)) }, Modifier.explain("Treble band on / off"))
+    CardBox(off = !s.trebleOn) {
         Column(Modifier.explain("Treble band").padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
             // The response curve, from the values set.
             val a = accent(); val grid = C.line; val muted = C.muted

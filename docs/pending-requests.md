@@ -578,3 +578,13 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - The app's own volume (speaker picked while Bluetooth is connected): 1/30 per press instead of 1/15.
     - Front players' sliders (Loudness, Treble, Preamp): quarter steps (0.25) instead of half (0.5); the value shows two decimals on the quarters.
     — done, not built (waits for "prj007 full apk")
+317. **2026-12-15 19:03 — "on each audio settings section as treble, each eq created and any other audio add a on off button on header of that section and take out any similar buttons on those sections, design should be the same as for all on off buttons"**, 19:03 "for output devices corrections too", 19:05 "go and do all the requests" (after the mock-up and the proposal).
+    - New SectionTitle(text, on, onChange): the app's own switch (AppSwitch) at the right of the header; a section switched off is drawn faded (CardBox off), its settings kept, not applied.
+    - Treble band: switch (trebleOn) — off = no treble at all (players' slider and per device).
+    - Per output device: header switch (devCorrOn) for all devices + one on each device's name row (devCorrOff) — Preamp, Loudness, Treble, Balance off; Auto loudness unaffected.
+    - Equaliser (Audio page): switch for every device at once (eqOn). Equaliser page: the Profiles header switch per device replaces the "Equaliser off" row; off keeps the profile (DeviceEqSet.last) and switches back on with it; tapping a profile while off switches on with it. The players' equaliser menu keeps "Equaliser off".
+    - Between songs: switch replaces "As they are"; the Gapless / Crossfade choice is kept while off (songJoinLast).
+    - ReplayGain: switch replaces the "Off" pill; Track / Album / Auto kept while off (rgLastMode, as the players' RGain).
+    - Player sliders: "Loudness, Treble and Preamp sliders" moved from a row of Sound to its own section with the switch on its header (its helper corrected: off = not applied).
+    - Sound (volume settings) and Sound engine: no switch. Helpers for every new switch (long press on the header).
+    — done, not built (waits for "prj007 full apk")

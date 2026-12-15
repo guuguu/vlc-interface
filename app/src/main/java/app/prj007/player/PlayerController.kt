@@ -610,7 +610,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             (if (appDsp() && _state.value.item?.isRadio == true) _state.value.noRgShownDb else 0f) +
             (if (st.settings.toneSliders && _state.value.item?.let { it.isRadio || it.isMusic } == true) _state.value.radioPreDb else 0f)
         val devLoudUp = if (appDsp() && _state.value.item != null) deviceLoudComp() else 0f
-        var total = (st.settings.preampDb + (st.devicePreamp[dev] ?: 0f) + rg + devLoudUp).coerceIn(-36f, 12f)
+        var total = (st.settings.preampDb + devPre(dev) + rg + devLoudUp).coerceIn(-36f, 12f)
         // Clip protection over the whole gain (ReplayGain + pre-amps), not ReplayGain alone: the song's loudest peak
         // never goes over full scale, so the limiter has nothing to do and the sound stays untouched.
         if (appDsp() && st.settings.rgClipProtect && rgPeak > 0f && _state.value.item?.isMusic == true)
@@ -618,8 +618,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         lastTotalDb = total
         songHeadroom(total)
         // The output device's calibrated equaliser (request 262): every engine007 player follows it at once.
-        UserEqTarget.set(st.eqSets[dev]?.activeProfile?.eq)
-        val bal = (st.deviceBalance[dev] ?: 0).coerceIn(-100, 100)
+        UserEqTarget.set(if (st.settings.eqOn) st.eqSets[dev]?.activeProfile?.eq else null)      // Equaliser switch (317)
+        val bal = (if (devOn(dev)) st.deviceBalance[dev] ?: 0 else 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
         val right = total + if (bal < 0) att(1f + bal / 100f) else 0f
@@ -650,9 +650,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // The output device's own Treble (Settings → Audio → Per output device, 11:38): added to the song's / station's
         // Treble in the sound only — the players' Treble slider keeps showing the item's own value. Applied to every
         // item played on that device (songs, radio, videos); the sum stays within the slider's ±5.
-        val dev = store.current.deviceTreble[currentOutputName] ?: 0f
+        val dev = devTreble()
         // Independent of the slider (11:45): the device's part is added in full — the sum may go past the slider's ±5.
-        val total = (t + dev).coerceIn(-10f, 10f)
+        // Treble band switched off (request 317): no treble at all.
+        val total = if (set.trebleOn) (t + dev).coerceIn(-10f, 10f) else 0f
         return bands + floatArrayOf(total * set.trebleMaxDb / 5f * trebleFlatten())
     }
 
@@ -674,25 +675,26 @@ class PlayerController(internal val context: Context, internal val store: Store)
             heard != sum -> "Loudness heard ${f(heard)} (item ${f(own)} + device ${f(d)}, lowered by Auto loudness at this volume)"
             else -> "Loudness heard ${f(heard)} (item ${f(own)} + device ${f(d)})"
         }
-        val trDev = st.deviceTreble[currentOutputName] ?: 0f
+        val trDev = devTreble()
         val flat = trebleFlatten()
         val tr = when {
             trDev == 0f -> "Treble: this device adds none"
             flat < 0.999f -> "Treble ${f(trDev)}: ${Math.round(flat * 100)} % of it heard at this volume (Treble band → Flatten at)"
             else -> "Treble ${f(trDev)} added in full"
         }
-        val pre = (st.devicePreamp[currentOutputName] ?: 0f)
+        val pre = devPre()
         val capped = lastTotalDb >= 11.99f || (set.rgClipProtect && rgPeak > 0f && s.item.isMusic && kotlin.math.abs(lastTotalDb + 20f * log10(rgPeak)) < 0.05f)
         val p = "Preamp ${f(pre)} dB — whole level now ${f(lastTotalDb)} dB" + (if (capped) " (at its ceiling: " +
             (if (lastTotalDb >= 11.99f) "+12 dB at most" else "ReplayGain clipping protection keeps this song's peak under full scale") + " — raising it more changes nothing)" else "")
-        return "$p\n$loud\n$tr"
+        return (if (!devOn()) "This device's corrections are switched off\n" else "") + (if (!set.trebleOn) "Treble band switched off\n" else "") + "$p\n$loud\n$tr"
     }
 
     /** The Treble correction in dB the sound gets now (slider + output device, at the volume now): for the settings graph. */
     fun trebleNowDb(): Float {
         val s = _state.value; val set = store.current.settings
         val t = if (set.toneSliders) s.trebleDb else 0f
-        val dev = store.current.deviceTreble[currentOutputName] ?: 0f
+        if (!set.trebleOn) return 0f
+        val dev = devTreble()
         return (t + dev).coerceIn(-10f, 10f) * set.trebleMaxDb / 5f * trebleFlatten()
     }
 
@@ -781,7 +783,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         UserEqTarget.songPeak(if (pk > 0f) 20f * log10(pk) + total else null)
     }
 
-    private fun deviceLoudNow(): Float = store.current.deviceLoud[currentOutputName] ?: 0f
+    private fun deviceLoudNow(): Float = if (devOn()) store.current.deviceLoud[currentOutputName] ?: 0f else 0f
+    /** The output device's own corrections are on (request 317: the "Per output device" switch and the device's own). */
+    internal fun devOn(dev: String = currentOutputName): Boolean = store.current.settings.let { it.devCorrOn && dev !in it.devCorrOff }
+    internal fun devPre(dev: String = currentOutputName): Float = if (devOn(dev)) store.current.devicePreamp[dev] ?: 0f else 0f
+    private fun devTreble(): Float = if (devOn()) store.current.deviceTreble[currentOutputName] ?: 0f else 0f
     /**
      * Level lost to the device's hidden Loudness (dB ≥ 0 when it adds, < 0 when it takes away), made up hidden like the
      * players' Preamp follows their own Loudness — so a device's Loudness changes the tone, not the overall level.

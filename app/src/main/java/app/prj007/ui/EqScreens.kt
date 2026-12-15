@@ -476,8 +476,11 @@ fun EqLinkCard(nav: Navigator) {
     val st by App.instance.store.state.collectAsState()
     val (names, active) = eqDeviceNames()
     val inUse = st.eqSets[active]?.activeProfile
-    SectionTitle("Equaliser")
-    CardBox {
+    // Request 317: every device's equaliser on / off at once (each device's own switch is on its equaliser page).
+    SectionTitle("Equaliser", st.settings.eqOn, { on ->
+        App.instance.store.update { it.copy(settings = it.settings.copy(eqOn = on)) }; App.instance.player.applySoundChain() },
+        Modifier.explain("Equaliser on / off"))
+    CardBox(off = !st.settings.eqOn) {
         ValueRow("Equaliser per output device", "Up to 20 profiles per device, made by ear: 3 to 60 bands, each with its own level, width (Q) and left / right balance" +
             (if (active.isNotBlank()) " · output now: $active" else ""),
             inUse?.name ?: "Open") { nav.go(Screen.EqSettings(active.ifBlank { names.firstOrNull() ?: "" })) }
@@ -536,8 +539,11 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                 }
             }
             if (device.isNotBlank()) {
-                SectionTitle("Profiles · ${set.profiles.size} of ${DeviceEqSet.MAX}")
-                CardBox {
+                // Request 317: this device's equaliser on / off on the header (replaces the "Equaliser off" row); off keeps the
+                // profile it had and switches back on with it. Tapping a profile while off switches on with that profile.
+                SectionTitle("Profiles · ${set.profiles.size} of ${DeviceEqSet.MAX}", inUse != null, { on ->
+                    if (on) EqProfiles.on(device) else EqProfiles.off(device) }, Modifier.explain("Device equaliser on / off"))
+                CardBox(off = inUse == null) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
                         Text("Tap a profile to use it on $device; ⋮ to rename it, copy or move it to another device, share it or delete it.", color = C.muted, fontSize = 13.sp, modifier = Modifier.explain("Equaliser profiles"))
                         @Composable fun row(id: String, label: String, on: Boolean, p: EqProfile?) {
@@ -561,7 +567,6 @@ fun EqSettingsScreen(nav: Navigator, start: String) {
                                 } else Box(Modifier.size(BTN_H))
                             }
                         }
-                        row("", "Equaliser off", inUse == null, null)
                         set.profiles.sortedBy { it.num }.forEach { p -> row(p.id, p.name, p.id == set.active, p) }
                         if (set.profiles.isEmpty()) Text("No profile yet: create one below (the device must be the one playing).", color = C.muted, fontSize = 12.sp)
                     }

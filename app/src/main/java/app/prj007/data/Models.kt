@@ -402,7 +402,15 @@ data class Settings(
     /** Deinterlacing: "auto" (by the video's encoding), "on", "off". */
     val videoDeinterlace: String = "auto",
     /** When the sleep timer ends (request 292): "stop" = playback pauses, the app stays open (291); "exit" = the app closes as Exit does. */
-    val sleepAction: String = "stop"
+    val sleepAction: String = "stop",
+    /** Section switches on the audio settings (2026-12-15 19:03, request 317): off = the section's settings kept, not applied. */
+    val trebleOn: Boolean = true,
+    val devCorrOn: Boolean = true,
+    /** Output devices whose own corrections (Preamp, Loudness, Treble, Balance) are switched off one by one. */
+    val devCorrOff: List<String> = emptyList(),
+    val eqOn: Boolean = true,
+    /** "Between songs" switched off keeps its choice here (gapless / crossfade). */
+    val songJoinLast: String = "gapless"
 ) {
     fun toJson(passwordTransform: (String) -> String): JSONObject = JSONObject()
         .put("volumeSwipe", volumeSwipe).put("brightnessSwipe", brightnessSwipe)
@@ -420,6 +428,7 @@ data class Settings(
         .put("repeat", repeat).put("shuffle", shuffle).put("soundEngine", soundEngine).put("m3Music", m3Music).put("m3Bits", m3Bits).put("m3Radio", m3Radio).put("songJoin", songJoin).put("crossfadeSec", crossfadeSec).put("beatSync", beatSync).put("logsCommon", logsCommon).put("logsDebug", logsDebug).put("nasWrite", nasWrite).put("displayType", displayType).put("autoProfile", autoProfile)
         .put("pictureHue", pictureHue.toDouble()).put("pictureSat", pictureSat.toDouble()).put("pictureHighlights", pictureHighlights.toDouble()).put("libraryKind", libraryKind).put("buttonScale", buttonScale).put("coverDownload", coverDownload).put("rgLastMode", rgLastMode).put("rgChoices", JSONObject(rgChoices)).put("pictureByFile", JSONObject(pictureByFile)).put("songsScrollSpeed", songsScrollSpeed).put("autoRotate", autoRotate).put("sessionDay", sessionDay).put("sessionPlaylistId", sessionPlaylistId).put("sessionStartHour", sessionStartHour).put("sessionManual", sessionManual).put("sessionLog", org.json.JSONArray().also { a -> sessionLog.forEach { e -> a.put(e.toJson()) } }).put("hiddenUris", org.json.JSONArray(hiddenUris.toList())).put("popupOpacity", popupOpacity).put("menuFont", menuFont).put("customAccents", org.json.JSONArray(customAccents)).put("menuOpacity", menuOpacity).put("menuGap", menuGap).put("menuTextSp", menuTextSp).put("menuFace", menuFace).put("menuRowDp", menuRowDp).put("vpnNas", vpnNas).put("vpnAskStart", vpnAskStart).put("vpnApp", vpnApp).put("vpnRetrySec", vpnRetrySec).put("upNextCount", upNextCount).put("radioAccent", radioAccent).put("autoLoud", autoLoud).put("toneSliders", toneSliders).put("controlShadow", controlShadow).put("toneLoud", toneLoud.toDouble()).put("toneTreble", toneTreble.toDouble()).put("radioPreLast", radioPreLast.toDouble()).put("songPreLast", songPreLast.toDouble()).put("saveFolder", saveFolder).put("saveFormat", saveFormat).put("radioCapture", radioCapture).put("scrollbarPx", scrollbarPx).put("spaceUnderGb", spaceUnderGb).put("radioBufferMin", radioBufferMin).put("spotifyId", spotifyId).put("spotifySecret", spotifySecret).put("spacePercent", spacePercent).put("btQuality", btQuality).put("settingsOrder", org.json.JSONArray(settingsOrder)).put("wizardDone", wizardDone).put("phoneFolders", org.json.JSONArray(phoneFolders)).put("phoneFoldersSet", phoneFoldersSet).put("floatBtnSize", floatBtnSize).put("floatBtnAlpha", floatBtnAlpha).put("floatBtnX", floatBtnX.toDouble()).put("floatBtnY", floatBtnY.toDouble())
             .put("radioRetrySec", radioRetrySec).put("nasOffSec", nasOffSec).put("alarmRowPct", alarmRowPct).put("alarmRowsShown", alarmRowsShown).put("touchGuardMs2", touchGuardMs).put("noRgDb", noRgDb.toDouble()).put("shortPopupSec", shortPopupSec).put("switchOn", switchOn).put("switchOff", switchOff).put("floatBtnColor", floatBtnColor).put("clockHideSec", clockHideSec).put("coverHideSec", coverHideSec).put("floatBtnMode", floatBtnMode).put("clockAutoHide", clockAutoHide).put("coverAutoHide", coverAutoHide).put("rowOrderSong", org.json.JSONArray(rowOrderSong)).put("rowOrderRadio", org.json.JSONArray(rowOrderRadio)).put("rowOrderVideo", org.json.JSONArray(rowOrderVideo)).put("rowHiddenSong", org.json.JSONArray(rowHiddenSong)).put("rowHiddenRadio", org.json.JSONArray(rowHiddenRadio)).put("settingsHidden", org.json.JSONArray(settingsHidden)).put("listScroll", JSONObject(listScroll as Map<*, *>)).put("rgAutoFolder", rgAutoFolder).put("playerGap", playerGap).put("settingsTextPct", settingsTextPct).put("settingsGapPct", settingsGapPct).put("videoTallFull", videoTallFull).put("videoBtnPct", videoBtnPct).put("pageTitlePct", pageTitlePct).put("trebleType", trebleType).put("trebleHz", trebleHz).put("trebleSlope", trebleSlope.toDouble()).put("trebleQ", trebleQ.toDouble()).put("trebleMaxDb", trebleMaxDb.toDouble()).put("trebleFlatPct", trebleFlatPct).put("listRowPct", listRowPct).put("videoClock", videoClock).put("videoClockPct", videoClockPct).put("videoClockAlpha", videoClockAlpha).put("videoClockCorner", videoClockCorner).put("videoClockColor", videoClockColor).put("videoClockShadow", videoClockShadow).put("videoClockShadowPct", videoClockShadowPct).put("videoClockShadowW", videoClockShadowW).put("idleResetMin", idleResetMin).put("startVolOnOutput", startVolOnOutput).put("helpersOffPages", org.json.JSONArray(helpersOffPages)).put("indexMode", indexMode).put("indexDays", indexDays).put("visInsteadCover", visInsteadCover).put("videoDecoder", videoDecoder).put("videoDeinterlace", videoDeinterlace).put("sleepAction", sleepAction)
+            .put("trebleOn", trebleOn).put("devCorrOn", devCorrOn).put("devCorrOff", org.json.JSONArray(devCorrOff)).put("eqOn", eqOn).put("songJoinLast", songJoinLast)
 
     companion object {
         fun fromJson(o: JSONObject?, passwordTransform: (String) -> String): Settings {
@@ -508,6 +517,9 @@ data class Settings(
                 trebleType = o.optString("trebleType", "shelf").let { if (it == "peak") "peak" else "shelf" }, trebleHz = o.optInt("trebleHz", 4000).coerceIn(1000, 20000),
                 trebleSlope = o.optDouble("trebleSlope", 0.6).toFloat().coerceIn(0.3f, 1f), trebleQ = o.optDouble("trebleQ", 1.0).toFloat().coerceIn(0.3f, 4f),
                 trebleMaxDb = o.optDouble("trebleMaxDb", 10.0).toFloat().coerceIn(4f, 25f), trebleFlatPct = o.optInt("trebleFlatPct", 0).coerceIn(0, 200), listRowPct = o.optInt("listRowPct", 70).coerceIn(5, 160), videoClock = o.optBoolean("videoClock", true), videoClockPct = o.optInt("videoClockPct", 100).coerceIn(50, 250), videoClockAlpha = o.optInt("videoClockAlpha", 80).coerceIn(20, 100), videoClockCorner = o.optString("videoClockCorner", "tl"), videoClockColor = o.optLong("videoClockColor", 0xFFFFFFFFL), videoClockShadow = o.optBoolean("videoClockShadow", true), videoClockShadowPct = o.optInt("videoClockShadowPct", 70).coerceIn(10, 100), videoClockShadowW = o.optInt("videoClockShadowW", 3).coerceIn(1, 12), idleResetMin = o.optInt("idleResetMin", 30).coerceIn(0, 999), startVolOnOutput = o.optBoolean("startVolOnOutput", true), helpersOffPages = o.optJSONArray("helpersOffPages")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(), indexMode = o.optString("indexMode", "days"), indexDays = o.optInt("indexDays", 4).coerceIn(1, 365), visInsteadCover = o.optString("visInsteadCover", "off"), videoDecoder = o.optString("videoDecoder", "auto"), videoDeinterlace = o.optString("videoDeinterlace", "auto"), sleepAction = if (o.optString("sleepAction", "stop") == "exit") "exit" else "stop",
+                trebleOn = o.optBoolean("trebleOn", true), devCorrOn = o.optBoolean("devCorrOn", true),
+                devCorrOff = o.optJSONArray("devCorrOff")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                eqOn = o.optBoolean("eqOn", true), songJoinLast = if (o.optString("songJoinLast", "gapless") == "crossfade") "crossfade" else "gapless",
                 settingsOrder = o.optJSONArray("settingsOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 customAccents = ((o.optJSONArray("customAccents")?.let { a -> (0 until a.length()).map { a.getLong(it) } }
                     ?: listOfNotNull(o.optLong("customAccent", 0L).takeIf { it != 0L }))
@@ -650,18 +662,21 @@ data class EqProfile(
 }
 
 /** An output device's equaliser profiles; [active] = the id of the one in use ("" = equaliser off). */
-data class DeviceEqSet(val profiles: List<EqProfile> = emptyList(), val active: String = "") {
+data class DeviceEqSet(val profiles: List<EqProfile> = emptyList(), val active: String = "",
+                       /** The profile in use before the device's equaliser was switched off (request 317): back on with it. */
+                       val last: String = "") {
     val activeProfile: EqProfile? get() = profiles.firstOrNull { it.id == active }
     /** The lowest order number not taken (1 … 20), 0 when the device has its 20 profiles. */
     fun freeNum(): Int = (1..MAX).firstOrNull { n -> profiles.none { it.num == n } } ?: 0
-    fun toJson(): JSONObject = JSONObject().put("active", active).put("profiles", JSONArray(profiles.sortedBy { it.num }.map { it.toJson() }))
+    fun toJson(): JSONObject = JSONObject().put("active", active).put("last", last).put("profiles", JSONArray(profiles.sortedBy { it.num }.map { it.toJson() }))
     companion object {
         const val MAX = 20
         fun fromJson(o: JSONObject?): DeviceEqSet {
             if (o == null) return DeviceEqSet()
             val a = o.optJSONArray("profiles") ?: JSONArray()
             val ps = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { j -> EqProfile.fromJson(j) } }.take(MAX)
-            return DeviceEqSet(ps, o.optString("active").takeIf { id -> ps.any { it.id == id } } ?: "")
+            return DeviceEqSet(ps, o.optString("active").takeIf { id -> ps.any { it.id == id } } ?: "",
+                o.optString("last").takeIf { id -> ps.any { it.id == id } } ?: "")
         }
     }
 }

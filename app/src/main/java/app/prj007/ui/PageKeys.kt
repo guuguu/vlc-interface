@@ -5,7 +5,7 @@ package app.prj007.ui
 /** Each settings page's own main settings, by their names in the setup file (request 299: per-page Export / Import). */
 val PAGE_KEYS: Map<String, List<String>> = mapOf(
     "main" to listOf("touchGuardMs2"),
-    "audio" to listOf("autoLoud", "beatSync", "crossfadeSec", "idleResetMin", "m3Bits", "noRgDb", "preampDb", "rgAutoFolder", "rgClipProtect", "rgMode", "rgPreampDb", "songJoin", "startVolOnOutput", "startVolume", "toneSliders", "trebleFlatPct", "trebleHz", "trebleMaxDb", "trebleQ", "trebleSlope", "trebleType"),
+    "audio" to listOf("autoLoud", "beatSync", "crossfadeSec", "devCorrOff", "devCorrOn", "eqOn", "idleResetMin", "m3Bits", "noRgDb", "preampDb", "rgAutoFolder", "rgClipProtect", "rgLastMode", "rgMode", "rgPreampDb", "songJoin", "songJoinLast", "startVolOnOutput", "startVolume", "toneSliders", "trebleFlatPct", "trebleHz", "trebleMaxDb", "trebleOn", "trebleQ", "trebleSlope", "trebleType"),
     "playback" to listOf("backgroundAudio", "brightnessSwipe", "doubleTapSeekSec", "resume", "sleepAction", "volumeSwipe"),
     "video" to listOf("autoDownloadSubs", "osUser", "subLangs", "videoBtnPct", "videoClock", "videoClockAlpha", "videoClockColor", "videoClockCorner", "videoClockPct", "videoClockShadow", "videoClockShadowPct", "videoClockShadowW", "videoDecoder"),
     "radio" to listOf("radioBufferMin", "radioCapture", "radioRetrySec", "saveFolder", "saveFormat", "spacePercent", "spaceUnderGb"),

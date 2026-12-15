@@ -42,7 +42,9 @@ object EqProfiles {
     }
 
     fun use(device: String, id: String) = put(device) { it.copy(active = if (it.profiles.any { p -> p.id == id }) id else "") }
-    fun off(device: String) = put(device) { it.copy(active = "") }
+    fun off(device: String) = put(device) { it.copy(active = "", last = it.active.ifEmpty { it.last }) }
+    /** The device's equaliser back on (request 317): the profile it had, else its first. */
+    fun on(device: String) = put(device) { s -> s.copy(active = s.last.takeIf { id -> s.profiles.any { it.id == id } } ?: s.profiles.minByOrNull { it.num }?.id ?: "") }
 
     /** A new profile, in use from now on. Null when the device has its 20 profiles already. */
     fun addNew(device: String, user: String, kind: String, eq: DeviceEq, speakers: String = ""): EqProfile? {
