@@ -139,7 +139,11 @@ class MainActivity : ComponentActivity() {
         val btq = app.prj007.player.BtQuality.on()
         if ((k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) && (!App.instance.output.overriding || btq)) {
             // Media volume, every time: right after resuming, Android could think nothing plays and change another volume.
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && app.prj007.player.HalfVol.usable()) {
+                // Half steps (request 316): twice as many presses from silent to full.
+                val h = app.prj007.player.HalfVol
+                h.go(this, h.pos(this) + if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP) 1 else -1, true)
+            } else if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 val am = getSystemService(android.media.AudioManager::class.java)
                 am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
                     if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,

@@ -325,6 +325,7 @@ class App : Application() {
             val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val pct = store.current.settings.startVolume.coerceIn(0, 100)
             val v = Math.round(pct * max / 100f)
+            app.prj007.player.HalfVol.clear()
             am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
             startVolumeAt = System.currentTimeMillis()
             try { output.active?.name?.let { n -> volByOutput.put(n, pct) } } catch (_: Exception) {}

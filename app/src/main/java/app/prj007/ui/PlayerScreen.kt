@@ -465,8 +465,12 @@ internal class VolumeDrag(ctx: Context) {
         warned = false
         own = app.prj007.App.instance.output.overriding && !app.prj007.player.BtQuality.on()
         if (own) ownBase = app.prj007.App.instance.player.appVolume
-        base = am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        half = app.prj007.player.HalfVol.usable()
+        base = if (half) app.prj007.player.HalfVol.pos(ctx0).toFloat() else am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
     }
+    /** Half steps (request 316): the swipe moves over 2 × Android's steps. */
+    private var half = false
+    private val ctx0 = ctx
     fun update(total: Float): Int {
         if (own) {
             val p = app.prj007.App.instance.player
@@ -474,6 +478,16 @@ internal class VolumeDrag(ctx: Context) {
             return (p.appVolume * 100).toInt()
         }
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        if (half) {
+            val h = app.prj007.player.HalfVol
+            val np = kotlin.math.round(base + total * 2 * max * 1.25f).toInt().coerceIn(0, 2 * max)
+            val cp = h.pos(ctx0)
+            if (np != cp && !h.go(ctx0, np, false) && !warned) {
+                warned = true
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+            }
+            return np * 100 / (2 * max)
+        }
         val nv = kotlin.math.round(base + total * max * 1.25f).toInt().coerceIn(0, max)
         val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (nv != cur) {

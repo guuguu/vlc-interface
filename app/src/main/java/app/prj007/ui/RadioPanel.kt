@@ -397,6 +397,10 @@ object TrebleBandNav {
     var want by mutableStateOf(false)
 }
 
+/** +0.5 / +0.25 / −1.75: two decimals only for the quarter steps (request 316). */
+internal fun quarterText(v: Float): String =
+    (if (Math.round(v * 4) % 2 != 0) "%+.2f" else "%+.1f").format(java.util.Locale.US, v)
+
 @Composable
 internal fun ToneSliders() {
     val player = App.instance.player
@@ -420,7 +424,7 @@ internal fun ToneSliders() {
         val hintNow = remember { mutableStateOf(0L) }
         // Label above; the buttons sit on the slider's own line, centred on it.
         Column(Modifier.fillMaxWidth()) {
-            Text((if (open) "" else "🔒 ") + "$label " + (if (v == 0f) "off" else "%+.1f".format(java.util.Locale.US, v)),
+            Text((if (open) "" else "🔒 ") + "$label " + (if (v == 0f) "off" else quarterText(v)),
                 color = C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 40.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -453,7 +457,8 @@ internal fun ToneSliders() {
                 val dbl by rememberUpdatedState(onDoubleTap)
                 fun valueAt(x: Float, w: Int): Float {
                     val f = ((x - inset) / (w - 2 * inset)).coerceIn(0f, 1f)
-                    return Math.round((range.start + f * (range.endInclusive - range.start)) * 2) / 2f
+                    // Quarter steps (2026-12-15 18:48, request 316: half the old 0.5).
+                    return Math.round((range.start + f * (range.endInclusive - range.start)) * 4) / 4f
                 }
                 Box(Modifier.weight(1f).height(28.dp).pointerInput(range) {
                     awaitEachGesture {

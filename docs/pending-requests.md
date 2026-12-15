@@ -573,3 +573,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Decided when the song starts and kept until it ends — no level movement during a song. The only late decision is the tags read a moment after the start; a peak measured by a scan while the song plays is written into the file (the existing automatic ReplayGain scan, once per song) and used from its next play.
     - Radio and songs not measured yet: the full headroom, as before.
     — done (prj007 0.17.5)
+316. **2026-12-15 18:47 — "i want all the volume scroll steps where applicable to be doubled as number, dividing the current steps in two"**, then 18:48 **"in fact do the same for all settings scrollable on front players"**.
+    - Android's media volume (volume buttons, the video player's swipe, the songs / radio landscape strip): half steps — 2 × Android's own. A half step = Android's step above + the app's sound lowered by half that step's dB (Android's volume table for the playing device; 3 dB if it gives nothing usable). Going up into a half step: the app lowers first, Android follows 0.4 s later (the app's level is heard after its output buffer), so it never jumps over. Android's own panel / the start volume put it back on a whole step. Not in Bluetooth quality mode (whole steps as before).
+    - The app's own volume (speaker picked while Bluetooth is connected): 1/30 per press instead of 1/15.
+    - Front players' sliders (Loudness, Treble, Preamp): quarter steps (0.25) instead of half (0.5); the value shows two decimals on the quarters.
+    — done, not built (waits for "prj007 full apk")

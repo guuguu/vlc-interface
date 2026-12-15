@@ -390,7 +390,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
     internal fun eSetVolume(v: Int) { m3Each { it.duck = (v / 100f).coerceIn(0f, 1f) } }
     private fun eSetRate(r: Float) { m3.setRate(r) }
     private fun eSetPosition(frac: Float) { val l = m3.length; if (l > 0) m3.seek((l * frac).toLong()) }
-    internal fun appVolOut(v: Float) { m3Each { it.appVol = v } }
+    internal fun appVolOut(v: Float) { val h = if (BtQuality.on()) 1f else HalfVol.k; m3Each { it.appVol = v * h } }   // × the half volume step (316)
     /** The output picked in the app (OutputRouter): engine007 plays there too. */
     fun m3Device(id: Int) { m3DevId = id; m3Each { it.preferDevice(id) } }
     /** Stereo meters on: engine007 plays. */
@@ -918,6 +918,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** Phone volume changed (buttons, speaker): Auto loudness follows at once. */
     private val volumeRx = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: android.content.Intent) {
+            if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) == android.media.AudioManager.STREAM_MUSIC)
+                HalfVol.androidChanged(i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1))
             if ((store.current.settings.autoLoud || store.current.settings.trebleFlatPct > 0) && m3Made) main.post { applySoundChain() }
         }
     }

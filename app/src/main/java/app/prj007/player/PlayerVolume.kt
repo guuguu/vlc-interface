@@ -64,6 +64,7 @@ internal fun PlayerController.volumeAfterIdle() {
             try {
                 val am2 = context.getSystemService(android.media.AudioManager::class.java)
                 val max = am2.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                HalfVol.clear()
                 am2.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(pend * max / 100f), 0)
             } catch (_: Exception) {}
             ServerLog.log("player", "volume", "", "", true, "First sound since the app started (${a.pendingWhy}): volume kept as before ($pend %)")
@@ -138,4 +139,99 @@ fun PlayerController.setAppVolume(v: Float) {
 }
 
 /** Volume buttons / swipe step while the app plays on its own picked device. Returns the new percent (100 = as set). */
-fun PlayerController.stepAppVolume(up: Boolean): Int { setAppVolume(appVolume + if (up) 0.0667f else -0.0667f); return (appVolume * 100).toInt() }
+// Half the old step (request 316): 1/30 instead of 1/15.
+fun PlayerController.stepAppVolume(up: Boolean): Int { setAppVolume(appVolume + if (up) 0.0333f else -0.0333f); return Math.round(appVolume * 100) }
+
+
+/**
+ * Android's media volume in half steps (2026-12-15 18:47, request 316: "all the volume scroll steps … doubled as number,
+ * dividing the current steps in two"). Android has a fixed number of steps; a half step is the step above with the app's
+ * own sound lowered by half that step's dB (Android's own volume table for the device that plays). Positions run 0 … 2 × max.
+ * Not in Bluetooth quality mode (the app's own level stays at 100 % there): whole Android steps as before.
+ * Anything else that sets Android's volume (its own panel, the start volume) puts it back on a whole step.
+ */
+object HalfVol {
+    /** The app's factor for the half step (1 = on a whole step). */
+    @Volatile var k = 1f
+        private set
+    /** The Android step the half step belongs to (−1 = none). */
+    @Volatile private var at = -1
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var raise: Runnable? = null
+    /** The position asked while Android's raise waits (quick presses carry on from it). */
+    @Volatile private var pending = -1
+
+    fun usable() = !BtQuality.on()
+    private fun am(ctx: android.content.Context) = ctx.getSystemService(android.media.AudioManager::class.java)
+    fun max(ctx: android.content.Context) = am(ctx).getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    /** Where the volume is now, in half steps (0 … 2 × max). */
+    fun pos(ctx: android.content.Context): Int {
+        if (raise != null && pending >= 0) return pending
+        val i = am(ctx).getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        return i * 2 - if (k < 1f && at == i && i > 0) 1 else 0
+    }
+    fun percent(ctx: android.content.Context) = pos(ctx) * 100 / (2 * max(ctx))
+
+    /** Android's volume changed (its broadcast): moved by something else → back on a whole step. */
+    fun androidChanged(index: Int) { if (index != at && k < 1f) clear() }
+    fun clear() { raise?.let { main.removeCallbacks(it) }; raise = null; at = -1; setK(1f) }
+
+    private fun setK(v: Float) {
+        if (v == k) return
+        k = v
+        try { app.prj007.App.instance.player.halfVolChanged() } catch (_: Exception) {}
+    }
+
+    /** Half of step [i]'s height in dB on the device that plays (3 dB when Android's table gives nothing usable). */
+    private fun halfDb(ctx: android.content.Context, i: Int): Float {
+        val a = am(ctx)
+        val type = try {
+            val id = app.prj007.App.instance.output.active?.id ?: 0
+            a.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }?.type
+        } catch (_: Exception) { null } ?: android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val gap = try {
+            val hi = a.getStreamVolumeDb(android.media.AudioManager.STREAM_MUSIC, i, type)
+            val lo = a.getStreamVolumeDb(android.media.AudioManager.STREAM_MUSIC, i - 1, type)
+            hi - lo
+        } catch (_: Exception) { Float.NaN }
+        return (if (gap.isFinite() && gap > 0.2f && gap < 20f) gap else 3f) / 2f
+    }
+
+    /**
+     * Goes to half-step position [p]. The app's level is heard after its short output buffer, Android's at once: when
+     * the step goes up into a half step, the app lowers first and Android follows 0.4 s later, so it never jumps over.
+     * Returns false when Android refused to raise the volume (its hearing-protection warning).
+     */
+    fun go(ctx: android.content.Context, p: Int, showUi: Boolean): Boolean {
+        val a = am(ctx); val m = max(ctx)
+        val q = p.coerceIn(0, 2 * m)
+        val idx = (q + 1) / 2
+        val half = q % 2 == 1
+        val cur = a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        raise?.let { main.removeCallbacks(it) }; raise = null; pending = -1
+        val flags = if (showUi) android.media.AudioManager.FLAG_SHOW_UI else 0
+        at = if (half) idx else -1
+        val newK = if (half) Math.pow(10.0, -halfDb(ctx, idx) / 20.0).toFloat() else 1f
+        if (idx > cur && half) {
+            setK(newK)
+            val r = Runnable {
+                raise = null; pending = -1
+                a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, idx, flags)
+                if (a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < idx) {
+                    clear()
+                    a.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+                }
+            }
+            raise = r; pending = q; main.postDelayed(r, 400)
+            return true
+        }
+        if (idx != cur) a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, idx, flags)
+        else if (showUi) a.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_SAME, flags)
+        setK(newK)
+        if (idx > cur && a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < idx) { clear(); return false }
+        return true
+    }
+}
+
+/** The half-step factor changed: the app's level follows (request 316). */
+fun PlayerController.halfVolChanged() = main.post { appVolOut(if (sleepClosing) 0f else appVolume * fadeK) }

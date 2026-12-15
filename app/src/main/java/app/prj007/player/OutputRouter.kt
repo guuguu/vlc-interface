@@ -241,6 +241,7 @@ class OutputRouter(private val context: Context) {
 
     fun setVolumePercent(p: Int) {
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        HalfVol.clear()
         am.setStreamVolume(AudioManager.STREAM_MUSIC, (p.coerceIn(0, 100) * max / 100f).toInt(), 0)
     }
 }
