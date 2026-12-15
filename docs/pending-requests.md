@@ -577,7 +577,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Android's media volume (volume buttons, the video player's swipe, the songs / radio landscape strip): half steps — 2 × Android's own. A half step = Android's step above + the app's sound lowered by half that step's dB (Android's volume table for the playing device; 3 dB if it gives nothing usable). Going up into a half step: the app lowers first, Android follows 0.4 s later (the app's level is heard after its output buffer), so it never jumps over. Android's own panel / the start volume put it back on a whole step. Not in Bluetooth quality mode (whole steps as before).
     - The app's own volume (speaker picked while Bluetooth is connected): 1/30 per press instead of 1/15.
     - Front players' sliders (Loudness, Treble, Preamp): quarter steps (0.25) instead of half (0.5); the value shows two decimals on the quarters.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.0)
 317. **2026-12-15 19:03 — "on each audio settings section as treble, each eq created and any other audio add a on off button on header of that section and take out any similar buttons on those sections, design should be the same as for all on off buttons"**, 19:03 "for output devices corrections too", 19:05 "go and do all the requests" (after the mock-up and the proposal).
     - New SectionTitle(text, on, onChange): the app's own switch (AppSwitch) at the right of the header; a section switched off is drawn faded (CardBox off), its settings kept, not applied.
     - Treble band: switch (trebleOn) — off = no treble at all (players' slider and per device).
@@ -587,7 +587,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - ReplayGain: switch replaces the "Off" pill; Track / Album / Auto kept while off (rgLastMode, as the players' RGain).
     - Player sliders: "Loudness, Treble and Preamp sliders" moved from a row of Sound to its own section with the switch on its header (its helper corrected: off = not applied).
     - Sound (volume settings) and Sound engine: no switch. Helpers for every new switch (long press on the header).
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.0)
 318. **2026-12-15 19:09–19:26 — video player buttons and workflow, browsing** ("based on my proposals and current configuration i want the video player setting buttons and the workflow improved…", "also take into account the other players options and graphics to look similar", subtitle chooser with the video's file name, "Which line did you hear?" with a reaction skew and a pause button, audio sync sliders, the file name scrolling in the full-screen bar, the full-screen clock on / off; "ok, A and 1"; 19:25 "is fine go with everything, the graphic shade lines and buttons accents should obey the other two players rules").
     - Option A: the 11 buttons became tiles with their values, the song player's Tile look: upright rows "tiles" (Subtitles: EN +0.35 · Sound: +120 ms · Picture: Fit) and "tools" (Speed · Browse · Find); Sleep under play and the Equaliser row as on the song / radio players. Look's video row order: the old lines' places go to the tile rows.
     - Sheets: Subtitles (the video's file name, the subtitles to pick, sync −0.1 / +0.1, Heard the line, Download, From folder, Style, More sync…), Sound (audio track, coarse ±2 s / 50 ms and fine ±200 ms / 5 ms sliders, heard at once), Picture (format, Rotate, clock on the picture switch, hue / saturation / bright areas). Upright under the picture; full screen on the right half — Sound and Picture without darkening the picture.
@@ -595,13 +595,13 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Subtitle chooser (on opening a video): the video's file name under its title.
     - "Which line did you hear?": Heard the line takes the moment, minus the reaction time (new setting, Video → Subtitles, 0–3 s, default 0.8 s, also from the list's top line); the lines around it, the expected one lit, scrollable; a tap sets the sync so that line comes at that moment and saves it for this file; ▶ / ❚❚ in the window. A subtitle file: every line; inside the video: the lines shown so far.
     - Browse option 1: a place button (Phone, SD card, the locations that answer) and the path, every level a tap away, the folder shown lit (replaces "⬆ Up one level" and the row of places); video folders in sections Folders · n / Videos · n / Subtitles · n; a bar under each video watched; "Use" on subtitle files; from the player ▶ in the header goes back to the video and the bottom bar is hidden.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.0)
 319. **2026-12-15 19:33 — "check also video player for duplicate functions or buttons /roles"**.
     - ⏮ ⏭ twice on a tall video full screen (in the middle row and again in the bottom row): the bottom ones out.
     - "Heard the line" was in the Subtitles sheet and the sync panel: only in the Subtitles sheet now (the panel keeps the steps).
     - Sound sync was in the Sound sheet and the upright sync card's "Sound sync" tab: the tab opens the Sound sheet now (one place).
     - Old, unreachable since 318, taken out of the code: the "Audio & subtitles" panel, the Hue/Sat bar, the Audio/Sync bar, the Format chip, the speed chip.
     - Kept on purpose (different places or layouts): the subtitle pop-up on opening a video (the same choice as the Subtitles sheet), the clock switch (Picture sheet and Settings → Video), the Bluetooth audio sync per device in Settings → Video, the output / lock in the upright header and the full-screen bar (one per layout).
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.0)
 320. **2026-12-15 19:34 — "update the helpers and texts on settings page for video accordingly"**: Settings → Video texts (on-screen buttons size, clock on the video, Bluetooth audio sync) and the helpers (Video, Clock on the video, Order of the player rows, Touch guard, new On screen buttons size and Audio sync (Bluetooth)) and the Help guide's Video chapter describe the tiles and sheets.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.0)
