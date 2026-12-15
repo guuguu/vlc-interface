@@ -2929,7 +2929,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
      *  lines of the one inside the video shown so far. Second: true when they're a file's (all of them). */
     fun subLines(): Pair<List<Subs007.Cue>, Boolean> = subTrack?.let { it.cues to true } ?: (synchronized(embeddedSeen) { embeddedSeen.toList() } to false)
     /** The video's playing time now (ms). */
-    fun nowMs(): Long = eTime
+    fun videoTimeMs(): Long = eTime
 
     /** [select] false: only added as a choice (subtitles found in subfolders), not switched on. */
     fun addSubtitleFile(uri: Uri, keep: Boolean = false, select: Boolean = true) {

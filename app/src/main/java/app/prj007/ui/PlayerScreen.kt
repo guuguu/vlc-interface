@@ -2021,7 +2021,7 @@ private fun PictSheet(scaleIdx: Int, scaleTo: (Int) -> Unit, onBack: () -> Unit)
 /** "Which line did you hear?" (request 318, 19:14 / 19:16 / 19:23): open with the moment the button was pressed. */
 object LinePickUi {
     var heardAt by androidx.compose.runtime.mutableLongStateOf(-1L)
-    fun start() { heardAt = App.instance.player.nowMs() }
+    fun start() { heardAt = App.instance.player.videoTimeMs() }
 }
 
 /**
