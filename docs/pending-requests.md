@@ -618,3 +618,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Browse: the place button and the path on one row (was two): the list gets the room, sideways above all.
     - Checked, no change needed: Sound sheet, the side panel's width (60 % / 52 % sideways, half the height upright on a tall full-screen video), the side tiles' sizing, the Sleep button, the full-screen top bar, the audio section headers with their switches, the device rows, the folder sections.
     — done (prj007 0.18.1)
+323. **2026-12-15 20:07 — screenshot of the full-screen player (0.18.1)**: the side tiles' values ("English", "Fit", "off") touched or crossed the tiles' bottom edge with the phone's big font. The side tiles' text is now sized from the tile's own height whatever the phone's font size, without the font's extra padding, name and value centred together with a small gap; a tile grows rather than cut its text. The upright tiles got the same tight text. The rest of the screenshot checked: play row clear of the tiles, top bar (file name gliding, output, buttons), position bar — fine.
+    — done, not built (waits for "prj007 full apk")

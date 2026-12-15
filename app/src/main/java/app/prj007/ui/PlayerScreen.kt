@@ -1823,10 +1823,11 @@ private fun VTile(name: String, value: String, lit: Boolean, modifier: Modifier,
     val shape = RoundedCornerShape(12.dp)
     val k = btnScale().coerceIn(0.8f, 1.4f)
     Column(modifier.heightIn(min = (46 * k).dp).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick(guard) { onClick() }
-        .padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        .padding(horizontal = 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val fg = if (lit) onAccent(accent()) else C.text
-        Text(name, color = fg, fontSize = (14 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (12 * k).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+        Text(name, color = fg, fontSize = (14 * k).sp, lineHeight = (16 * k).sp, style = tight, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (12 * k).sp, lineHeight = (14 * k).sp, style = tight, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -1887,11 +1888,18 @@ private fun VideoSleepButton() {
 @Composable
 private fun SideTile(name: String, value: String, lit: Boolean, h: androidx.compose.ui.unit.Dp, w: androidx.compose.ui.unit.Dp, k: Float, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(w).height(h).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick("v-side-$name") { onClick() }
-        .padding(horizontal = 4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    // 20:07 (screenshot: the value touched the tile's bottom edge with a big phone font): the text is sized from the tile's
+    // own height whatever the phone's font size, without the font's extra top / bottom padding, and the tile grows rather
+    // than cut it.
+    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(0.5f)
+    val nameSp = (h.value * 0.27f / fs).coerceIn(9f, 16f)
+    val valSp = (h.value * 0.23f / fs).coerceIn(8f, 14f)
+    val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+    Column(Modifier.width(w).heightIn(min = h).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick("v-side-$name") { onClick() }
+        .padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val fg = if (lit) onAccent(accent()) else C.text
-        Text(name, color = fg, fontSize = (12f * k).coerceAtLeast(9f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (10.5f * k).coerceAtLeast(8f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, color = fg, fontSize = nameSp.sp, lineHeight = (nameSp * 1.15f).sp, style = tight, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = valSp.sp, lineHeight = (valSp * 1.15f).sp, style = tight, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
