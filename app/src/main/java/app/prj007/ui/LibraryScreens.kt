@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -660,11 +661,12 @@ fun PathBar(nav: Navigator, video: Boolean, current: String, crumbs: List<Pair<S
     }
     var menu by remember { mutableStateOf(false) }
     val a = accent()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // One row (19:48): the place button, then the path scrolling beside it — the list gets the room.
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            Row(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, a, RoundedCornerShape(12.dp)).clickable { menu = true }
-                .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(here, color = a, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.widthIn(max = 150.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, a, RoundedCornerShape(10.dp)).clickable { menu = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(here, color = a, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text("  ▾", color = a, fontSize = 14.sp)
             }
             SDropdownMenu(menu, { menu = false }) {
@@ -682,7 +684,7 @@ fun PathBar(nav: Navigator, video: Boolean, current: String, crumbs: List<Pair<S
             val hs = rememberScrollState()
             // The folder shown at the right end, in view.
             LaunchedEffect(crumbs.size) { hs.scrollTo(hs.maxValue) }
-            Row(Modifier.fillMaxWidth().horizontalScroll(hs), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).padding(start = 8.dp).horizontalScroll(hs), verticalAlignment = Alignment.CenterVertically) {
                 crumbs.forEachIndexed { i, (name, go) ->
                     val last = i == crumbs.lastIndex
                     if (i > 0) Text("›", color = C.muted, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))

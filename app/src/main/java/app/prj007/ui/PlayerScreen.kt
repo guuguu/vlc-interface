@@ -644,7 +644,7 @@ private fun BoxScope.ControlsOverlayBody(
         style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(1f, 1f), 4f)),
         modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp))
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-    AutoFitRow(Modifier.padding(horizontal = if (landTop) 96.dp else 8.dp), spacing = if (compact) 28.dp else if (landTop) 36.dp else 56.dp) {
+    AutoFitRow(Modifier.padding(horizontal = if (landTop) 116.dp else 8.dp), spacing = if (compact) 28.dp else if (landTop) 36.dp else 56.dp) {
         // Previous / next file of the folder (the list it was opened from).
         Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { RoundBtn("⏮", 44) { NextBtn.tapPrev(); onTouch() } }
         RoundBtn("−10", 52) { player.seekBy(-10_000); onTouch() }
@@ -979,44 +979,40 @@ private fun PanelContent(panel: Panel, p: PlayerState, nav: Navigator, onPanel: 
 
 /** Hue and saturation sliders, applied to the picture while you drag. */
 @Composable
-private fun PicturePanel(onBack: () -> Unit) {
+private fun PicturePanel(onBack: () -> Unit, top: @Composable () -> Unit = {}) {
     val player = App.instance.player
     val st by App.instance.store.state.collectAsState()
     var hue by remember(st.settings.pictureHue) { mutableStateOf(st.settings.pictureHue) }
     var sat by remember(st.settings.pictureSat) { mutableStateOf(st.settings.pictureSat) }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        top()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Hue", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Hue").weight(1f))
             Text("%+.1f°".format(java.util.Locale.US, hue), color = accent(), fontWeight = FontWeight.SemiBold)
         }
         // Fine range: −20° … +20° over the whole slider, steps of 0.1°.
-        Slider(hue.coerceIn(-20f, 20f), { hue = (if (kotlin.math.abs(it) < 0.3f) 0f else Math.round(it * 10f) / 10f); player.setPicture(hue, sat, false) },
-            onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = -20f..20f,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = C.line))
+        ThinSlider(hue.coerceIn(-20f, 20f), { hue = (if (kotlin.math.abs(it) < 0.3f) 0f else Math.round(it * 10f) / 10f); player.setPicture(hue, sat, false) },
+            onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = -20f..20f,)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Saturation", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Saturation").weight(1f))
             Text("${(sat * 100).toInt()} %", color = accent(), fontWeight = FontWeight.SemiBold)
         }
-        Slider(sat, { sat = (if (kotlin.math.abs(it - 1f) < 0.03f) 1f else it); player.setPicture(hue, sat, false) },
-            onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = 0f..3f,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = C.line))
+        ThinSlider(sat, { sat = (if (kotlin.math.abs(it - 1f) < 0.03f) 1f else it); player.setPicture(hue, sat, false) },
+            onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = 0f..3f,)
         var hl by remember(st.settings.pictureHighlights) { mutableStateOf(st.settings.pictureHighlights) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Bright areas", color = C.text, fontSize = 15.sp, modifier = Modifier.anchor("Bright areas").weight(1f))
             Text(if (hl < 0.01f) "Off" else "toned down ${(hl * 100).toInt()} %", color = accent(), fontWeight = FontWeight.SemiBold)
         }
-        Slider(hl, { hl = (Math.round(it * 20f) / 20f); player.setHighlights(hl, false) },
-            onValueChangeFinished = { player.setHighlights(hl, true) }, valueRange = 0f..1f,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = C.line))
+        ThinSlider(hl, { hl = (Math.round(it * 20f) / 20f); player.setHighlights(hl, false) },
+            onValueChangeFinished = { player.setHighlights(hl, true) }, valueRange = 0f..1f,)
         Text("Burnt-out white areas glare less and show what detail is left (it can't bring back detail that isn't in the video). Kept for all videos.",
             color = C.muted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Reset") { hue = 0f; sat = 1f; hl = 0f; player.setPicture(0f, 1f, true); player.setHighlights(0f, true) }
-            Pill("Back") { onBack() }
         }
-        Text("0° and 100 % = original colours. The first change reopens the video at the same spot for a moment. " +
-            "Back to the original colours when you close the video player. Music and radio are not affected.", color = C.muted, fontSize = 12.sp)
+        Text("0° and 100 % = original colours; back to them when the video player closes.", color = C.muted, fontSize = 12.sp)
         Box(Modifier.height(12.dp))
     }
 }
@@ -1027,7 +1023,7 @@ private fun PicturePanel(onBack: () -> Unit) {
 @Composable
 private fun TrackRow(name: String, selected: Boolean, onClick: () -> Unit) {
     val a = accent()
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) Color(0x14FFFFFF) else Color.Transparent)
+    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) Color(0x14FFFFFF) else Color.Transparent)
         .clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp).clip(CircleShape).border(2.dp, if (selected) a else Color(0xFF5A606B), CircleShape), contentAlignment = Alignment.Center) {
             if (selected) Box(Modifier.size(8.dp).clip(CircleShape).background(a))
@@ -1811,20 +1807,36 @@ internal fun videoFileName(p: PlayerState): String = p.item?.uri?.let { Uri.deco
 /** Upright under the picture: Subtitles · Sound · Picture (row "tiles"). */
 @Composable
 private fun VideoTilesRow(p: PlayerState, scaleName: String, goPanel: (Panel) -> Unit) {
-    TileRow(Modifier.fillMaxWidth()) {
-        Tile("Subtitles: ${subsValue(p)}", Modifier.weight(1f), selected = p.spuTrack >= 0, guard = "v-subs") { goPanel(Panel.SUBS) }
-        Tile("Sound: ${soundValue(p)}", Modifier.weight(1f), selected = p.audioDelayMs != 0L, guard = "v-sound") { goPanel(Panel.SOUND) }
-        Tile("Picture: ${pictureValue(scaleName)}", Modifier.weight(1f), selected = scaleName != "Fit" || App.instance.player.videoRot != 0, guard = "v-pict") { goPanel(Panel.PICT) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        VTile("Subtitles", subsValue(p), p.spuTrack >= 0, Modifier.weight(1f), "v-subs") { goPanel(Panel.SUBS) }
+        VTile("Sound", soundValue(p), p.audioDelayMs != 0L, Modifier.weight(1f), "v-sound") { goPanel(Panel.SOUND) }
+        VTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, Modifier.weight(1f), "v-pict") { goPanel(Panel.PICT) }
+    }
+}
+
+/**
+ * A video player tile upright (19:48): its name over its value, both centred and kept inside, the players' button look
+ * (accent when lit); the row's tiles all the same height.
+ */
+@Composable
+private fun VTile(name: String, value: String, lit: Boolean, modifier: Modifier, guard: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val k = btnScale().coerceIn(0.8f, 1.4f)
+    Column(modifier.heightIn(min = (46 * k).dp).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick(guard) { onClick() }
+        .padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        val fg = if (lit) onAccent(accent()) else C.text
+        Text(name, color = fg, fontSize = (14 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (12 * k).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
 /** Upright: Speed · Browse · Find (row "tools"). */
 @Composable
 private fun VideoToolsRow(p: PlayerState, nav: Navigator) {
-    TileRow(Modifier.fillMaxWidth()) {
-        Tile("Speed: ${rateText(p.rate)}", Modifier.weight(1f), selected = kotlin.math.abs(p.rate - 1f) > 0.01f, guard = "v-speed") { App.instance.player.setRate(nextRate(p.rate)) }
-        Tile("Browse", Modifier.weight(1f), guard = "v-browse") { openOrigin(nav, keepStack = true, video = true) }
-        Tile("Find", Modifier.weight(1f), guard = "v-find") { VideoFindUi.open = true }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        VTile("Speed", rateText(p.rate), kotlin.math.abs(p.rate - 1f) > 0.01f, Modifier.weight(1f), "v-speed") { App.instance.player.setRate(nextRate(p.rate)) }
+        VTile("Browse", p.origin.title.takeIf { it.isNotBlank() } ?: "folder", false, Modifier.weight(1f), "v-browse") { openOrigin(nav, keepStack = true, video = true) }
+        VTile("Find", "a video", false, Modifier.weight(1f), "v-find") { VideoFindUi.open = true }
     }
 }
 
@@ -2002,8 +2014,9 @@ private fun SoundSheet(p: PlayerState) {
 @Composable
 private fun PictSheet(scaleIdx: Int, scaleTo: (Int) -> Unit, onBack: () -> Unit) {
     val st by App.instance.store.state.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // One scrolling page (19:48: sideways the sliders were squeezed under a fixed top part).
+    PicturePanel(onBack) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Format", color = C.text, fontSize = 15.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 scales.forEachIndexed { i, (_, name) -> Pill(name, selected = i == scaleIdx) { scaleTo(i) } }
@@ -2015,7 +2028,6 @@ private fun PictSheet(scaleIdx: Int, scaleTo: (Int) -> Unit, onBack: () -> Unit)
             }
             Divider()
         }
-        Box(Modifier.weight(1f)) { PicturePanel(onBack) }
     }
 }
 
