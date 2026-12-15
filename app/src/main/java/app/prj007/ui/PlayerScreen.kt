@@ -108,12 +108,12 @@ import app.prj007.util.fmtTime
 import app.prj007.player.setAppVolume
 
 // SUBS / SOUND / PICT (request 318): the sheets of the Subtitles, Sound and Picture tiles.
-private enum class Panel { NONE, TRACKS, DOWNLOAD, STYLE, SYNC_SUB, SYNC_AUDIO, PICTURE, SUBS, SOUND, PICT }
+// Duplicates taken out (19:33): the old "Audio & subtitles" panel, the hue / saturation bar and the Audio/Sync bar — their
+// roles are in the Subtitles, Sound and Picture sheets.
+private enum class Panel { NONE, DOWNLOAD, SYNC_SUB, SYNC_AUDIO, SUBS, SOUND, PICT }
 
 /** The "Audio sync" bar is open (from its button on the video player). */
-private object AudioSyncUi {
-    var open by androidx.compose.runtime.mutableStateOf(false)
-}
+
 
 /** The video player's queue panel is open ("Queue" button). */
 private object VideoQueueUi {
@@ -389,14 +389,13 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
                 onLock = { locked = !locked }, onPanel = { panel = Panel.SUBS }, onPicture = { panel = Panel.PICT },
                 onScale = { scaleIdx = (scaleIdx + 1) % scales.size; player.setScale(scales[scaleIdx].first); toast = scales[scaleIdx].second },
                 onRotate = { rotate(activity, landscape) }, onPip = { MainActivity.instance?.enterPip() }, onTouch = { touchTick++ }, openPanel = { panel = it }) }
-            if (AudioSyncUi.open) AudioSyncBar { AudioSyncUi.open = false }
+            
             when (panel) {
                 // Hue & saturation over the full-screen picture: a slim bar at the bottom, nothing darkened,
                 // so most of the picture stays visible and shows the real effect.
-                Panel.PICTURE -> PictureBar(onClose = { panel = Panel.NONE })
-                Panel.TRACKS, Panel.DOWNLOAD, Panel.STYLE, Panel.SUBS -> SidePanel(landscape, onClose = { panel = Panel.NONE },
+                Panel.DOWNLOAD, Panel.SUBS -> SidePanel(landscape, onClose = { panel = Panel.NONE },
                     // Back: one step (Download → Subtitles → video), for going back and forth (21:09).
-                    onBack = { panel = if (panel == Panel.DOWNLOAD || panel == Panel.STYLE) Panel.SUBS else Panel.NONE }, title = panelTitle(panel)) {
+                    onBack = { panel = if (panel == Panel.DOWNLOAD) Panel.SUBS else Panel.NONE }, title = panelTitle(panel)) {
                     PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
                 }
                 // Sound and Picture (request 318): the picture not darkened — the lips and the colours stay in view.
@@ -419,16 +418,16 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
                     if (controls && panel == Panel.NONE && !locked) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x77000000))) {
                         SeekRow(p, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                     }
-                    if (AudioSyncUi.open) AudioSyncBar { AudioSyncUi.open = false }
+                    
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().background(C.bg)) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
-                                syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SYNC_AUDIO }) { panel = Panel.NONE }   // done: back to the video
+                                syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SOUND }) { panel = Panel.NONE }   // done: back to the video
                                 panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.panel)) {
                                     Row(Modifier.fillMaxWidth().padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        SymButton({ panel = if (panel == Panel.DOWNLOAD || panel == Panel.STYLE) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
+                                        SymButton({ panel = if (panel == Panel.DOWNLOAD) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
                                         Text(panelTitle(panel),
                                             color = C.text, fontSize = (17 * btnScale()).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
                                         SymButton({ panel = Panel.NONE }) { Text("✕", color = C.text, fontSize = 28.sp) }
@@ -624,13 +623,6 @@ private fun BoxScope.ControlsOverlayBody(
     // and the other two players.
     val topK = (App.instance.store.current.settings.buttonScale / 100f).coerceAtLeast(0.75f)
     val landTop = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    val speedChip: @Composable () -> Unit = {
-        OverlayChip("${"%.2f".format(p.rate).trimEnd('0').trimEnd('.')}×") {
-            val rates = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
-            val i = rates.indexOfFirst { kotlin.math.abs(it - p.rate) < 0.01f }
-            player.setRate(rates[(i + 1) % rates.size]); onTouch()
-        }
-    }
     // Sideways: everything on one clean row (same readable sizes; it scrolls sideways only if a narrow screen needs it).
     // Sideways (17:06): the system buttons are in the top bar that slides down over the picture (VideoTopBar); the player
     // buttons are in two slim columns at the side edges (drawn below); only room for the bar is kept here.
@@ -672,8 +664,6 @@ private fun BoxScope.ControlsOverlayBody(
     val bottomItems: @Composable () -> Unit = {
         if (tallVid && !landB) OverlayChip(if (App.instance.store.current.settings.videoTallFull) "Smaller" else "Full screen") {
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
-        Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tapPrev() }.padding(8.dp))
-        Text("⏭", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tap() }.padding(8.dp))
     }
     // Sideways (17:18): the position bar runs under the side columns from edge to edge, 20 dp from each edge.
     if (!compact) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landB) 10.dp else 6.dp)) {
@@ -972,8 +962,7 @@ private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Un
 
 @Composable
 private fun panelTitle(panel: Panel) = when (panel) {
-    Panel.DOWNLOAD -> "Download subtitles"; Panel.STYLE -> "Subtitle style"; Panel.PICTURE -> "Picture colour"
-    Panel.SUBS -> "Subtitles"; Panel.SOUND -> "Sound"; Panel.PICT -> "Picture"; else -> "Audio & subtitles"
+    Panel.DOWNLOAD -> "Download subtitles"; Panel.SUBS -> "Subtitles"; Panel.SOUND -> "Sound"; Panel.PICT -> "Picture"; else -> "Subtitles"
 }
 
 @Composable
@@ -984,9 +973,7 @@ private fun PanelContent(panel: Panel, p: PlayerState, nav: Navigator, onPanel: 
         Panel.SUBS -> SubsSheet(p, nav, onPanel)
         Panel.SOUND -> SoundSheet(p)
         Panel.PICT -> PictSheet(scaleIdx, scaleTo) { onPanel(Panel.NONE) }
-        Panel.STYLE -> TracksPanel(p, nav, onPanel)
-        Panel.PICTURE -> PicturePanel { onPanel(Panel.NONE) }
-        else -> TracksPanel(p, nav, onPanel)
+        else -> SubsSheet(p, nav, onPanel)
     }
 }
 
@@ -1034,120 +1021,8 @@ private fun PicturePanel(onBack: () -> Unit) {
     }
 }
 
-/**
- * Audio sync for Bluetooth (2026-11-21 12:17 / 12:19). Over Bluetooth the sound only ever comes after the picture, so
- * the slider starts at 0 and pushes the sound forward (earlier): 0.00 … 3.00 s in 0.01 s steps on a slider across the
- * whole width for fine setting, with the value in a small box ("0.00 s"). Kept for the sound device and this video
- * together; other videos played on the same device during this session start from it.
- */
-@Composable
-private fun BoxScope.AudioSyncBar(onClose: () -> Unit) {
-    val player = App.instance.player
-    val p by player.state.collectAsState()
-    // Shown as "sound forward" (seconds ≥ 0); applied as a negative audio delay (sound earlier).
-    var v by remember(p.item?.uri, player.currentOutputName) { mutableStateOf((-p.audioDelayMs / 1000f).coerceIn(0f, 3f)) }
-    val colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = Color(0x66FFFFFF))
-    fun put(x: Float, save: Boolean) = player.setAudioSync(-(x * 1000).toLong(), save)
-    Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-        indication = null, onClick = onClose))
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB30F1115))
-        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
-        .safeDrawingPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Audio sync · " + player.currentOutputName.ifEmpty { "this output" }, color = Color.White, fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            // The small box with the value in seconds.
-            Box(Modifier.padding(horizontal = 8.dp).widthIn(min = 70.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1C1F24))
-                .border(1.dp, accent(), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                Text(String.format(java.util.Locale.US, "%.2f s", v), color = accent(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            Pill("Reset") { v = 0f; put(0f, true) }
-            SymButton(onClose) { Text("✕", color = Color.White, fontSize = 18.sp) }
-        }
-        // Across the whole width: 0 – 3 s over the full screen width (2026-11-29 20:44; was 2 s) — about a millimetre per hundredth on a phone.
-        Slider(v, { x -> v = Math.round(x * 100f) / 100f; put(v, false) }, onValueChangeFinished = { put(v, true) },
-            valueRange = 0f..3f, colors = colors, modifier = Modifier.fillMaxWidth().height(36.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Text("0", color = Color(0xFFB8BCC4), fontSize = 11.sp)
-            Text("sound forward →", color = Color(0xFFB8BCC4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text("3.00 s", color = Color(0xFFB8BCC4), fontSize = 11.sp)
-        }
-        Text("Sound comes after the lips? Push it forward until they match. Kept for " + player.currentOutputName.ifEmpty { "this output" } +
-            ": every video on this Bluetooth device starts with it, until you change it here again." + player.audioSyncFrom.takeIf { it.isNotEmpty() }?.let { " Now: from $it." }.orEmpty(),
-            color = Color(0xFFB8BCC4), fontSize = 11.sp)
-    }
-}
 
-/** Compact hue / saturation bar at the bottom of the full-screen picture (no dimming above it). */
-@Composable
-private fun BoxScope.PictureBar(onClose: () -> Unit) {
-    val player = App.instance.player
-    val st by App.instance.store.state.collectAsState()
-    var hue by remember(st.settings.pictureHue) { mutableStateOf(st.settings.pictureHue) }
-    var sat by remember(st.settings.pictureSat) { mutableStateOf(st.settings.pictureSat) }
-    val colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent(), inactiveTrackColor = Color(0x66FFFFFF))
-    // A tap anywhere on the picture (outside the bar) closes the bar.
-    Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-        indication = null, onClick = onClose))
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB30F1115))
-        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
-        .safeDrawingPadding()
-        .padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SymButton(onClose) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            Text("Hue", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(78.dp))
-            Slider(hue.coerceIn(-20f, 20f), { hue = (if (kotlin.math.abs(it) < 0.3f) 0f else Math.round(it * 10f) / 10f); player.setPicture(hue, sat, false) },
-                onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = -20f..20f, colors = colors, modifier = Modifier.weight(1f).height(32.dp))
-            Text("%+.1f°".format(java.util.Locale.US, hue), color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp).padding(start = 8.dp))
-            Pill("Reset") { hue = 0f; sat = 1f; player.setPicture(0f, 1f, true) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Saturation", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(78.dp))
-            Slider(sat, { sat = (if (kotlin.math.abs(it - 1f) < 0.03f) 1f else it); player.setPicture(hue, sat, false) },
-                onValueChangeFinished = { player.setPicture(hue, sat, true) }, valueRange = 0f..3f, colors = colors, modifier = Modifier.weight(1f).height(32.dp))
-            Text("${(sat * 100).toInt()} %", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp).padding(start = 8.dp))
-            SymButton(onClose) { Text("✕", color = Color.White, fontSize = 18.sp) }
-        }
-        // Burnt-out white areas: pulls the whites down so they glare less (kept for all videos).
-        var hl by remember(st.settings.pictureHighlights) { mutableStateOf(st.settings.pictureHighlights) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Bright areas", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(78.dp))
-            Slider(hl, { hl = (Math.round(it * 20f) / 20f); player.setHighlights(hl, false) },
-                onValueChangeFinished = { player.setHighlights(hl, true) }, valueRange = 0f..1f, colors = colors, modifier = Modifier.weight(1f).height(32.dp))
-            Text(if (hl < 0.01f) "Off" else "−${(hl * 100).toInt()} %", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp).padding(start = 8.dp))
-            Box(Modifier.width(48.dp))
-        }
-    }
-}
 
-@Composable
-private fun TracksPanel(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) {
-    val player = App.instance.player
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionTitle("Audio")
-        if (p.audioTracks.isEmpty()) Text("No audio tracks yet", color = C.muted, fontSize = 13.sp)
-        // Tracks can be tried one after another here (the panel stays open, 21:09); Subs/Change closes on a pick.
-        p.audioTracks.forEach { t -> TrackRow(t.name, t.id == p.audioTrack) { player.selectAudio(t.id) } }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Audio offset  ", color = C.muted, fontSize = 13.sp)
-            Text("${p.audioDelayMs} ms", color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Pill("Sync sound") { onPanel(Panel.SYNC_AUDIO) }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("Subtitles", Modifier.weight(1f))
-            Pill("Aa Style") { openSubtitleFormat(nav) }
-        }
-        p.spuTracks.forEach { t -> TrackRow(if (t.id < 0) "Off" else t.name, t.id == p.spuTrack) { player.selectSpu(t.id) } }
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Download", filled = true) { onPanel(Panel.DOWNLOAD) }
-            // The movie's folder, browsed inside the app (21:17); Android's picker no longer used here.
-            Pill("From file") { SubBrowseUi.open = true }
-            Pill("Sync") { onPanel(Panel.SYNC_SUB) }
-        }
-        Text("Subtitle offset ${p.spuDelayMs} ms", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-    }
-}
 
 @Composable
 private fun TrackRow(name: String, selected: Boolean, onClick: () -> Unit) {
@@ -1405,9 +1280,8 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
             SyncBtn("Reset") { set(0) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Subtitles (request 318): one press, then the line heard is tapped in a list ("Which line did you hear?").
-            if (subs) SyncBtn("Heard the line…", highlight = true) { LinePickUi.start() }
-            else {
+            // Subtitles: "Heard the line" is in the Subtitles sheet only (one place, 19:33); here the steps.
+            if (!subs) {
                 SyncBtn("1 · Saw it", highlight = step1) { q.t1 = System.currentTimeMillis(); step1 = true }
                 SyncBtn("2 · Heard it") {
                     if (step1) { set(value - (System.currentTimeMillis() - q.t1)); step1 = false }
@@ -1522,16 +1396,6 @@ private fun VideoDetailsDialog(onDone: () -> Unit) {
 }
 
 
-/**
- * Picture format button: names the format a press will set ("→ Fill"). [label] = current + '\u0000' + next.
- * The format shown now is written on the picture with the other controls (see ControlsOverlayBody).
- */
-@Composable
-private fun FormatControl(label: String, onScale: () -> Unit) {
-    val parts = label.split('\u0000')
-    val cur = parts[0]; val nxt = parts.getOrElse(1) { "" }
-    OverlayChip(if (nxt.isEmpty()) cur else "→ $nxt", onClick = onScale)
-}
 
 
 /**

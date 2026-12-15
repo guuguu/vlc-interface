@@ -252,16 +252,16 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
             }
             // On-screen buttons size (2026-11-21 17:13): the video player's buttons (side columns sideways, under the
             // picture upright) — bigger or smaller together, always against the edges and touching each other.
-            // Audio sync per Bluetooth device (2026-11-29 20:47): the same values the player's Audio/Sync bar sets, here too.
+            // Audio sync per Bluetooth device (2026-11-29 20:47): the same values the player's Sound tile sets (request 318), here too.
             run {
                 val pl = App.instance.player
                 val devs = (st.audioOffsets.keys.filter { it.startsWith("vbt:") }.map { it.removePrefix("vbt:") } +
                     listOfNotNull(pl.currentOutputName.takeIf { it.isNotEmpty() && pl.onBluetoothNow() })).distinct()
                 SectionTitle("Audio sync (Bluetooth)")
                 CardBox { Column(Modifier.padding(horizontal = 8.dp, vertical = (6 * sg()).dp), verticalArrangement = Arrangement.spacedBy((3 * sg()).dp)) {
-                    Text("Sound forward for videos on each Bluetooth device — the same value as the player's Audio/Sync bar; every video on that device starts with it.",
-                        color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
-                    if (devs.isEmpty()) Text("No Bluetooth device yet: play a video on one and set Audio/Sync, or connect one.", color = C.muted, fontSize = 13.sp,
+                    Text("Sound forward for videos on each Bluetooth device — the same value as the video player's Sound tile; every video on that device starts with it.",
+                        color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp).explain("Audio sync (Bluetooth)"))
+                    if (devs.isEmpty()) Text("No Bluetooth device yet: play a video on one and set it with the Sound tile, or connect one.", color = C.muted, fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                     devs.forEach { d ->
                         val ms = st.audioOffsets["vbt:$d"] ?: 0L
@@ -284,12 +284,12 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                         STextButton({ set(s.copy(videoBtnPct = 100)) }) { Text("Reset") }
                     }
                     ThinSlider(s.videoBtnPct.toFloat(), { v -> set(s.copy(videoBtnPct = (Math.round(v / 5f) * 5).coerceIn(60, 160))) }, valueRange = 60f..160f)
-                    Text("The video player's buttons; never larger than the screen allows (they stay apart from each other and inside the edges).",
+                    Text("The video player's tiles held sideways (Subtitles, Sound, Picture · Speed, Browse, Sleep); never larger than the screen allows.",
                         color = C.muted, fontSize = 12.sp)
                 }
                 Divider()
                 // Clock on the video picture (2026-11-22 13:23): time only, top-left, always while a video plays.
-                ToggleRow("Clock on the video", "The time in the top-left corner of the picture", s.videoClock) { v ->
+                ToggleRow("Clock on the video", "The time in a corner of the picture · also in the player: Picture → Clock on the picture", s.videoClock) { v ->
                     set(s.copy(videoClock = v)); if (helpersV && AutoHelp.ok("video", "Clock on the video")) vidHelp = "Clock on the video" }
                 if (s.videoClock) Column(Modifier.padding(horizontal = 16.dp, vertical = (6 * sg()).dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
