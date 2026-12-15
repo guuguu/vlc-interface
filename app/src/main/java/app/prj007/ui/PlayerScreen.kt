@@ -1496,19 +1496,21 @@ private object SubAskOnce {
 private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val tracks = p.spuTracks.filter { it.id >= 0 }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.panel).padding(vertical = 12.dp)) {
+        // Never taller than the screen (sideways it was cut, 19:46): the list takes the room left and scrolls.
+        val maxH = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
+        Column(Modifier.fillMaxWidth().heightIn(max = maxH).clip(RoundedCornerShape(20.dp)).background(C.panel).padding(vertical = 8.dp)) {
             Text("Subtitles", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.anchor("Subtitles").padding(horizontal = 20.dp, vertical = 6.dp))
             // The video's file name (19:12, request 318), to compare with the subtitle files' names.
             Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { VideoFileBand(p) }
             Text(if (tracks.isEmpty()) "No subtitles in this video yet (download or add one with the Subtitles button)." else "This video has subtitles. Choose one:",
                 color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
-            Column(Modifier.heightIn(max = 420.dp).vScroll().padding(top = 8.dp)) {
+            Column(Modifier.weight(1f, fill = false).vScroll().padding(top = 6.dp)) {
                 (listOf(Track(-1, "Off")) + tracks).forEach { t ->
                     val on = if (t.id < 0) p.spuTrack < 0 else t.id == p.spuTrack
                     // The one in use highlighted (16:37): accent-tinted band with an accent edge.
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp))
                         .then(if (on) Modifier.background(accent().copy(alpha = 0.22f)).border(1.dp, accent(), RoundedCornerShape(12.dp)) else Modifier)
-                        .clickable { onPick(t.id) }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        .clickable { onPick(t.id) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (on) "●" else "○", color = if (on) accent() else C.muted, fontSize = 16.sp, modifier = Modifier.width(28.dp))
                         Text(t.name, color = if (on) accent() else C.text, fontSize = 16.sp, maxLines = 2, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.weight(1f))
@@ -1913,9 +1915,9 @@ private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: S
 /** The video's file name, small, on a band (subtitle chooser and sheet, request 318): all of it, on up to 3 lines. */
 @Composable
 private fun VideoFileBand(p: PlayerState) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.card2).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.card2).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("🎬", fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
-        Text(videoFileName(p), color = C.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(videoFileName(p), color = C.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 
@@ -1946,8 +1948,7 @@ private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) 
             Pill("Style") { openSubtitleFormat(nav) }
             Pill("More sync…") { onPanel(Panel.SYNC_SUB) }
         }
-        Text("Heard the line: press it just after hearing a line, then tap that line in the list — the sync is set and saved for this file.",
-            color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        Box(Modifier.height(10.dp))
     }
 }
 
@@ -2042,52 +2043,51 @@ fun LinePickDialog(onClose: () -> Unit) {
     val shown = if (all.isEmpty()) emptyList() else all.subList(from, (expect + 15).coerceAtMost(all.size))
     var reactOpen by remember { mutableStateOf(false) }
     fun t(ms: Long) = "%d:%02d.%d".format(ms / 60000, (ms / 1000) % 60, (ms / 100) % 10)
-    AlertDialog(onDismissRequest = onClose, containerColor = C.panel, scrollText = false,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
-                    Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    // 2026-12-15 19:46 ("sizes are really and completely stupid, maximise the useful surface"): its own window as big as
+    // the screen allows (sideways too), one slim header row, and the list of lines taking all the rest.
+    val land = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(C.panel)
+            .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
+                    Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                    Text("Which line did you hear?", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Heard at ${t(LinePickUi.heardAt.coerceAtLeast(0))} − ${"%.1f".format(java.util.Locale.US, react / 1000f)} s reaction ›", color = accent(), fontSize = 12.sp,
+                    Text("Which line did you hear?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Heard at ${t(LinePickUi.heardAt.coerceAtLeast(0))} − ${"%.1f".format(java.util.Locale.US, react / 1000f)} s reaction ›   lit: on screen then (sync ${msText(p.spuDelayMs)})",
+                        color = accent(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { reactOpen = !reactOpen }.explain("Reaction time for quick sync"))
                 }
+                SymButton(onClose) { Text("✕", color = C.text, fontSize = 20.sp) }
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (reactOpen) {
-                    Text("Reaction time: ${"%.1f".format(java.util.Locale.US, react / 1000f)} s", color = C.text, fontSize = 13.sp)
-                    ThinSlider(react.toFloat(), { v -> App.instance.store.update { it.copy(settings = it.settings.copy(quickSyncReactMs = (Math.round(v / 100f) * 100).coerceIn(0, 3000))) } },
-                        Modifier.fillMaxWidth(), valueRange = 0f..3000f)
-                }
-                VideoFileBand(p)
-                if (shown.isEmpty()) Text(if (fromFile) "This subtitle has no lines." else "No line of the subtitle inside the video has been shown yet. Let it play a moment, or use the sync panel's steps.",
-                    color = C.muted, fontSize = 13.sp)
-                else {
-                    val ls = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (expect - from - 3).coerceAtLeast(0))
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), state = ls, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(shown.size) { i ->
-                            val c = shown[i]
-                            val lit = from + i == expect
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (lit) accent().copy(alpha = 0.18f) else C.card2)
-                                .then(if (lit) Modifier.border(1.dp, accent(), RoundedCornerShape(10.dp)) else Modifier)
-                                .clickable {
-                                    val d = heard - c.start
-                                    player.setSpuDelay(d); player.saveSpuDelay("file")
-                                    ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) " (a subtitle inside the video can only come later)" else "")
-                                    onClose()
-                                }.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                Text(t(c.start), color = C.muted, fontSize = 11.sp, modifier = Modifier.width(52.dp))
-                                Text(c.text, color = if (lit) accent() else C.text, fontSize = 14.sp)
-                            }
+            if (reactOpen) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Reaction ${"%.1f".format(java.util.Locale.US, react / 1000f)} s", color = C.text, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+                ThinSlider(react.toFloat(), { v -> App.instance.store.update { it.copy(settings = it.settings.copy(quickSyncReactMs = (Math.round(v / 100f) * 100).coerceIn(0, 3000))) } },
+                    Modifier.weight(1f), valueRange = 0f..3000f)
+            }
+            if (shown.isEmpty()) Text(if (fromFile) "This subtitle has no lines." else "No line of the subtitle inside the video has been shown yet. Let it play a moment, or use the sync steps.",
+                color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+            else {
+                val ls = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (expect - from - 3).coerceAtLeast(0))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth().scrollbar(ls), state = ls, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(shown.size) { i ->
+                        val c = shown[i]
+                        val lit = from + i == expect
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (lit) accent().copy(alpha = 0.18f) else C.card2)
+                            .then(if (lit) Modifier.border(1.dp, accent(), RoundedCornerShape(10.dp)) else Modifier)
+                            .clickable {
+                                val d = heard - c.start
+                                player.setSpuDelay(d); player.saveSpuDelay("file")
+                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) " (a subtitle inside the video can only come later)" else "")
+                                onClose()
+                            }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t(c.start), color = C.muted, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(58.dp))
+                            Text(c.text.replace('\n', ' '), color = if (lit) accent() else C.text, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
                         }
                     }
                 }
-                Text("Lit: the line shown then with the sync now (${msText(p.spuDelayMs)}). Scroll for earlier or later lines; tap the one you heard.",
-                    color = C.muted, fontSize = 12.sp)
             }
-        },
-        confirmButton = { STextButton(onClose) { Text("Cancel") } })
+        }
+    }
 }

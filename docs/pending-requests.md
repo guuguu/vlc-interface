@@ -605,3 +605,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.18.0)
 320. **2026-12-15 19:34 — "update the helpers and texts on settings page for video accordingly"**: Settings → Video texts (on-screen buttons size, clock on the video, Bluetooth audio sync) and the helpers (Video, Clock on the video, Order of the player rows, Touch guard, new On screen buttons size and Audio sync (Bluetooth)) and the Help guide's Video chapter describe the tiles and sheets.
     — done (prj007 0.18.0)
+321. **2026-12-15 19:46 — "sizes are really and completely stupid, maximise the useful surface, keep all writings aligned into their boxes properly and so on, check everything"** (screenshot: "Which line did you hear?" sideways, the list squeezed to half a line).
+    - "Which line did you hear?": its own window, 92–95 % of the screen (sideways too), one slim header row (▶/❚❚, title, "Heard at … reaction ›" with the lit-line note, ✕), the list of lines taking all the rest, with a scrollbar; each line one row (time, text), centred in its box, the lines' breaks joined. The video's file name left out here (it's in the Subtitles sheet and the chooser).
+    - Subtitle chooser: never taller than the screen; its list takes the room left and scrolls (sideways it was cut).
+    - Subtitles sheet: the long explanation under the buttons taken out; the file-name band centred, its text kept inside.
+    — done, not built (waits for "prj007 full apk")
