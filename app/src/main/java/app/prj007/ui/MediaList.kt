@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -127,6 +128,8 @@ private sealed interface Row0 {
     data class Song(val e: Entry, val multiDisc: Boolean) : Row0
     data class Video(val e: Entry) : Row0
     data class Sub(val e: Entry) : Row0
+    /** A heading over the folders, the videos and the subtitles (video browsing, request 318). */
+    data class Section(val title: String) : Row0
 }
 
 /**
@@ -159,13 +162,20 @@ fun MediaList(
     val list = remember(entries, kind, hidden) { (entries ?: emptyList()).filter { (it.isDir || (if (kind == "video") it.isVideo else it.isAudio) ||
         (onSubtitle != null && (app.prj007.sources.media.SubtitleFiles.isSub(it.name) || app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name)))) && it.uri !in hidden } }
     val groups = remember(list) { MusicLibrary.group(list, folderName) }
+    // Videos' watched positions (request 318: the bar under each video).
+    val recentList = App.instance.store.state.collectAsState().value.recent
+    val resumes = remember(recentList) { recentList.associateBy { it.uri } }
     val order = remember(list) { MusicLibrary.playOrder(list, folderName) }
     val rows = remember(list) {
         buildList<Row0> {
-            list.filter { it.isDir }.forEach { add(Row0.Dir(it)) }
+            // Video browsing (request 318): Folders · n, Videos · n, Subtitles · n, each under its heading.
+            val heads = kind == "video"
+            list.filter { it.isDir }.also { d -> if (heads && d.isNotEmpty()) add(Row0.Section("Folders · ${d.size}")) }.forEach { add(Row0.Dir(it)) }
             groups.forEach { g -> add(Row0.Header(g)); g.entries.forEach { add(Row0.Song(it, g.multiDisc)) } }
-            list.filter { it.isVideo }.forEach { add(Row0.Video(it)) }
+            list.filter { it.isVideo }.also { v -> if (heads && v.isNotEmpty()) add(Row0.Section("Videos · ${v.size}")) }.forEach { add(Row0.Video(it)) }
             if (onSubtitle != null) {
+                val nSubs = list.count { !it.isDir && (app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name) || app.prj007.sources.media.SubtitleFiles.isSub(it.name)) }
+                if (heads && nSubs > 0) add(Row0.Section("Subtitles · $nSubs"))
                 // This season's archives first, then the subtitle files.
                 val season = App.instance.player.state.value.item?.let { app.prj007.player.Episodes.parse(Uri.decode(it.uri.substringAfterLast('/')))?.season }
                 list.filter { !it.isDir && app.prj007.sources.media.SubtitleFiles.isSeasonArchive(it.name) }
@@ -274,7 +284,7 @@ fun MediaList(
         else -> LazyColumn(Modifier.fillMaxSize().scrollbar(state).padding(horizontal = 16.dp), state = state) {
             // Long folders: "Jump to…" pinned on top (each letter: the first matching name).
             if (rows.size > 20) stickyHeader {
-                JumpToBox(state, rows.map { r -> when (r) { is Row0.Dir -> r.e.name; is Row0.Song -> r.e.name; is Row0.Video -> r.e.name; is Row0.Sub -> r.e.name; is Row0.Header -> "" } },
+                JumpToBox(state, rows.map { r -> when (r) { is Row0.Dir -> r.e.name; is Row0.Song -> r.e.name; is Row0.Video -> r.e.name; is Row0.Sub -> r.e.name; is Row0.Header -> ""; is Row0.Section -> "" } },
                     offset = 1 + (if (selected.isNotEmpty()) 1 else 0) + (if (order.size > 1 && selected.isEmpty()) 1 else 0))
             }
             // Play the whole folder (its audio + video files, album order) in order or at random.
@@ -323,6 +333,7 @@ fun MediaList(
             }
             items(rows) { r ->
                 when (r) {
+                    is Row0.Section -> SectionTitle(r.title, Modifier.padding(top = 8.dp, start = 4.dp))
                     is Row0.Dir -> Row(Modifier.fillMaxWidth().heightIn(min = lrDp(56)).clip(RoundedCornerShape(8.dp))
                         .background(if (r.e.uri in selected) accent().copy(alpha = 0.18f) else Color.Transparent)
                         .combinedClickable(onClick = { if (selected.isNotEmpty()) toggle(r.e) else onOpenDir(r.e) }, onLongClick = { if (selected.isNotEmpty()) quickFromSelection() else menuFor = r.e }),
@@ -394,6 +405,7 @@ fun MediaList(
                             Text(if (app.prj007.sources.media.SubtitleFiles.isZip(r.e.name)) "Season ${app.prj007.sources.media.SubtitleFiles.seasonOf(r.e.name)} subtitles archive · tap to pick one"
                                 else "Subtitles · tap to use with the video playing", color = C.muted, fontSize = 12.sp)
                         }
+                        Text("Use", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp))
                     }
                     is Row0.Video -> {
                         val e = r.e
@@ -405,6 +417,12 @@ fun MediaList(
                                 MarqueeText(e.name, C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = if (e.isVideo) "videos" else "folders")
                                 val meta = listOfNotNull(if (e.durationMs > 0) fmtTime(e.durationMs) else null, if (e.size > 0) "%.0f MB".format(e.size / 1e6) else null).joinToString(" · ")
                                 if (meta.isNotEmpty()) Text(meta, color = C.muted, fontSize = 12.sp)
+                                // How far it was watched (request 318): a thin bar under the name.
+                                resumes[e.uri]?.takeIf { it.length > 0 && it.position > 0 }?.let { r0 ->
+                                    Box(Modifier.padding(top = 3.dp, end = 8.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(C.line)) {
+                                        Box(Modifier.fillMaxWidth((r0.position.toFloat() / r0.length).coerceIn(0f, 1f)).fillMaxHeight().background(accent()))
+                                    }
+                                }
                             }
                             // The common file menu (same on every page) + Select, Remove from this list, Delete file.
                             Box { if (menuFor == e) FileMenu(nav, MusicLibrary.toPlayItem(e, source, folderKey), true, { menuFor = null }, FileMenuExtras(

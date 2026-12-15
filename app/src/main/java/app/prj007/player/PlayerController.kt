@@ -581,6 +581,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
         override fun m3Cues(text: String) {
             if (!m3Active) return
             embeddedCue = text
+            // Lines seen so far of a subtitle inside the video, for "Which line did you hear?" (request 318).
+            if (text.isNotEmpty() && embeddedSeen.lastOrNull()?.text != text) {
+                val t = eTime
+                synchronized(embeddedSeen) { embeddedSeen += app.prj007.player.Subs007.Cue(t, t, text); if (embeddedSeen.size > 3000) embeddedSeen.removeAt(0) }
+            }
             // Subtitles inside the video, shown later by the subtitle delay (a negative delay can't show them earlier).
             val d = _state.value.spuDelayMs
             if (d > 0) main.postDelayed({ if (embeddedCue == text) showSubs() }, d) else showSubs()
@@ -2687,7 +2692,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         scaleFor = item.uri
         tracksRestored = false; audioRestored = false; spuRestored = false
         rawVideoW = 0; rawVideoH = 0; videoPar = 1f
-        subFiles.clear(); subTrack = null; embeddedCue = ""
+        subFiles.clear(); subTrack = null; embeddedCue = ""; synchronized(embeddedSeen) { embeddedSeen.clear() }
         // Hue / saturation / bright areas and the Rotate button: the TextureView (turnable, colourable) when needed.
         pictureFilterOn = !pictureNeutral(ps.pictureHue, ps.pictureSat) || ps.pictureHighlights > 0.01f
         videoRot = (VideoAuto.int(item.uri, "rot") ?: 0).let { ((it % 360) + 360) % 360 }
@@ -2918,6 +2923,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private var subTrack: Subs007.Track? = null
     /** The text of the subtitle track inside the video showing now. */
     private var embeddedCue = ""
+    /** Lines of the subtitle inside the video already shown, with the time each came (request 318). */
+    private val embeddedSeen = ArrayList<Subs007.Cue>()
+    /** The subtitle lines to pick from ("Which line did you hear?", request 318): a subtitle file's every line, or the
+     *  lines of the one inside the video shown so far. Second: true when they're a file's (all of them). */
+    fun subLines(): Pair<List<Subs007.Cue>, Boolean> = subTrack?.let { it.cues to true } ?: (synchronized(embeddedSeen) { embeddedSeen.toList() } to false)
+    /** The video's playing time now (ms). */
+    fun nowMs(): Long = eTime
 
     /** [select] false: only added as a choice (subtitles found in subfolders), not switched on. */
     fun addSubtitleFile(uri: Uri, keep: Boolean = false, select: Boolean = true) {

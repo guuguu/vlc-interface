@@ -232,12 +232,14 @@ fun playerRowOrderAll(s: app.prj007.data.Settings, radio: Boolean): List<String>
 }
 
 /** Video player upright: the rows under the picture (2026-11-21 15:42), in Look → "Order of the player rows" → Video. */
-val PLAYER_VIDEO_ROWS = listOf("title", "playing", "subs", "picture", "files", "format", "notif", "upnext")
-val VIDEO_ROW_NAMES = mapOf("title" to "Title", "playing" to "Play buttons (⏮ −10 ▶ +10 ⏭)", "subs" to "Subs/Change, Subs/Sync, Audio/Sync", "picture" to "Hue/Sat, Subs/Format, speed",
-    "files" to "Browse", "format" to "Format, Rotate", "notif" to "Notifications", "upnext" to "Queue box (Up next)")
+// 2026-12-15 19:20 (request 318, option A): the old button lines (Subs, Picture, Browse, Format) became two rows of tiles
+// like the song player's — Subtitles / Sound / Picture and Speed / Browse / Find — plus the Equaliser row of the other players.
+val PLAYER_VIDEO_ROWS = listOf("title", "playing", "tiles", "tools", "eq", "notif", "upnext")
+val VIDEO_ROW_NAMES = mapOf("title" to "Title", "playing" to "Play buttons (⏮ −10 ▶ +10 ⏭) and Sleep", "tiles" to "Subtitles, Sound, Picture",
+    "tools" to "Speed, Browse, Find", "eq" to "Equaliser profile", "notif" to "Notifications", "upnext" to "Queue box (Up next)")
 
 /** Song rows → the video rows that match them. */
-private val SONG_TO_VIDEO_ROW = mapOf("title" to "title", "buttons" to "playing", "upnext" to "upnext")
+private val SONG_TO_VIDEO_ROW = mapOf("title" to "title", "buttons" to "playing", "eq" to "eq", "notif" to "notif", "upnext" to "upnext")
 
 /** The video order with its rows matching [songOrder] put in that order, in the slots they had; the others stay. */
 fun videoRowsLike(songOrder: List<String>, video: List<String>): List<String> {
@@ -248,7 +250,9 @@ fun videoRowsLike(songOrder: List<String>, video: List<String>): List<String> {
 
 fun videoRowOrder(s: app.prj007.data.Settings): List<String> {
     // The old single "sound" row (before 16:46) is now two lines, kept in its place.
-    val saved = s.rowOrderVideo.flatMap { if (it == "sound") listOf("subs", "picture") else listOf(it) }.filter { it in PLAYER_VIDEO_ROWS }
+    // Request 318: the old lines' places go to the tile rows (Subs line → Subtitles / Sound / Picture, Picture line → Speed / Browse / Find).
+    val saved = s.rowOrderVideo.flatMap { when (it) { "sound" -> listOf("tiles", "tools"); "subs" -> listOf("tiles"); "picture" -> listOf("tools"); "files", "format" -> emptyList(); else -> listOf(it) } }
+        .distinct().filter { it in PLAYER_VIDEO_ROWS }
     return saved + PLAYER_VIDEO_ROWS.filter { it !in saved }
 }
 

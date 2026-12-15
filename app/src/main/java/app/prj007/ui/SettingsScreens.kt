@@ -401,6 +401,9 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     }
                 }
                 ToggleRow("Auto-download missing subtitles", "When a movie has none in your languages", s.autoDownloadSubs) { set(s.copy(autoDownloadSubs = it)) }
+                // "Which line did you hear?" (request 318): the time taken off the moment Heard the line was pressed.
+                ValueSlider("Reaction time for quick sync", "Taken off the moment you press Heard the line: the line had already started",
+                    "%.1f s".format(java.util.Locale.US, s.quickSyncReactMs / 1000f), s.quickSyncReactMs / 100, 0..30, 1) { v -> set(s.copy(quickSyncReactMs = v * 100)) }
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                     // Helper: how to get the account, the API key and what username / password are for.
                     var osHelp by remember { mutableStateOf(false) }

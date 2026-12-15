@@ -502,15 +502,18 @@ fun FolderScreen(nav: Navigator, folder: LocalFolder, highlight: String, video: 
     }
     val title = if (folder.relativePath.isEmpty()) (if (folder.volume == android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY) "Phone" else "SD card") else folder.name
     Column(Modifier.fillMaxSize()) {
-        BackHeader(title, nav, folder.relativePath.ifEmpty { "Top of the storage" })
-        // Up one level, as far as the top of the phone's storage; and every other place (phone, SD card, LAN, Internet).
+        // From the video player (request 318): ▶ back to the video in the header.
+        BackHeader(title, nav, folder.relativePath.ifEmpty { "Top of the storage" }) { if (video) SymButton({ nav.backToPlayer() }) { Text("▶", color = accent(), fontSize = 22.sp) } }
+        // The place and the path (request 318): the storage's top, then every folder down to this one, each a tap away.
         val rel = folder.relativePath.trimEnd('/')
-        val up: (() -> Unit)? = if (rel.isEmpty()) null else ({
-            val pr = rel.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-            nav.replace(Screen.Folder(LocalFolder("${folder.volume}:$pr", pr.trimEnd('/').substringAfterLast('/').ifEmpty { title }, pr, 0, folder.volume), "", video))
-        })
-        PlacesBar(nav, up, if (rel.contains('/')) rel.substringBeforeLast('/').substringAfterLast('/') else if (rel.isEmpty()) "" else "Top of the storage", video,
-            current = "vol:" + folder.volume)
+        val root = if (folder.volume == android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY) "Phone" else "SD card"
+        val segs = if (rel.isEmpty()) emptyList() else rel.split('/')
+        val crumbs = listOf<Pair<String, (() -> Unit)?>>(root to { nav.replace(Screen.Folder(LocalFolder("${folder.volume}:", root, "", 0, folder.volume), "", video)) }) +
+            segs.mapIndexed { i, n -> n to {
+                val pr = segs.take(i + 1).joinToString("/") + "/"
+                nav.replace(Screen.Folder(LocalFolder("${folder.volume}:$pr", n, pr, 0, folder.volume), "", video))
+            } }
+        PathBar(nav, video, "vol:" + folder.volume, crumbs)
         if (video) SubZipPickDialog(nav)
         Box(Modifier.weight(1f)) {
             MediaList(nav, files, "", folder.name.removeSuffix(" (SD card)"), null, "local:${folder.volume}:${folder.relativePath}",
@@ -524,7 +527,8 @@ fun FolderScreen(nav: Navigator, folder: LocalFolder, highlight: String, video: 
                 kindOverride = if (video) "video" else null,
                 onSubtitle = if (!video) null else ({ e -> useSubtitle(nav, ctx, scope, null, e) }))
         }
-        BottomBar(nav, current = 0)
+        // From the video player: no bottom bar (▶ in the header goes back to the video, request 318).
+        if (!video) BottomBar(nav, current = 0)
     }
 }
 
@@ -625,6 +629,67 @@ fun PlacesBar(nav: Navigator, onUp: (() -> Unit)?, upName: String, video: Boolea
                 // Only places that answer can be opened; still checking: shown dim. The one being browsed is always shown.
                 if (ok != false || here) chip((if (s.zone == app.prj007.data.Zone.LAN) "🏠 " else "🌐 ") + s.name.ifBlank { s.host }, ok == true || here, here) {
                     nav.replace(Screen.Browse(s.id, Urls.forSource(s), s.name.ifBlank { s.host }, "", video))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Top of a folder page (2026-12-15 19:20, request 318, browse option 1): the place being browsed on a button that
+ * lists every other place (phone, SD card, the LAN / Internet locations that answer now), and under it the path —
+ * every level a tap away, the folder shown lit. Replaces the big "⬆ Up one level" and the sideways row of places.
+ */
+@Composable
+fun PathBar(nav: Navigator, video: Boolean, current: String, crumbs: List<Pair<String, (() -> Unit)?>>) {
+    val st by App.instance.store.state.collectAsState()
+    val ctx = LocalContext.current
+    val srcs = remember(st.sources) { st.sources.filter { it.proto != "m3u" && it.proto != "upnp" } }
+    val up = remember { mutableStateMapOf<String, Boolean>() }
+    LaunchedEffect(srcs) { srcs.forEach { s -> launch { up[s.id] = PlacesReach.check(s) } } }
+    var sd by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        sd = try { InternalSource.folders(ctx, all = true).map { it.volume }.firstOrNull { it != android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY } } catch (_: Exception) { null }
+    }
+    fun local(vol: String, name: String) = Screen.Folder(LocalFolder("$vol:", name, "", 0, vol), "", video)
+    val primary = android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY
+    val here = when {
+        current == "vol:$primary" -> "📱 Phone"
+        current.startsWith("vol:") -> "💾 SD card"
+        else -> srcs.firstOrNull { "src:" + it.id == current }?.let { (if (it.zone == app.prj007.data.Zone.LAN) "🏠 " else "🌐 ") + it.name.ifBlank { it.host } } ?: "Places"
+    }
+    var menu by remember { mutableStateOf(false) }
+    val a = accent()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box {
+            Row(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, a, RoundedCornerShape(12.dp)).clickable { menu = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(here, color = a, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("  ▾", color = a, fontSize = 14.sp)
+            }
+            SDropdownMenu(menu, { menu = false }) {
+                SMenuItem({ Text("📱 Phone") }, { menu = false; nav.replace(local(primary, "Phone")) })
+                sd?.let { v -> SMenuItem({ Text("💾 SD card") }, { menu = false; nav.replace(local(v, "SD card")) }) }
+                srcs.forEach { s ->
+                    val ok = up[s.id]
+                    // Only places that answer can be opened; still checking: shown, dim.
+                    if (ok != false) SMenuItem({ Text((if (s.zone == app.prj007.data.Zone.LAN) "🏠 " else "🌐 ") + s.name.ifBlank { s.host }, color = if (ok == true) C.text else C.muted) },
+                        { menu = false; nav.replace(Screen.Browse(s.id, Urls.forSource(s), s.name.ifBlank { s.host }, "", video)) }, enabled = ok == true)
+                }
+            }
+        }
+        if (crumbs.isNotEmpty()) {
+            val hs = rememberScrollState()
+            // The folder shown at the right end, in view.
+            LaunchedEffect(crumbs.size) { hs.scrollTo(hs.maxValue) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(hs), verticalAlignment = Alignment.CenterVertically) {
+                crumbs.forEachIndexed { i, (name, go) ->
+                    val last = i == crumbs.lastIndex
+                    if (i > 0) Text("›", color = C.muted, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).btnLook(if (last) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp))
+                        .then(if (go != null && !last) Modifier.clickable { go() } else Modifier).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(name, color = if (last) onAccent(a) else C.text, fontSize = 13.sp, maxLines = 1, fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal)
+                    }
                 }
             }
         }
@@ -968,6 +1033,8 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
     }
     Column(Modifier.fillMaxSize()) {
         BackHeader(b.title, nav, if (scanning) "Reading tags…" else b.uri) {
+            // From the video player (request 318): ▶ back to the video.
+            if (b.video) SymButton({ nav.backToPlayer() }) { Text("▶", color = accent(), fontSize = 22.sp) }
             if (src != null) {
                 val path = android.net.Uri.decode(b.uri.substringAfter("://").substringAfter('/', "")).let { "/" + it.trimEnd('/') }
                 val pinned = src.pins.contains(path)
@@ -999,9 +1066,17 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
         val hostEnd = b.uri.indexOf('/', b.uri.indexOf("://") + 3)
         val parent = if (hostEnd < 0 || b.uri.substring(hostEnd).trim('/').isEmpty()) null else Urls.parent(b.uri)
         val ctxS = LocalContext.current; val scopeS = rememberCoroutineScope()
-        PlacesBar(nav, parent?.let { p -> { nav.replace(Screen.Browse(b.sourceId, p, Urls.nameOf(p).let { n -> if (p.substring(hostEnd).trim('/').isEmpty()) src?.name ?: n else n }, "", b.video)) } },
-            parent?.let { p -> if (p.substring(hostEnd).trim('/').isEmpty()) (src?.name ?: Urls.hostOnly(p)) + " (server)" else Urls.nameOf(p) } ?: "", b.video,
-            current = "src:" + b.sourceId)
+        // The place and the path (request 318): the server itself (its shares), then every folder down to this one.
+        val crumbs = if (hostEnd < 0) emptyList() else {
+            val base = b.uri.substring(0, hostEnd)
+            val segs = b.uri.substring(hostEnd).trim('/').split('/').filter { it.isNotEmpty() }
+            listOf<Pair<String, (() -> Unit)?>>((src?.name ?: Urls.hostOnly(b.uri)) to { nav.replace(Screen.Browse(b.sourceId, "$base/", src?.name ?: Urls.hostOnly(b.uri), "", b.video)) }) +
+                segs.mapIndexed { i, sg -> android.net.Uri.decode(sg) to {
+                    val u = base + "/" + segs.take(i + 1).joinToString("/") + "/"
+                    nav.replace(Screen.Browse(b.sourceId, u, android.net.Uri.decode(sg), "", b.video))
+                } }
+        }
+        PathBar(nav, b.video, "src:" + b.sourceId, crumbs)
         if (b.video) SubZipPickDialog(nav)
         Box(Modifier.weight(1f)) {
             MediaList(nav, entries, error, Urls.nameOf(b.uri), src, b.uri, Origin("folder", b.sourceId, b.uri, b.title),
@@ -1010,7 +1085,7 @@ fun BrowseScreen(nav: Navigator, b: Screen.Browse) {
                 kindOverride = if (b.video) "video" else null,
                 onSubtitle = if (!b.video) null else ({ e -> useSubtitle(nav, ctxS, scopeS, src, e) }))
         }
-        BottomBar(nav, current = 0)
+        if (!b.video) BottomBar(nav, current = 0)
     }
 }
 

@@ -107,7 +107,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import app.prj007.util.fmtTime
 import app.prj007.player.setAppVolume
 
-private enum class Panel { NONE, TRACKS, DOWNLOAD, STYLE, SYNC_SUB, SYNC_AUDIO, PICTURE }
+// SUBS / SOUND / PICT (request 318): the sheets of the Subtitles, Sound and Picture tiles.
+private enum class Panel { NONE, TRACKS, DOWNLOAD, STYLE, SYNC_SUB, SYNC_AUDIO, PICTURE, SUBS, SOUND, PICT }
 
 /** The "Audio sync" bar is open (from its button on the video player). */
 private object AudioSyncUi {
@@ -152,6 +153,8 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     var controls by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var scaleIdx by remember { mutableIntStateOf(scales.indexOfFirst { it.first == player.scale }.coerceAtLeast(0)) }
+    // A format picked in the Picture sheet (request 318).
+    val scaleTo: (Int) -> Unit = { i -> scaleIdx = i; player.setScale(scales[i].first) }
     // Each video opens with the picture format kept for it.
     LaunchedEffect(p.item?.uri) { kotlinx.coroutines.delay(100); scaleIdx = scales.indexOfFirst { it.first == player.scale }.coerceAtLeast(0) }
     // One video view for the whole player screen: it moves between the portrait and landscape layouts
@@ -249,6 +252,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
     if (SubBrowseUi.open) SubtitleBrowseDialog(onPicked = { panel = Panel.NONE }) { SubBrowseUi.open = false }
     // Find a video (08:13): the queue, the phone's videos and the indexed network videos.
     if (VideoFindUi.open) JumpDialog(nav = nav, videos = true) { VideoFindUi.open = false }
+    if (LinePickUi.heardAt >= 0) LinePickDialog { LinePickUi.heardAt = -1L }
     if (SubChoiceUi.open) SubtitleChoiceDialog(p, onPick = { id -> player.selectSpu(id); SubChoiceUi.open = false }) { SubChoiceUi.open = false }
 
     // Auto-download subtitles when nothing in the preferred languages is present.
@@ -382,24 +386,28 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
             // Picture fills the screen; controls and panels sit on top of it.
             if (controls && panel == Panel.NONE) Box(if (headerOn) Modifier.fillMaxSize().safeDrawingPadding().padding(top = headerDp) else Modifier.fillMaxSize()) {
                 ControlsOverlay(p, nav, openOutput, locked, scales[scaleIdx].second + "\u0000" + scales[(scaleIdx + 1) % scales.size].second,
-                onLock = { locked = !locked }, onPanel = { panel = Panel.TRACKS }, onPicture = { panel = Panel.PICTURE },
+                onLock = { locked = !locked }, onPanel = { panel = Panel.SUBS }, onPicture = { panel = Panel.PICT },
                 onScale = { scaleIdx = (scaleIdx + 1) % scales.size; player.setScale(scales[scaleIdx].first); toast = scales[scaleIdx].second },
-                onRotate = { rotate(activity, landscape) }, onPip = { MainActivity.instance?.enterPip() }, onTouch = { touchTick++ }) }
+                onRotate = { rotate(activity, landscape) }, onPip = { MainActivity.instance?.enterPip() }, onTouch = { touchTick++ }, openPanel = { panel = it }) }
             if (AudioSyncUi.open) AudioSyncBar { AudioSyncUi.open = false }
             when (panel) {
                 // Hue & saturation over the full-screen picture: a slim bar at the bottom, nothing darkened,
                 // so most of the picture stays visible and shows the real effect.
                 Panel.PICTURE -> PictureBar(onClose = { panel = Panel.NONE })
-                Panel.TRACKS, Panel.DOWNLOAD, Panel.STYLE -> SidePanel(landscape, onClose = { panel = Panel.NONE },
-                    // Back: one step (Download → Audio & subtitles → video), for going back and forth (21:09).
-                    onBack = { panel = if (panel == Panel.TRACKS) Panel.NONE else Panel.TRACKS }) {
-                    PanelContent(panel, p, nav, onPanel = { panel = it })
+                Panel.TRACKS, Panel.DOWNLOAD, Panel.STYLE, Panel.SUBS -> SidePanel(landscape, onClose = { panel = Panel.NONE },
+                    // Back: one step (Download → Subtitles → video), for going back and forth (21:09).
+                    onBack = { panel = if (panel == Panel.DOWNLOAD || panel == Panel.STYLE) Panel.SUBS else Panel.NONE }, title = panelTitle(panel)) {
+                    PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
+                }
+                // Sound and Picture (request 318): the picture not darkened — the lips and the colours stay in view.
+                Panel.SOUND, Panel.PICT -> SidePanel(landscape, onClose = { panel = Panel.NONE }, dim = false, title = panelTitle(panel)) {
+                    PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
                 }
                 Panel.SYNC_SUB, Panel.SYNC_AUDIO -> OverlaySync(panel == Panel.SYNC_SUB, p, st.settings.syncPanelOpacity) { panel = Panel.NONE }   // done: back to the video
                 else -> {}
             }
             // Sideways: the system buttons in a bar that slides down over the picture (17:06).
-            if (landscape && !inPip && panel == Panel.NONE) VideoTopBar(p, nav, locked, onLock = { locked = !locked })
+            if (landscape && !inPip && panel == Panel.NONE) VideoTopBar(p, nav, locked, onLock = { locked = !locked }, openOutput = openOutput)
         } else {
             // Phone upright with a widescreen video: video on top, everything else below it.
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -420,14 +428,14 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
                                 syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SYNC_AUDIO }) { panel = Panel.NONE }   // done: back to the video
                                 panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.panel)) {
                                     Row(Modifier.fillMaxWidth().padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        SymButton({ panel = if (panel == Panel.TRACKS || panel == Panel.PICTURE) Panel.NONE else Panel.TRACKS }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
-                                        Text(when (panel) { Panel.DOWNLOAD -> "Download subtitles"; Panel.STYLE -> "Subtitle style"; Panel.PICTURE -> "Picture colour"; else -> "Audio & subtitles" },
+                                        SymButton({ panel = if (panel == Panel.DOWNLOAD || panel == Panel.STYLE) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
+                                        Text(panelTitle(panel),
                                             color = C.text, fontSize = (17 * btnScale()).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
                                         SymButton({ panel = Panel.NONE }) { Text("✕", color = C.text, fontSize = 28.sp) }
                                     }
-                                    PanelContent(panel, p, nav, onPanel = { panel = it })
+                                    PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
                                 }
-                                else -> PortraitIdle(p, nav, showList = !videoPortrait, onPanel = { panel = Panel.TRACKS }, onOutput = openOutput, onPicture = { panel = Panel.PICTURE },
+                                else -> PortraitIdle(p, nav, showList = !videoPortrait, onPanel = { panel = Panel.SUBS }, onOutput = openOutput, onPicture = { panel = Panel.PICT }, openPanel = { panel = it },
                                     scaleLabel = scales[scaleIdx].second + "\u0000" + scales[(scaleIdx + 1) % scales.size].second,
                                     onScale = { scaleIdx = (scaleIdx + 1) % scales.size; player.setScale(scales[scaleIdx].first); toast = scales[scaleIdx].second },
                                     onRotate = { rotate(activity, landscape) }, onPip = { MainActivity.instance?.enterPip() })
@@ -583,7 +591,7 @@ private fun GestureLayer(
 private fun BoxScope.ControlsOverlay(
     p: PlayerState, nav: Navigator, openOutput: () -> Unit, locked: Boolean, scaleLabel: String,
     onLock: () -> Unit, onPanel: () -> Unit, onPicture: () -> Unit, onScale: () -> Unit, onRotate: () -> Unit, onPip: () -> Unit,
-    onTouch: () -> Unit, compact: Boolean = false,
+    onTouch: () -> Unit, compact: Boolean = false, openPanel: (Panel) -> Unit = {},
 ) {
     // Never overlapping: on a short video area (wide films with the phone upright) the controls get smaller
     // so the top bar, the centre buttons and the bottom row always have room.
@@ -591,7 +599,7 @@ private fun BoxScope.ControlsOverlay(
         val k = btnScale()
         val fit = if (compact) (maxHeight.value - 40f) / 164f else (maxHeight.value - 110f) / 200f
         CompositionLocalProvider(LocalBtnScale provides minOf(k, fit).coerceAtLeast(0.4f)) {
-            ControlsOverlayBody(p, nav, openOutput, locked, scaleLabel, onLock, onPanel, onPicture, onScale, onRotate, onPip, onTouch, compact)
+            ControlsOverlayBody(p, nav, openOutput, locked, scaleLabel, onLock, onPanel, onPicture, onScale, onRotate, onPip, onTouch, compact, openPanel)
         }
     }
 }
@@ -600,7 +608,7 @@ private fun BoxScope.ControlsOverlay(
 private fun BoxScope.ControlsOverlayBody(
     p: PlayerState, nav: Navigator, openOutput: () -> Unit, locked: Boolean, scaleLabel: String,
     onLock: () -> Unit, onPanel: () -> Unit, onPicture: () -> Unit, onScale: () -> Unit, onRotate: () -> Unit, onPip: () -> Unit,
-    onTouch: () -> Unit, compact: Boolean,
+    onTouch: () -> Unit, compact: Boolean, openPanel: (Panel) -> Unit = {},
 ) {
     val player = App.instance.player
     val ks = btnScale()
@@ -632,17 +640,10 @@ private fun BoxScope.ControlsOverlayBody(
         // Upright: back, home, lock, settings, Shazam, signs, exit, the other players and the output are in the header
         // bar above the picture (VideoHeader), not on it.
         // Short video area upright (compact): these chips are under the video instead, so nothing overlaps.
-        if (!compact) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OverlayChip("Subs/Change", lit = p.spuTracks.any { it.id >= 0 }) { onTouch(); SubChoiceUi.open = true }
-            OverlayChip("Subs/Sync") { onTouch(); onPanel() }
-            // Browse: the folder the video came from, in the Library (Back returns here).
-            OverlayChip("📂 Browse") { onTouch(); openOrigin(nav, keepStack = true, video = true) }
-            OverlayChip("🔎 Find") { onTouch(); VideoFindUi.open = true }
-            OverlayChip(syncLabel(p.audioDelayMs)) { onTouch(); AudioSyncUi.open = true }
-            // Dedicated button: hue & saturation, straight to the sliders.
-            OverlayChip("Hue/Sat") { onTouch(); onPicture() }
-            OverlayChip("Subs/Format") { onTouch(); openSubtitleFormat(nav) }
-            speedChip()
+        // Request 318: the same two tile rows as under the picture (Subtitles / Sound / Picture, Speed / Browse / Find).
+        if (!compact) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            VideoTilesRow(p, scaleLabel.substringBefore('\u0000')) { onTouch(); openPanel(it) }
+            VideoToolsRow(p, nav)
         }
     }
     }
@@ -667,10 +668,8 @@ private fun BoxScope.ControlsOverlayBody(
     val tallVid = p.videoH > p.videoW && p.videoW > 0
     val landB = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val symSize = maxOf(20 * ks, 22f).sp
+    // Format and Rotate are in the Picture sheet (request 318).
     val bottomItems: @Composable () -> Unit = {
-        FormatControl(scaleLabel, onScale)
-        // Rotate: turns only the film's picture (90° steps) when it was filmed / recorded the wrong way; kept for this file.
-        OverlayChip(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }) { App.instance.player.rotateVideo(); onTouch() }
         if (tallVid && !landB) OverlayChip(if (App.instance.store.current.settings.videoTallFull) "Smaller" else "Full screen") {
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
         Text("⏮", color = Color.White.copy(alpha = if (p.queue.size <= 1) 0.35f else 1f), fontSize = symSize, modifier = Modifier.btnLook(if (p.queue.size <= 1) BtnState.INACTIVE else BtnState.NORMAL).clickable { NextBtn.tapPrev() }.padding(8.dp))
@@ -683,9 +682,7 @@ private fun BoxScope.ControlsOverlayBody(
         if (!landB) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) { bottomItems() }
     } else androidx.compose.foundation.layout.FlowRow(Modifier.align(Alignment.End).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FormatControl(scaleLabel, onScale)
-        // Rotate: turns only the film's picture (90° steps) when it was filmed / recorded the wrong way; kept for this file.
-        OverlayChip(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }) { App.instance.player.rotateVideo(); onTouch() }
+        // Format and Rotate: in the Picture sheet (request 318).
         if (tallVid && !landB) OverlayChip(if (App.instance.store.current.settings.videoTallFull) "Smaller" else "Full screen") {
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
     }
@@ -693,47 +690,9 @@ private fun BoxScope.ControlsOverlayBody(
     // Sideways (17:06 / 17:07): the player buttons in two slim columns against the side edges, spread from under the top
     // bar to above the position bar, all one size, shrunk together when the height is short. No Songs / Radio here.
     val landS = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    if (landS && !compact) {
-        // Left (17:10): the output, Browse, the format, Rotate, speed. Right: the subtitle, sound and picture buttons.
-        val left = listOf(
-            UBtn("📂 Browse", false) { onTouch(); openOrigin(nav, keepStack = true, video = true) },
-            UBtn("🔎 Find", false) { onTouch(); VideoFindUi.open = true },
-            UBtn(scaleLabel.split('\u0000').let { if (it.getOrElse(1) { "" }.isEmpty()) it[0] else "${it[0]} → ${it[1]}" }, false) { onScale(); onTouch() },
-            UBtn(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }, false) { App.instance.player.rotateVideo(); onTouch() },
-            UBtn("${"%.2f".format(p.rate).trimEnd('0').trimEnd('.')}×", false) {
-                val rates = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
-                val i = rates.indexOfFirst { kotlin.math.abs(it - p.rate) < 0.01f }
-                player.setRate(rates[(i + 1) % rates.size]); onTouch() },
-        )
-        val right = listOf(
-            UBtn("Subs/Change", p.spuTracks.any { it.id >= 0 }) { onTouch(); SubChoiceUi.open = true },
-            UBtn("Subs/Sync", false) { onTouch(); onPanel() },
-            UBtn(syncLabel(p.audioDelayMs), false) { onTouch(); AudioSyncUi.open = true },
-            UBtn("Hue/Sat", false) { onTouch(); onPicture() },
-            UBtn("Subs/Format", false) { onTouch(); openSubtitleFormat(nav) },
-        )
-        // Both columns against the side edges with the same small padding, buttons one on another (touching), all one
-        // size: set by Video → "On screen buttons size", never taller than the height shared equally allows.
-        val pct = App.instance.store.state.collectAsState().value.settings.videoBtnPct / 100f
-        val outName = App.instance.output.devices.collectAsState().value.firstOrNull { it.active }?.name ?: "Output"
-        // The columns end above the position bar (it runs under them, edge to edge): they're compressed to the room left.
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize().padding(top = 40.dp, bottom = 62.dp, start = 4.dp, end = 4.dp)) {
-            val n = maxOf(right.size, left.size + 1)
-            val gap = 6f
-            val chipH = minOf(34f * pct, (maxHeight.value - gap * (n - 1)) / n).dp
-            val k = chipH.value / 34f
-            val font = (12f * k).coerceAtLeast(8f).sp
-            val w = (96f * maxOf(k, 0.6f)).dp
-            // Separate rounded buttons with a small gap (the earlier look, 17:15), same size and the same size logic.
-            Column(Modifier.align(Alignment.CenterStart).width(w), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-                SideChip("🔈 $outName", false, chipH, font, w, openOutput, output = true)
-                left.forEach { b -> SideChip(b.label, b.lit, chipH, font, w, b.onClick) }
-            }
-            Column(Modifier.align(Alignment.CenterEnd).width(w), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-                right.forEach { b -> SideChip(b.label, b.lit, chipH, font, w, b.onClick) }
-            }
-        }
-    }
+    // Request 318 (option A, 19:20): three tiles on each side — Subtitles, Sound, Picture on the left; Speed, Browse (with
+    // Find), Sleep on the right — each with its value, the players' button look; the output is in the top bar.
+    if (landS && !compact) VideoSideTiles(p, nav, scaleLabel.substringBefore('\u0000'), openPanel, onTouch)
 }
 
 /** A slim button of the sideways side columns: all the same size, rounded; [lit] highlighted; [output] in the accent edge. */
@@ -921,7 +880,7 @@ private fun RoundBtn(text: String, sizeDp: Int, onClick: () -> Unit) {
 
 @Composable
 private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPanel: () -> Unit, onOutput: () -> Unit, onPicture: () -> Unit = {},
-                         scaleLabel: String = "", onScale: () -> Unit = {}, onRotate: () -> Unit = {}, onPip: () -> Unit = {}) {
+                         scaleLabel: String = "", onScale: () -> Unit = {}, onRotate: () -> Unit = {}, onPip: () -> Unit = {}, openPanel: (Panel) -> Unit = {}) {
     val player = App.instance.player
     val tallVid = p.videoH > p.videoW && p.videoW > 0
     val st by App.instance.store.state.collectAsState()
@@ -945,36 +904,12 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
             UnderBtn("+10") { player.seekBy(10_000) }
             Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { UnderBtn("⏭") { NextBtn.tap() } }
         }
+        // Sleep under play, as on the song / radio players (request 318).
+        Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) { VideoSleepButton() }
         }
-        // The buttons under the picture (16:41): all the same size, linked across their rows (the widest label sets the
-        // width for every one), wrapped in centred rows; when even one doesn't fit the width, all shrink together.
-        val parts = scaleLabel.split('\u0000')
-        // Each line of buttons is one item in Look → "Order of the player rows" (16:46): Subs line and Picture line.
-        val soundBtns = listOf(
-            UBtn("Subs/Change", p.spuTracks.any { it.id >= 0 }) { SubChoiceUi.open = true },   // lit: the video has subtitles (16:38)
-            UBtn("Subs/Sync") { onPanel() },
-            UBtn(syncLabel(p.audioDelayMs)) { AudioSyncUi.open = true },
-            UBtn("Hue/Sat") { onPicture() },
-            UBtn("Subs/Format") { openSubtitleFormat(nav) },
-            UBtn("${"%.2f".format(p.rate).trimEnd('0').trimEnd('.')}×") {
-                val rates = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
-                val i = rates.indexOfFirst { kotlin.math.abs(it - p.rate) < 0.01f }
-                player.setRate(rates[(i + 1) % rates.size])
-            },
-        )
-        val fileBtns = listOf(UBtn("📂 Browse") { openOrigin(nav, keepStack = true, video = true) }, UBtn("🔎 Find") { VideoFindUi.open = true })
-        val formatBtns = listOf(
-            UBtn(if (parts.getOrElse(1) { "" }.isEmpty()) parts[0] else "${parts[0]} → ${parts[1]}") { onScale() },
-            UBtn(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }) { App.instance.player.rotateVideo() },
-        )
-        val cell = underCell((soundBtns + fileBtns + formatBtns).map { it.label })
-        // Subtitles and sound sync; picture, subtitle format and speed.
-        val rowSubs: @Composable () -> Unit = { UnderButtons(soundBtns.take(3), cell) }
-        val rowPicture: @Composable () -> Unit = { UnderButtons(soundBtns.drop(3), cell) }
-        // Files.
-        val rowFiles: @Composable () -> Unit = { UnderButtons(fileBtns, cell) }
-        // Picture format and orientation.
-        val rowFormat: @Composable () -> Unit = { UnderButtons(formatBtns, cell) }
+        // Request 318 (option A): two rows of tiles with their values, like the song player's — each opens its sheet.
+        val rowTiles: @Composable () -> Unit = { VideoTilesRow(p, scaleLabel.substringBefore('\u0000'), openPanel) }
+        val rowTools: @Composable () -> Unit = { VideoToolsRow(p, nav) }
         val rowUpNext: @Composable () -> Unit = {
         // Up next (15:36): exactly like the song player's — "Up next" with "Queue › time left" (opens the whole queue),
         // then the next files (as many as Look → "Up next" count), numbered, gliding names, length; long press: menu.
@@ -1008,21 +943,26 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         }
         // In the order set in Look → "Order of the player rows" → Video.
         for (id in videoRowOrder(st.settings)) when (id) {
-            "title" -> rowTitle(); "playing" -> rowPlaying(); "subs" -> rowSubs(); "picture" -> rowPicture(); "files" -> rowFiles(); "format" -> rowFormat(); "notif" -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NotifButton() }; "upnext" -> rowUpNext()
+            "title" -> rowTitle(); "playing" -> rowPlaying(); "tiles" -> rowTiles(); "tools" -> rowTools(); "eq" -> EqPlayerButton(nav)
+            "notif" -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NotifButton() }; "upnext" -> rowUpNext()
         }
     }
 }
 
 @Composable
-private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Unit)? = null, dim: Boolean = true, title: String = "", content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Color(0x80000000)).clickable(onClick = onClose))
-        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(if (landscape) 0.6f else 1f)
-            .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)).background(C.panel).safeDrawingPadding().padding(8.dp)) {
+        // [dim] false (Sound, Picture, request 318): the picture isn't darkened; a tap on it still closes.
+        Box(Modifier.fillMaxSize().then(if (dim) Modifier.background(Color(0x80000000)) else Modifier).clickable(onClick = onClose))
+        // Not darkened and upright (a tall video full screen): the lower half only, the picture above stays in view.
+        val shape = if (!landscape && !dim) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+        Column((if (!landscape && !dim) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)
+            else Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(if (landscape) (if (dim) 0.6f else 0.52f) else 1f))
+            .clip(shape).background(C.panel).then(if (!dim) Modifier.border(1.dp, accent().copy(alpha = 0.5f), shape) else Modifier).safeDrawingPadding().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Back: one step up (sub-panel → Audio & subtitles → video); ✕ closes.
+                // Back: one step up (sub-panel → Subtitles → video); ✕ closes.
                 SymButton(onBack ?: onClose) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
-                Grow()
+                Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 6.dp))
                 SymButton(onClose) { Text("✕", color = C.text, fontSize = 18.sp) }
             }
             content()
@@ -1031,10 +971,19 @@ private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Un
 }
 
 @Composable
-private fun PanelContent(panel: Panel, p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) {
+private fun panelTitle(panel: Panel) = when (panel) {
+    Panel.DOWNLOAD -> "Download subtitles"; Panel.STYLE -> "Subtitle style"; Panel.PICTURE -> "Picture colour"
+    Panel.SUBS -> "Subtitles"; Panel.SOUND -> "Sound"; Panel.PICT -> "Picture"; else -> "Audio & subtitles"
+}
+
+@Composable
+private fun PanelContent(panel: Panel, p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit, scaleIdx: Int = 0, scaleTo: (Int) -> Unit = {}) {
     when (panel) {
-        // Done: straight to the video; back: one step, to Audio & subtitles (21:09).
-        Panel.DOWNLOAD -> DownloadPanel(p, onDone = { onPanel(Panel.NONE) }) { onPanel(Panel.TRACKS) }
+        // Done: straight to the video; back: one step, to Subtitles (21:09).
+        Panel.DOWNLOAD -> DownloadPanel(p, onDone = { onPanel(Panel.NONE) }) { onPanel(Panel.SUBS) }
+        Panel.SUBS -> SubsSheet(p, nav, onPanel)
+        Panel.SOUND -> SoundSheet(p)
+        Panel.PICT -> PictSheet(scaleIdx, scaleTo) { onPanel(Panel.NONE) }
         Panel.STYLE -> TracksPanel(p, nav, onPanel)
         Panel.PICTURE -> PicturePanel { onPanel(Panel.NONE) }
         else -> TracksPanel(p, nav, onPanel)
@@ -1456,9 +1405,13 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
             SyncBtn("Reset") { set(0) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SyncBtn(if (subs) "1 · Heard the line" else "1 · Saw it", highlight = step1) { q.t1 = System.currentTimeMillis(); step1 = true }
-            SyncBtn(if (subs) "2 · Saw the text" else "2 · Heard it") {
-                if (step1) { set(value - (System.currentTimeMillis() - q.t1)); step1 = false }
+            // Subtitles (request 318): one press, then the line heard is tapped in a list ("Which line did you hear?").
+            if (subs) SyncBtn("Heard the line…", highlight = true) { LinePickUi.start() }
+            else {
+                SyncBtn("1 · Saw it", highlight = step1) { q.t1 = System.currentTimeMillis(); step1 = true }
+                SyncBtn("2 · Heard it") {
+                    if (step1) { set(value - (System.currentTimeMillis() - q.t1)); step1 = false }
+                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1681,7 +1634,9 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.panel).padding(vertical = 12.dp)) {
             Text("Subtitles", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.anchor("Subtitles").padding(horizontal = 20.dp, vertical = 6.dp))
-            Text(if (tracks.isEmpty()) "No subtitles in this video yet (download or add one in Subs/Sync)." else "This video has subtitles. Choose one:",
+            // The video's file name (19:12, request 318), to compare with the subtitle files' names.
+            Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { VideoFileBand(p) }
+            Text(if (tracks.isEmpty()) "No subtitles in this video yet (download or add one with the Subtitles button)." else "This video has subtitles. Choose one:",
                 color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
             Column(Modifier.heightIn(max = 420.dp).vScroll().padding(top = 8.dp)) {
                 (listOf(Track(-1, "Off")) + tracks).forEach { t ->
@@ -1866,7 +1821,7 @@ private object TopBarUi {
  * controls are shown) and hides itself 3 s after the last touch — then only a thin handle shows at the top edge.
  */
 @Composable
-private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean, onLock: () -> Unit) {
+private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean, onLock: () -> Unit, openOutput: () -> Unit = {}) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val until = TopBarUi.until
     LaunchedEffect(until) { now = System.currentTimeMillis(); if (until > now) { delay(until - now); now = System.currentTimeMillis() } }
@@ -1886,8 +1841,13 @@ private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean
             FitRow(Modifier.fillMaxWidth(), minGap = 6.dp) {
                 SymButton({ nav.back() }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 HomeButton(nav, Color.White)
-                MarqueeText(p.item?.title ?: "", Color.White, Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = "player")
+                // The video's file name, gliding on while the bar is shown (19:22, request 318).
+                MarqueeText(videoFileName(p), Color.White, Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = "player")
                 SymButton(onLock) { SymIcon(Icons.Filled.Lock, "Lock controls", tint = Color.White) }
+                // The output (it was the first button of the left column, request 318).
+                val outName = App.instance.output.devices.collectAsState().value.firstOrNull { it.active }?.name ?: "Output"
+                Text(outName, color = accent(), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp).clip(RoundedCornerShape(8.dp)).clickable { openOutput() }.padding(horizontal = 6.dp, vertical = 4.dp))
                 SymButton({ nav.go(Screen.SettingsGroup("video")) }) { SymIcon(Icons.Filled.Settings, "Video settings", tint = Color.White) }
                 ShazamButton(Color.White)
                 BackgroundWorkButton()
@@ -1951,4 +1911,319 @@ class RotatingFrame(ctx: android.content.Context) : android.widget.FrameLayout(c
         c.pivotX = cw / 2f; c.pivotY = ch / 2f
         c.rotation = rot.toFloat()
     }
+}
+
+// ======================================================================= video player, option A (request 318)
+// 2026-12-15 19:20 / 19:25: the player's buttons as tiles with their values, like the song player's (Random, Repeat,
+// RGain), each opening one sheet with everything of its subject; sideways the same tiles, three on each side.
+
+/** Short name of a subtitle / audio track: the language code of a file ("Movie.es.srt" → ES), else its first word. */
+private fun shortTrack(name: String): String {
+    Regex("""[._-]([A-Za-z]{2,3})(?:[._-](?:forced|sdh|hi|cc))?\.(?:srt|ass|ssa|vtt|sub)$""", RegexOption.IGNORE_CASE).find(name)?.let { return it.groupValues[1].uppercase() }
+    val w = name.trim().split(' ', '·', '(', '[', ',').firstOrNull { it.isNotBlank() } ?: name
+    return if (w.length <= 3) w.uppercase() else w.take(10)
+}
+
+private fun msText(ms: Long) = (if (ms >= 0) "+" else "−") + "%.2f".format(java.util.Locale.US, kotlin.math.abs(ms) / 1000f) + " s"
+
+internal fun subsValue(p: PlayerState): String {
+    val t = p.spuTracks.firstOrNull { it.id == p.spuTrack && it.id >= 0 } ?: return "Off"
+    return shortTrack(t.name) + if (p.spuDelayMs != 0L) " " + msText(p.spuDelayMs).removeSuffix(" s") else ""
+}
+internal fun soundValue(p: PlayerState): String = if (p.audioDelayMs != 0L) "%+d ms".format(p.audioDelayMs) else
+    (p.audioTracks.firstOrNull { it.id == p.audioTrack && it.id >= 0 }?.name?.let { shortTrack(it) } ?: "in sync")
+private fun pictureValue(scaleName: String): String = scaleName + App.instance.player.videoRot.let { if (it == 0) "" else " · $it°" }
+private fun rateText(r: Float) = "%.2f".format(java.util.Locale.US, r).trimEnd('0').trimEnd('.') + "×"
+private fun nextRate(r: Float): Float {
+    val rates = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+    val i = rates.indexOfFirst { kotlin.math.abs(it - r) < 0.01f }
+    return rates[(i + 1) % rates.size]
+}
+/** The playing video's file name (decoded), as on its folder. */
+internal fun videoFileName(p: PlayerState): String = p.item?.uri?.let { Uri.decode(it).substringBefore('?').trimEnd('/').substringAfterLast('/') }?.ifEmpty { null } ?: (p.item?.title ?: "")
+
+/** Upright under the picture: Subtitles · Sound · Picture (row "tiles"). */
+@Composable
+private fun VideoTilesRow(p: PlayerState, scaleName: String, goPanel: (Panel) -> Unit) {
+    TileRow(Modifier.fillMaxWidth()) {
+        Tile("Subtitles: ${subsValue(p)}", Modifier.weight(1f), selected = p.spuTrack >= 0, guard = "v-subs") { goPanel(Panel.SUBS) }
+        Tile("Sound: ${soundValue(p)}", Modifier.weight(1f), selected = p.audioDelayMs != 0L, guard = "v-sound") { goPanel(Panel.SOUND) }
+        Tile("Picture: ${pictureValue(scaleName)}", Modifier.weight(1f), selected = scaleName != "Fit" || App.instance.player.videoRot != 0, guard = "v-pict") { goPanel(Panel.PICT) }
+    }
+}
+
+/** Upright: Speed · Browse · Find (row "tools"). */
+@Composable
+private fun VideoToolsRow(p: PlayerState, nav: Navigator) {
+    TileRow(Modifier.fillMaxWidth()) {
+        Tile("Speed: ${rateText(p.rate)}", Modifier.weight(1f), selected = kotlin.math.abs(p.rate - 1f) > 0.01f, guard = "v-speed") { App.instance.player.setRate(nextRate(p.rate)) }
+        Tile("Browse", Modifier.weight(1f), guard = "v-browse") { openOrigin(nav, keepStack = true, video = true) }
+        Tile("Find", Modifier.weight(1f), guard = "v-find") { VideoFindUi.open = true }
+    }
+}
+
+/**
+ * Sleep for videos, as on the song / radio players (request 318): after this video, after 30 minutes, after a number of
+ * minutes, Off. [body] draws the button (its label, whether it's set, and what opens the menu).
+ */
+@Composable
+private fun VideoSleep(body: @Composable (label: String, on: Boolean, showMenu: () -> Unit) -> Unit) {
+    val player = App.instance.player
+    val p by player.state.collectAsState()
+    var menu by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    val on = p.sleepUntil > 0 || p.sleepSongs > 0
+    val left = if (p.sleepUntil > 0) "${((p.sleepUntil - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min" else if (p.sleepSongs > 0) "this video" else ""
+    Box {
+        body(if (left.isEmpty()) "off" else left, on) { menu = true }
+        SDropdownMenu(menu, { menu = false }) {
+            SMenuItem({ Text("After this video") }, { player.setSleepSongs(1); menu = false })
+            SMenuItem({ Text("30 minutes") }, { player.setSleep(30); menu = false })
+            SMenuItem({ Text("Custom minutes…") }, { menu = false; ask = true })
+            if (on) SMenuItem({ Text("Off") }, { player.setSleep(0); menu = false })
+        }
+    }
+    if (ask) {
+        var num by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { ask = false }, containerColor = C.panel,
+            title = { Text("Sleep after how many minutes?", color = C.text) },
+            text = { DigitField(num, "Minutes (1–999)", 3, Modifier.fillMaxWidth(), openAtStart = true) { num = it } },
+            confirmButton = { STextButton({ (num.toIntOrNull() ?: 0).takeIf { it > 0 }?.let { player.setSleep(it) }; ask = false }, enabled = (num.toIntOrNull() ?: 0) > 0) { Text("Set", color = accent()) } },
+            dismissButton = { STextButton({ ask = false }) { Text("Cancel") } })
+    }
+}
+
+/** Upright, under play: the Sleep button as on the song player (fixed width, solid accent when set). */
+@Composable
+private fun VideoSleepButton() {
+    VideoSleep { label, on, showMenu ->
+        Box(Modifier.width(92.dp).noTaller().btnLook(if (on) BtnState.MAIN else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+            .guardClick("v-sleep") { showMenu() }.padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(if (!on) "Sleep" else "Sleep · $label", color = if (on) Color(0xFF101010) else C.text, fontSize = 11.sp,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Sideways: one tile of a side column — name over its value, the buttons' look (accent when lit), all one size. */
+@Composable
+private fun SideTile(name: String, value: String, lit: Boolean, h: androidx.compose.ui.unit.Dp, w: androidx.compose.ui.unit.Dp, k: Float, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.width(w).height(h).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick("v-side-$name") { onClick() }
+        .padding(horizontal = 4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        val fg = if (lit) onAccent(accent()) else C.text
+        Text(name, color = fg, fontSize = (12f * k).coerceAtLeast(9f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (10.5f * k).coerceAtLeast(8f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Sideways (request 318): Subtitles, Sound, Picture on the left; Speed, Browse (with Find), Sleep on the right. */
+@Composable
+private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: String, goPanel: (Panel) -> Unit, onTouch: () -> Unit) {
+    val pct = App.instance.store.state.collectAsState().value.settings.videoBtnPct / 100f
+    BoxWithConstraints(Modifier.matchParentSize().padding(top = 40.dp, bottom = 62.dp, start = 4.dp, end = 4.dp)) {
+        val gap = 8f
+        val h = minOf(48f * pct, (maxHeight.value - gap * 2) / 3).dp
+        val k = h.value / 48f
+        val w = (100f * maxOf(k, 0.65f)).dp
+        Column(Modifier.align(Alignment.CenterStart), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
+            SideTile("Subtitles", subsValue(p), p.spuTrack >= 0, h, w, k) { onTouch(); goPanel(Panel.SUBS) }
+            SideTile("Sound", soundValue(p), p.audioDelayMs != 0L, h, w, k) { onTouch(); goPanel(Panel.SOUND) }
+            SideTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, h, w, k) { onTouch(); goPanel(Panel.PICT) }
+        }
+        Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
+            SideTile("Speed", rateText(p.rate), kotlin.math.abs(p.rate - 1f) > 0.01f, h, w, k) { onTouch(); App.instance.player.setRate(nextRate(p.rate)) }
+            var browseMenu by remember { mutableStateOf(false) }
+            Box {
+                SideTile("Browse", p.origin.title.takeIf { it.isNotBlank() } ?: "files", false, h, w, k) { onTouch(); browseMenu = true }
+                SDropdownMenu(browseMenu, { browseMenu = false }) {
+                    SMenuItem({ Text("Browse the video's folder") }, { browseMenu = false; openOrigin(nav, keepStack = true, video = true) })
+                    SMenuItem({ Text("Find a video") }, { browseMenu = false; VideoFindUi.open = true })
+                }
+            }
+            VideoSleep { label, on, openMenu -> SideTile("Sleep", label, on, h, w, k) { onTouch(); openMenu() } }
+        }
+    }
+}
+
+/** The video's file name, small, on a band (subtitle chooser and sheet, request 318): all of it, on up to 3 lines. */
+@Composable
+private fun VideoFileBand(p: PlayerState) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.card2).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Text("🎬", fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+        Text(videoFileName(p), color = C.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Subtitles sheet (request 318): the file's name, the subtitles to choose, the sync, and every subtitle action. */
+@Composable
+private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) {
+    val player = App.instance.player
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        VideoFileBand(p)
+        (listOf(Track(-1, "Off")) + p.spuTracks.filter { it.id >= 0 }).forEach { t ->
+            TrackRow(t.name, if (t.id < 0) p.spuTrack < 0 else t.id == p.spuTrack) { player.selectSpu(t.id) }
+        }
+        // Sync: small steps here (saved for this file at once); everything else in the sync panel.
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(C.card2).padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Pill("−0.1") { player.setSpuDelay(p.spuDelayMs - 100); player.saveSpuDelay("file") }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Sync", color = C.muted, fontSize = 11.sp)
+                Text(msText(p.spuDelayMs), color = accent(), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Pill("+0.1") { player.setSpuDelay(p.spuDelayMs + 100); player.saveSpuDelay("file") }
+        }
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Heard the line", filled = true) { LinePickUi.start() }
+            Pill("Download") { onPanel(Panel.DOWNLOAD) }
+            Pill("From folder") { SubBrowseUi.open = true }
+            Pill("Style") { openSubtitleFormat(nav) }
+            Pill("More sync…") { onPanel(Panel.SYNC_SUB) }
+        }
+        Text("Heard the line: press it just after hearing a line, then tap that line in the list — the sync is set and saved for this file.",
+            color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+    }
+}
+
+/**
+ * Sound sheet (request 318, 19:23): the audio tracks and the sound against the picture on two sliders — coarse ±2 s in
+ * 50 ms steps and fine ±200 ms in 5 ms steps — heard at once while the video plays, so the lips can be matched.
+ */
+@Composable
+private fun SoundSheet(p: PlayerState) {
+    val player = App.instance.player
+    var coarse by remember(p.item?.uri, player.currentOutputName) { mutableStateOf(0) }
+    var fine by remember(p.item?.uri, player.currentOutputName) { mutableStateOf(0) }
+    LaunchedEffect(p.item?.uri, player.currentOutputName) {
+        val v = p.audioDelayMs.toInt()
+        coarse = (Math.round(v / 50f) * 50).coerceIn(-2000, 2000); fine = (v - coarse).coerceIn(-200, 200)
+    }
+    fun put(save: Boolean) = player.setAudioSync((coarse + fine).toLong(), save)
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (p.audioTracks.count { it.id >= 0 } > 1) {
+            SectionTitle("Audio track")
+            p.audioTracks.filter { it.id >= 0 }.forEach { t -> TrackRow(t.name, t.id == p.audioTrack) { player.selectAudio(t.id) } }
+        }
+        SectionTitle("Sound against the picture")
+        Text((if (coarse + fine >= 0) "+" else "−") + "${kotlin.math.abs(coarse + fine)} ms", color = accent(), fontSize = 26.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth()) {
+            Text("sound earlier", color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("±2 s · 50 ms", color = C.muted, fontSize = 11.sp)
+            Text("later", color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+        }
+        ThinSlider(coarse.toFloat(), { v -> coarse = (Math.round(v / 50f) * 50).coerceIn(-2000, 2000); put(false) }, Modifier.fillMaxWidth(),
+            valueRange = -2000f..2000f, onValueChangeFinished = { put(true) })
+        Row(Modifier.fillMaxWidth()) {
+            Text("−200", color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("fine · 5 ms", color = C.muted, fontSize = 11.sp)
+            Text("+200", color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+        }
+        ThinSlider(fine.toFloat(), { v -> fine = (Math.round(v / 5f) * 5).coerceIn(-200, 200); put(false) }, Modifier.fillMaxWidth(),
+            valueRange = -200f..200f, onValueChangeFinished = { put(true) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill("Reset") { coarse = 0; fine = 0; put(true) }
+            Text("Kept for " + (player.audioSyncFrom.ifEmpty { "this video" }), color = C.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        }
+        Text("Watch the lips while you slide: the sound moves at once. On a Bluetooth device the value is kept for every video on it.",
+            color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp))
+    }
+}
+
+/** Picture sheet (request 318): format, Rotate, the clock on the picture (19:26), then hue, saturation and bright areas. */
+@Composable
+private fun PictSheet(scaleIdx: Int, scaleTo: (Int) -> Unit, onBack: () -> Unit) {
+    val st by App.instance.store.state.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Format", color = C.text, fontSize = 15.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                scales.forEachIndexed { i, (_, name) -> Pill(name, selected = i == scaleIdx) { scaleTo(i) } }
+                Pill(App.instance.player.videoRot.let { if (it == 0) "Rotate" else "Rotate · $it°" }, selected = App.instance.player.videoRot != 0) { App.instance.player.rotateVideo() }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Clock on the picture", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Clock on the video"))
+                AppSwitch(st.settings.videoClock, { v -> App.instance.store.update { it.copy(settings = it.settings.copy(videoClock = v)) } })
+            }
+            Divider()
+        }
+        Box(Modifier.weight(1f)) { PicturePanel(onBack) }
+    }
+}
+
+/** "Which line did you hear?" (request 318, 19:14 / 19:16 / 19:23): open with the moment the button was pressed. */
+object LinePickUi {
+    var heardAt by androidx.compose.runtime.mutableLongStateOf(-1L)
+    fun start() { heardAt = App.instance.player.nowMs() }
+}
+
+/**
+ * The subtitle lines around the moment heard (taken back by the reaction time), the expected one lit; a tap on the line
+ * heard sets the sync so that line comes at that moment, saved for this file — no other step. Its own ▶ / ❚❚ button.
+ */
+@Composable
+fun LinePickDialog(onClose: () -> Unit) {
+    val player = App.instance.player
+    val p by player.state.collectAsState()
+    val st by App.instance.store.state.collectAsState()
+    val react = st.settings.quickSyncReactMs
+    val heard = LinePickUi.heardAt - react
+    val (all, fromFile) = remember(LinePickUi.heardAt) { player.subLines() }
+    // The line on screen at that moment with the sync now: the last one started by then.
+    val expect = all.indexOfLast { it.start <= heard - p.spuDelayMs }.coerceAtLeast(0)
+    val from = (expect - 40).coerceAtLeast(0)
+    val shown = if (all.isEmpty()) emptyList() else all.subList(from, (expect + 15).coerceAtMost(all.size))
+    var reactOpen by remember { mutableStateOf(false) }
+    fun t(ms: Long) = "%d:%02d.%d".format(ms / 60000, (ms / 1000) % 60, (ms / 100) % 10)
+    AlertDialog(onDismissRequest = onClose, containerColor = C.panel, scrollText = false,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
+                    Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text("Which line did you hear?", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Heard at ${t(LinePickUi.heardAt.coerceAtLeast(0))} − ${"%.1f".format(java.util.Locale.US, react / 1000f)} s reaction ›", color = accent(), fontSize = 12.sp,
+                        modifier = Modifier.clickable { reactOpen = !reactOpen }.explain("Reaction time for quick sync"))
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (reactOpen) {
+                    Text("Reaction time: ${"%.1f".format(java.util.Locale.US, react / 1000f)} s", color = C.text, fontSize = 13.sp)
+                    ThinSlider(react.toFloat(), { v -> App.instance.store.update { it.copy(settings = it.settings.copy(quickSyncReactMs = (Math.round(v / 100f) * 100).coerceIn(0, 3000))) } },
+                        Modifier.fillMaxWidth(), valueRange = 0f..3000f)
+                }
+                VideoFileBand(p)
+                if (shown.isEmpty()) Text(if (fromFile) "This subtitle has no lines." else "No line of the subtitle inside the video has been shown yet. Let it play a moment, or use the sync panel's steps.",
+                    color = C.muted, fontSize = 13.sp)
+                else {
+                    val ls = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (expect - from - 3).coerceAtLeast(0))
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), state = ls, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(shown.size) { i ->
+                            val c = shown[i]
+                            val lit = from + i == expect
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (lit) accent().copy(alpha = 0.18f) else C.card2)
+                                .then(if (lit) Modifier.border(1.dp, accent(), RoundedCornerShape(10.dp)) else Modifier)
+                                .clickable {
+                                    val d = heard - c.start
+                                    player.setSpuDelay(d); player.saveSpuDelay("file")
+                                    ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) " (a subtitle inside the video can only come later)" else "")
+                                    onClose()
+                                }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(t(c.start), color = C.muted, fontSize = 11.sp, modifier = Modifier.width(52.dp))
+                                Text(c.text, color = if (lit) accent() else C.text, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+                Text("Lit: the line shown then with the sync now (${msText(p.spuDelayMs)}). Scroll for earlier or later lines; tap the one you heard.",
+                    color = C.muted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { STextButton(onClose) { Text("Cancel") } })
 }
