@@ -609,7 +609,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - "Which line did you hear?": its own window, 92–95 % of the screen (sideways too), one slim header row (▶/❚❚, title, "Heard at … reaction ›" with the lit-line note, ✕), the list of lines taking all the rest, with a scrollbar; each line one row (time, text), centred in its box, the lines' breaks joined. The video's file name left out here (it's in the Subtitles sheet and the chooser).
     - Subtitle chooser: never taller than the screen; its list takes the room left and scrolls (sideways it was cut).
     - Subtitles sheet: the long explanation under the buttons taken out; the file-name band centred, its text kept inside.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.1)
 322. **2026-12-15 19:48 — "no, analize everything now, don't push me to create a iteration per item to be modified"** — every screen and window of 316–321 checked for size and fit, upright and sideways:
     - Picture sheet: one scrolling page (format, Rotate, clock switch, then hue / saturation / bright areas); sideways the sliders had been squeezed under a fixed top part. The app's thin sliders (were the thick ones); the extra "Back" pill out (the header has it); the note shortened.
     - Upright tiles: name over value, centred (like the sideways ones) — "Subtitles: EN +0.35" in one line shrank the text of the whole row on narrow phones.
@@ -617,4 +617,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Track rows in the sheets a little lower (42 dp): more of them in view sideways.
     - Browse: the place button and the path on one row (was two): the list gets the room, sideways above all.
     - Checked, no change needed: Sound sheet, the side panel's width (60 % / 52 % sideways, half the height upright on a tall full-screen video), the side tiles' sizing, the Sleep button, the full-screen top bar, the audio section headers with their switches, the device rows, the folder sections.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.1)
