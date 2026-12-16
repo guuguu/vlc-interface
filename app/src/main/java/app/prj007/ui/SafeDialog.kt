@@ -43,7 +43,6 @@ import androidx.compose.ui.window.DialogProperties
  * It always sits in the space above the keyboard: when the keyboard opens, the window moves up and its content
  * shrinks (lists scroll) so nothing is ever under the keyboard.
  */
-@Composable
 /**
  * Every pop-up of the app alike (2026-12-16 19:29 / 19:30, requests 326–327: "all should be uniform around entire prj007,
  * use songs and radio and do video accordingly"): the songs' and radio's pop-up colour at Look's pop-up opacity, and the
