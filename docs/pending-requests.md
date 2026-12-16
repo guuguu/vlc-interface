@@ -695,4 +695,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Speech as a level per 100 ms (0…100: how far the voice band stands over the quietest level of the last seconds; bass-heavy / hissy sound counts half; silence 0) instead of yes / no.
     - Matching by correlation of the speech level with lines on / off (centred and scaled per stretch), so a steady laugh track or music bed no longer swamps it; breaks' edges found the same way (balanced so a chance alignment adds nothing). Simulated with a laugh track over half the gaps: the right offset stands out at 6.5 (needs 4).
     - The status shows how strongly the best stood out ("match 2.3 of 4") when it isn't clear. Read-ahead files are v2 (levels); the 0.18.8 ones are ignored.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.9)
