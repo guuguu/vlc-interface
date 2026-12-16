@@ -962,7 +962,7 @@ fun StereoVu(modifier: Modifier) {
 }
 
 @Composable
-private fun CtlBtn(t: String, size: Int, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun CtlBtn(t: String, size: Int, enabled: Boolean = true, onClick: () -> Unit) {
     val k = btnScale()
     // The app's button look (2026-11-30 20:10); inactive (dashed, faded) when there's nothing to go to.
     Box(Modifier.size((size * k).dp).liteShadow(CircleShape).btnLook(if (enabled) BtnState.NORMAL else BtnState.INACTIVE, CircleShape).clip(CircleShape).guardClick("ctl:$t", onClick = onClick), contentAlignment = Alignment.Center) {

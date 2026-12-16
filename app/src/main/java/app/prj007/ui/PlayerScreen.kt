@@ -646,14 +646,17 @@ private fun BoxScope.ControlsOverlayBody(
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
     AutoFitRow(Modifier.padding(horizontal = if (landTop) 116.dp else 8.dp), spacing = if (compact) 28.dp else if (landTop) 36.dp else 56.dp) {
         // Previous / next file of the folder (the list it was opened from).
-        Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { RoundBtn("⏮", 44) { NextBtn.tapPrev(); onTouch() } }
-        RoundBtn("−10", 52) { player.seekBy(-10_000); onTouch() }
+        // 2026-12-16 19:27 ("all the buttons on video player" like the rest of prj007): the song player's buttons — the
+        // same round buttons, sizes, shadow, touch guard, faded when there's no other video, seek step from Settings.
+        val seekSec = App.instance.store.state.collectAsState().value.settings.doubleTapSeekSec
         val k = btnScale()
-        Box(Modifier.size(maxOf((if (compact) 60 else 76) * k, 56f).dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay") { player.togglePause(); onTouch() }, contentAlignment = Alignment.Center) {
-            Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = maxOf(24 * k, 20f).sp, fontWeight = FontWeight.Bold)
+        CtlBtn("⏮", 52, enabled = p.queue.size > 1) { NextBtn.tapPrev(); onTouch() }
+        CtlBtn("−$seekSec", 44) { player.seekBy(-seekSec * 1000L); onTouch() }
+        Box(Modifier.size(((if (compact) 60 else 76) * k).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay") { player.togglePause(); onTouch() }, contentAlignment = Alignment.Center) {
+            Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (26 * k).sp, fontWeight = FontWeight.Bold)
         }
-        RoundBtn("+10", 52) { player.seekBy(10_000); onTouch() }
-        Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { RoundBtn("⏭", 44) { NextBtn.tap(); onTouch() } }
+        CtlBtn("+$seekSec", 44) { player.seekBy(seekSec * 1000L); onTouch() }
+        CtlBtn("⏭", 52, enabled = p.queue.size > 1) { NextBtn.tap(); onTouch() }
     }
     }
     // Bottom controls: never shrunk (symbols at least 22 sp, text at least 13 sp). Sideways one row; upright it wraps if needed.
@@ -685,18 +688,6 @@ private fun BoxScope.ControlsOverlayBody(
     if (landS && !compact) VideoSideTiles(p, nav, scaleLabel.substringBefore('\u0000'), openPanel, onTouch)
 }
 
-/** A slim button of the sideways side columns: all the same size, rounded; [lit] highlighted; [output] in the accent edge. */
-@Composable
-private fun SideChip(text: String, lit: Boolean, h: androidx.compose.ui.unit.Dp, font: androidx.compose.ui.unit.TextUnit, w: androidx.compose.ui.unit.Dp,
-                     onClick: () -> Unit, output: Boolean = false) {
-    val a = accent()
-    Box(Modifier.width(w).height(h).clip(RoundedCornerShape(h / 2)).background(if (lit) a.copy(alpha = 0.3f) else Color(0x55000000))
-        .hairEdge(if (lit || output) a else Color(0x88FFFFFF), RoundedCornerShape(h / 2)).clickable(onClick = onClick).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center) {
-        Text(text, color = if (lit || output) a else Color.White, fontSize = font, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-            overflow = TextOverflow.Ellipsis)
-    }
-}
 
 @Composable
 private fun SeekRow(p: PlayerState, modifier: Modifier) {
@@ -852,21 +843,15 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
 
 @Composable
 private fun OverlayChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
+    // 19:27: the app's button look (was see-through white), touch guard, text the buttons' colour.
     val k = btnScale()
-    val a = accent()
-    // Never smaller than readable: at least 34 dp high and 13 sp text. [lit]: highlighted in the accent colour.
-    Box(Modifier.heightIn(min = maxOf(40 * k, 34f).dp).clip(RoundedCornerShape(18.dp)).background(if (lit) a.copy(alpha = 0.35f) else Color(0x33FFFFFF))
-        .hairEdge(if (lit) a else Color(0x80FFFFFF), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = maxOf(14 * k, 12f).dp),
-        contentAlignment = Alignment.Center) { Text(text, color = Color.White, fontSize = maxOf(14 * k, 13f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-}
-
-@Composable
-private fun RoundBtn(text: String, sizeDp: Int, onClick: () -> Unit) {
-    val k = btnScale()
-    Box(Modifier.size(maxOf(sizeDp * k, 44f).dp).hairEdge(Color(0x80FFFFFF), CircleShape).clip(CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontSize = maxOf(15 * k, 14f).sp, fontWeight = FontWeight.SemiBold)
+    val st = if (lit) BtnState.ACTIVE else BtnState.NORMAL
+    Box(Modifier.heightIn(min = maxOf(40 * k, 34f).dp).btnLook(st, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).guardClick("v-chip-$text") { onClick() }
+        .padding(horizontal = maxOf(14 * k, 12f).dp), contentAlignment = Alignment.Center) {
+        Text(text, color = btnText(st), fontSize = maxOf(14 * k, 13f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
+
 
 @Composable
 private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPanel: () -> Unit, onOutput: () -> Unit, onPicture: () -> Unit = {},
@@ -885,14 +870,24 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         }
         // Playing: previous / −10 / play-pause / +10 / next, centred.
         val rowPlaying: @Composable () -> Unit = {
-        FitRow(Modifier.fillMaxWidth(), arrangement = Arrangement.SpaceEvenly, minGap = 8.dp) {
-            Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { UnderBtn("⏮") { NextBtn.tapPrev() } }
-            UnderBtn("−10") { player.seekBy(-10_000) }
-            Box(Modifier.size(60.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay2") { player.togglePause() }, contentAlignment = Alignment.Center) {
-                Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        // 19:27: the song player's row — ⏮ / ⏭ with their line under them, −N / +N lower, the big play, all its sizes.
+        val seekSec = st.settings.doubleTapSeekSec
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        AutoFitRow(spacing = 12.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(maxOf(62 * btnScale(), 46f).dp)) {
+                CtlBtn("⏮", 52, enabled = p.queue.size > 1) { NextBtn.tapPrev() }
+                Text("Prev\nvideo", color = C.muted, fontSize = 10.sp, textAlign = TextAlign.Center, lineHeight = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
-            UnderBtn("+10") { player.seekBy(10_000) }
-            Box(Modifier.alpha(if (p.queue.size <= 1) 0.35f else 1f)) { UnderBtn("⏭") { NextBtn.tap() } }
+            Box(Modifier.padding(top = 4.dp)) { CtlBtn("−$seekSec", 44) { player.seekBy(-seekSec * 1000L) } }
+            Box(Modifier.size((76 * btnScale()).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("vplay2") { player.togglePause() }, contentAlignment = Alignment.Center) {
+                Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (26 * btnScale()).sp, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.padding(top = 4.dp)) { CtlBtn("+$seekSec", 44) { player.seekBy(seekSec * 1000L) } }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(maxOf(62 * btnScale(), 46f).dp)) {
+                CtlBtn("⏭", 52, enabled = p.queue.size > 1) { NextBtn.tap() }
+                Text("Next\nvideo", color = C.muted, fontSize = 10.sp, textAlign = TextAlign.Center, lineHeight = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
         }
         // Sleep under play, as on the song / radio players (request 318).
         Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) { VideoSleepButton() }
@@ -1328,8 +1323,8 @@ private fun SyncControls(subs: Boolean, p: PlayerState, compact: Boolean, onDone
 @Composable
 private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.btnLook(if (highlight) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
-        .clickable(onClick = onClick).padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
-        Text(text, color = if (highlight) onAccent(accent()) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        .guardClick("v-sync-$text") { onClick() }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V), contentAlignment = Alignment.Center) {
+        Text(text, color = if (highlight) onAccent(accent()) else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -1468,13 +1463,6 @@ private fun VideoHeader(nav: Navigator, locked: Boolean, openOutput: () -> Unit,
 }
 
 
-/** Round button under the upright video (previous, −10, +10, next). */
-@Composable
-private fun UnderBtn(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).btnLook(BtnState.NORMAL, CircleShape).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
 
 
 /** The subtitle choice pop-up is open (on opening a video, or the "Subs/Change" button, 2026-11-21 16:36). */
@@ -1707,9 +1695,7 @@ private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean
                 MarqueeText(videoFileName(p), Color.White, Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = "player")
                 SymButton(onLock) { SymIcon(Icons.Filled.Lock, "Lock controls", tint = Color.White) }
                 // The output (it was the first button of the left column, request 318).
-                val outName = App.instance.output.devices.collectAsState().value.firstOrNull { it.active }?.name ?: "Output"
-                Text(outName, color = accent(), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 120.dp).clip(RoundedCornerShape(8.dp)).clickable { openOutput() }.padding(horizontal = 6.dp, vertical = 4.dp))
+                OutputPill(openOutput)
                 SymButton({ nav.go(Screen.SettingsGroup("video")) }) { SymIcon(Icons.Filled.Settings, "Video settings", tint = Color.White) }
                 ShazamButton(Color.White)
                 BackgroundWorkButton()
@@ -1826,7 +1812,8 @@ private fun VTile(name: String, value: String, lit: Boolean, modifier: Modifier,
         .padding(horizontal = 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val fg = if (lit) onAccent(accent()) else C.text
         val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
-        Text(name, color = fg, fontSize = (14 * k).sp, lineHeight = (16 * k).sp, style = tight, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(name, color = fg, fontSize = (TILE_SP * k).sp, lineHeight = (TILE_SP * 1.15f * k).sp, style = tight, fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = (12 * k).sp, lineHeight = (14 * k).sp, style = tight, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
