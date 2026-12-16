@@ -676,12 +676,12 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Status line under Sync in the Subtitles window ("Auto sync: checked at m:ss: in sync / changed to … / no clear match / not enough speech"). Helper written. subs-from-video classified as this phone only for export.
     — done (prj007 0.18.6)
 339. **2026-12-16 22:38 — "video is full of dialogue and i see only this message"** (Auto sync: "not enough speech yet" on a dialogue-full episode, 0.18.6): the speech steps were kept by the sound output's own times, which carry Media3's large offset (the same one the meters met in 0.2.0), and looked up by the video's time — the stretch checked was always empty. Now the output clock is measured against the video time at each check (output position, as the meters use it) and the speech looked up there; this also takes the sound-against-picture sync into account by itself (the separate audio-delay correction was removed). The status now says how much speech was found ("speech in N % of 180 s"), so the detector can be judged.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.7)
 340. **2026-12-16 22:39–22:40 — "also subtitle is flowing over spots", "are not ads are movie intermissions"**: breaks put into the film (intermissions, spots) handled live.
     - Every 10 s (auto sync on): how well the last 40 s of lines fit the speech at the offset in use (speech while a line is on minus speech while none is), against this video's usual fit. Twice under 45 % of it → subtitles held back (none shown over the break), status "Held at m:ss … searching".
     - While held: a full search every 10 s on the time since holding (≥ 40 s, so the part before the break doesn't pull back to the old offset); a clear new offset → applied at once and shown again; the old offset fitting again → shown again.
     - Where the break was (start / end found from the speech: old offset before, new after) goes into the video's map as "no subtitles" from its start and the new offset from its end — the next viewing shows nothing over it and switches at its end. Status "changed to … — break m:ss–m:ss without subtitles next time".
     - Manual sync clears holding and the map. Helper updated.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.7)
 341. **2026-12-16 22:42 — "but after a intermission sync should check again and from the last successful sync forward"**: while the subtitles are held over a break, the search covers only offsets from the last good one forward (up to +30 min of break), not ±5 min around it; once a new offset is found (or the old one fits again) another check follows 30 s later. Speech kept 40 min (was 10), so a long intermission and both its sides are in it; the break's edges are found from 1 min before holding. The parts of the film synced before the break keep their offsets in the map.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.7)
