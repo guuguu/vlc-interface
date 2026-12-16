@@ -78,11 +78,12 @@ fun JumpDialog(playNext: Boolean = false, nav: Navigator? = null, videos: Boolea
     // list shrinks to the space left), so it never goes under the keyboard.
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().clickable(
             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onDone)
             .dialogBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.menu)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.popup)
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                 .padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (videos) "Find a video" else if (playNext) "Play next" else "Jump to song", color = C.text, fontSize = 22.sp)

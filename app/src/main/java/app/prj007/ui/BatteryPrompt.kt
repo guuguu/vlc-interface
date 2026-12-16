@@ -210,8 +210,9 @@ fun RgAutoSummaryHost() {
     androidx.compose.runtime.LaunchedEffect(s) { kotlinx.coroutines.delay(shortPopupMs()); app.prj007.sources.replaygain.RgScanner.autoDone.value = null }
     val ok = s.songs.count { it.second != null }
     androidx.compose.ui.window.Dialog(onDismissRequest = { app.prj007.sources.replaygain.RgScanner.autoDone.value = null }) {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.popup)
             .border(1.dp, accent().copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
             .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -252,8 +253,9 @@ fun RgRecentAskHost() {
     val fmt = app.prj007.util.Fmt.of("d MMM yyyy, HH:mm")
     val (t, at) = a.songs.first()
     androidx.compose.ui.window.Dialog(onDismissRequest = { close() }) {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.panel)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.popup)
             .border(1.dp, C.bad.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
             .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {

@@ -222,6 +222,7 @@ fun DeleteFileDialog(onDone: () -> Unit) {
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
             .dialogBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter) {

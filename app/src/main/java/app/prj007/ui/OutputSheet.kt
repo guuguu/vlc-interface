@@ -51,7 +51,8 @@ fun OutputSheet(onDismiss: () -> Unit) {
     var vol by remember { mutableIntStateOf(router.volumePercent()) }
     LaunchedEffect(Unit) { router.refresh() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = C.popup) {
+    // Request 327: like every pop-up, the screen behind not darkened.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = C.popup, scrimColor = Color.Transparent) {
         val scroll = rememberScrollState()
         Column(Modifier.scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Title on its own row (17:57).

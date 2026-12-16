@@ -435,7 +435,8 @@ private fun ChooseMusicLocation(asked: String, onPick: (String) -> Unit, onBack:
     val all = places.orEmpty()
     val byPath = remember(all) { all.associateBy { it.path } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onBack) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(C.panel, RoundedCornerShape(20.dp)).padding(16.dp),
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(C.popup, RoundedCornerShape(20.dp)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (browse == null) "Choose location" else "Browse music folders", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("Music folders not approved for writing yet. Pick one: Android then asks to allow it.", color = C.muted, fontSize = 13.sp)

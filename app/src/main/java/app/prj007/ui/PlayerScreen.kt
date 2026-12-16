@@ -140,10 +140,8 @@ private val scales = listOf(
 
 @Composable
 fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
-    // Request 326: every pop-up and panel of the video player see-through (the sync panels' "Panel" opacity), the picture
-    // behind never darkened.
-    val op = App.instance.store.state.collectAsState().value.settings.syncPanelOpacity
-    androidx.compose.runtime.CompositionLocalProvider(LocalSeeThrough provides op / 100f) { PlayerScreenBody(nav, openOutput) }
+    // Requests 326–327: its pop-ups and panels are the app's pop-ups (SeeThroughWindow / seeBg), the picture never darkened.
+    PlayerScreenBody(nav, openOutput)
 }
 
 @Composable
@@ -433,7 +431,7 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
                                 syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SOUND }) { panel = Panel.NONE }   // done: back to the video
-                                panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.panel)) {
+                                panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.popup)) {
                                     Row(Modifier.fillMaxWidth().padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
                                         SymButton({ panel = if (panel == Panel.DOWNLOAD) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
                                         Text(panelTitle(panel),
@@ -797,6 +795,7 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
     val digitFont = (minOf(if (land) (sw - 64f) * 0.45f else sw - 64f, 320f) / 11f).coerceIn(18f, 34f)
     val leftW = if (land) ((sw - 64f) * 0.45f - 20f).coerceAtLeast(180f) else 0f
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         val cassette: @Composable () -> Unit = {
             Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF111316)).border(1.dp, accent(), RoundedCornerShape(12.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -834,7 +833,7 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
                 }
             }
         }
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(C.panel).padding(16.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(C.popup).padding(16.dp)) {
             if (land) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.width(leftW.dp)) {
                     Text("Jump to time", color = C.text, modifier = Modifier.anchor("Jump to time"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -937,7 +936,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         // In the order set in Look → "Order of the player rows" → Video.
         for (id in videoRowOrder(st.settings)) when (id) {
             "title" -> rowTitle(); "playing" -> rowPlaying(); "tiles" -> rowTiles(); "tools" -> rowTools(); "eq" -> EqPlayerButton(nav)
-            "notif" -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NotifButton() }; "upnext" -> rowUpNext()
+            "notif" -> NotifButton(); "upnext" -> rowUpNext()       // as on the song player (no extra margins)
         }
     }
 }
@@ -1118,14 +1117,14 @@ private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () ->
             onDismissRequest = { pending = null },
             title = { Text("Replace the existing subtitle?") },
             text = { Text("$name already exists next to the video and will be overwritten.") },
-            confirmButton = { androidx.compose.material3.TextButton({
+            confirmButton = { STextButton({
                 pending = null
                 scope.launch {
                     val (ref, where) = SubtitleFiles.saveDownloaded(ctx, item, bytes, ext)
                     App.instance.player.addSubtitleFile(Uri.fromFile(ref.local)); status = where; onBack()
                 }
             }) { Text("Replace") } },
-            dismissButton = { androidx.compose.material3.TextButton({ pending = null; status = "Kept the existing subtitle" }) { Text("Cancel") } },
+            dismissButton = { STextButton({ pending = null; status = "Kept the existing subtitle" }) { Text("Cancel") } },
         )
     }
 }
@@ -1207,8 +1206,8 @@ fun SubtitleFormatSettings() {
         }
         // Font size.
         SliderArea("Font size", "${s.sizePct} %") {
-            Slider(s.sizePct.toFloat(), { set(s.copy(sizePct = it.toInt())) }, valueRange = 50f..200f, steps = 14, modifier = Modifier.fillMaxWidth(),
-                colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+            ThinSlider(s.sizePct.toFloat(), { set(s.copy(sizePct = it.toInt())) }, valueRange = 50f..200f, steps = 14, modifier = Modifier.fillMaxWidth(),
+                )
         }
         // On / off as a switch (2026-11-28 10:04), on its own row (18:50).
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1221,13 +1220,13 @@ fun SubtitleFormatSettings() {
         // Font border: colour and width.
         Text("Font border · width ${if (s.outlineWidth == 0) "none" else s.outlineWidth.toString()}", color = C.muted, fontSize = 13.sp)
         SubColours(EDGE_COLOURS, s.outlineColor) { set(s.copy(outlineColor = it)) }
-        Slider(s.outlineWidth.toFloat(), { set(s.copy(outlineWidth = Math.round(it))) }, valueRange = 0f..10f, steps = 9,
-            colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+        ThinSlider(s.outlineWidth.toFloat(), { set(s.copy(outlineWidth = Math.round(it))) }, valueRange = 0f..10f, steps = 9,
+            )
         // Font shadow: colour, width, direction, transparency.
         Text("Font shadow · width ${if (s.shadowWidth == 0) "none" else s.shadowWidth.toString()}", color = C.muted, fontSize = 13.sp)
         SubColours(EDGE_COLOURS, s.shadowColor) { set(s.copy(shadowColor = it)) }
-        Slider(s.shadowWidth.toFloat(), { set(s.copy(shadowWidth = Math.round(it))) }, valueRange = 0f..10f, steps = 9,
-            colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+        ThinSlider(s.shadowWidth.toFloat(), { set(s.copy(shadowWidth = Math.round(it))) }, valueRange = 0f..10f, steps = 9,
+            )
         if (s.shadowWidth > 0) {
             Text("Shadow direction", color = C.muted, fontSize = 13.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1236,8 +1235,8 @@ fun SubtitleFormatSettings() {
                 }
             }
             Text("Shadow transparency · ${s.shadowTransp}%", color = C.muted, fontSize = 13.sp)
-            Slider(s.shadowTransp.toFloat(), { set(s.copy(shadowTransp = (Math.round(it / 5f) * 5).coerceIn(0, 100))) }, valueRange = 0f..100f, steps = 19,
-                colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+            ThinSlider(s.shadowTransp.toFloat(), { set(s.copy(shadowTransp = (Math.round(it / 5f) * 5).coerceIn(0, 100))) }, valueRange = 0f..100f, steps = 19,
+                )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Dark box behind the text", color = C.text, fontSize = 14.sp, modifier = Modifier.anchor("Dark box behind the text").weight(1f))
@@ -1245,8 +1244,8 @@ fun SubtitleFormatSettings() {
         }
         // Position on the picture: 10 steps from the bottom up.
         Text("Position on the picture · ${s.posStep} of 10 (1 = bottom, 10 = top)", color = C.muted, fontSize = 13.sp)
-        Slider(s.posStep.toFloat(), { set(s.copy(posStep = Math.round(it).coerceIn(1, 10))) }, valueRange = 1f..10f, steps = 8,
-            colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+        ThinSlider(s.posStep.toFloat(), { set(s.copy(posStep = Math.round(it).coerceIn(1, 10))) }, valueRange = 1f..10f, steps = 8,
+            )
         Text("Long lines are split by the player to the picture's width; every line stays on the picture.", color = C.muted, fontSize = 12.sp)
         Text("Applies to all videos; a playing video takes it on when you go back to the player (it reopens at the same spot for a moment).",
             color = C.muted, fontSize = 12.sp)
@@ -1342,14 +1341,16 @@ private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, on
     val store = App.instance.store
     var top by remember(subs) { mutableStateOf(subs) }
     Column(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 720.dp).fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp)).background(Color(0xFF101216).copy(alpha = opacity / 100f)).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(16.dp))
+        .clip(RoundedCornerShape(16.dp)).background(C.popup).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(16.dp))
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             Text(if (subs) "Subtitle sync" else "Sound sync", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Panel $opacity%", color = Color(0xFFE2E4E8), fontSize = 12.sp)
-            Slider(opacity.toFloat(), { v -> store.update { it.copy(settings = it.settings.copy(syncPanelOpacity = v.toInt())) } }, valueRange = 20f..80f,
-                modifier = Modifier.widthIn(min = 120.dp, max = 160.dp), colors = SliderDefaults.colors(activeTrackColor = accent(), thumbColor = Color.White))
+            // Request 327: the same opacity as every pop-up of the app (Look → Pop-up opacity), changed here too.
+            val pop = store.state.collectAsState().value.settings.popupOpacity
+            Text("Pop-up $pop%", color = C.text, fontSize = 12.sp)
+            ThinSlider(pop.toFloat(), { v -> store.update { it.copy(settings = it.settings.copy(popupOpacity = (Math.round(v / 5f) * 5).coerceIn(50, 100))) } }, valueRange = 50f..100f,
+                modifier = Modifier.widthIn(min = 120.dp, max = 160.dp))
             SyncBtn(if (top) "Move ↓" else "Move ↑") { top = !top }
         }
         SyncControls(subs, p, compact = true, onDone = onDone)
@@ -1360,7 +1361,7 @@ private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, on
 @Composable
 private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, onDone: () -> Unit) {
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.panel).scrollbar(scroll).verticalScroll(scroll).padding(14.dp),
+    Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.popup).scrollbar(scroll).verticalScroll(scroll).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
         SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
@@ -2067,8 +2068,8 @@ fun LinePickDialog(onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(seeBg())
             .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
-                    Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size((44 * btnScale()).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
+                    Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (16 * btnScale()).sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                     Text("Which line did you hear?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

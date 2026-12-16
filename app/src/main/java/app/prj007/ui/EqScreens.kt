@@ -389,8 +389,9 @@ private fun EqScale(l: String, m: String, r: String) {
 private fun EqDialog(title: String, device: String, confirm: String, danger: Boolean, enabled: Boolean = true, onYes: () -> Unit, onNo: () -> Unit,
                      content: @Composable () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onNo) { SettingsText {
+        SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
         val sc = rememberScrollState()
-        Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).clip(RoundedCornerShape(20.dp)).background(C.panel)
+        Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).clip(RoundedCornerShape(20.dp)).background(C.popup)
             .border(1.dp, if (danger) C.bad else accent(), RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, color = if (danger) C.bad else C.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(horizontal = 12.dp, vertical = 8.dp)) {
