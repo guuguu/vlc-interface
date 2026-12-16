@@ -2069,8 +2069,10 @@ fun LinePickDialog(onClose: () -> Unit) {
     val (all, fromFile) = remember(LinePickUi.heardAt) { player.subLines() }
     // The line on screen at that moment with the sync now: the last one started by then.
     val expect = all.indexOfLast { it.start <= heard - p.spuDelayMs }.coerceAtLeast(0)
-    val from = (expect - 40).coerceAtLeast(0)
-    val shown = if (all.isEmpty()) emptyList() else all.subList(from, (expect + 15).coerceAtMost(all.size))
+    // 2026-12-16 19:53 (request 330): the whole subtitle in the list, from its first line to its last — it opens on the
+    // expected line and scrolls anywhere (it was cut to 40 lines before and 15 after).
+    val from = 0
+    val shown = all
     var reactOpen by remember { mutableStateOf(false) }
     fun t(ms: Long) = "%d:%02d.%d".format(ms / 60000, (ms / 1000) % 60, (ms / 100) % 10)
     // 2026-12-15 19:46 ("sizes are really and completely stupid, maximise the useful surface"): its own window as big as
