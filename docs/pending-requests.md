@@ -683,3 +683,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Where the break was (start / end found from the speech: old offset before, new after) goes into the video's map as "no subtitles" from its start and the new offset from its end — the next viewing shows nothing over it and switches at its end. Status "changed to … — break m:ss–m:ss without subtitles next time".
     - Manual sync clears holding and the map. Helper updated.
     — done, not built (waits for "prj007 full apk")
+341. **2026-12-16 22:42 — "but after a intermission sync should check again and from the last successful sync forward"**: while the subtitles are held over a break, the search covers only offsets from the last good one forward (up to +30 min of break), not ±5 min around it; once a new offset is found (or the old one fits again) another check follows 30 s later. Speech kept 40 min (was 10), so a long intermission and both its sides are in it; the break's edges are found from 1 min before holding. The parts of the film synced before the break keep their offsets in the map.
+    — done, not built (waits for "prj007 full apk")

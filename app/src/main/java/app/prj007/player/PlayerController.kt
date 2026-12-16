@@ -3034,8 +3034,12 @@ class PlayerController(internal val context: Context, internal val store: Store)
             val fitNow = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, cur, shift) }
             // The full search: the last 3 minutes; while held, only the time since the subtitles were held (≥ 40 s),
             // so the part before the break doesn't pull it back to the old offset.
+            // After a break the film is behind the subtitles by the break's length: searched only from the last good
+            // offset forward (up to 30 min of break, request 341); otherwise ±5 min around it.
+            val lo = if (held) cur else cur - 300_000L
+            val hi = if (held) cur + 1_800_000L else cur + 300_000L
             val win = if (held) ((t - autoHeldAt) / SpeechVad.BIN_MS).toInt().coerceIn(400, 1800) else 1800
-            val r = if (doFull) kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, win, cur, 300_000L, shift) } else null
+            val r = if (doFull) kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, win, lo, hi, shift) } else null
             autoBusy = false
             if (_state.value.item?.uri != uri || _state.value.spuDelayMs != cur) return@launch
             val base = autoBaseFit
@@ -3045,7 +3049,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 if (good) {
                     autoLost = 0
                     if (base >= 0 || r?.sure == true) autoBaseFit = if (base < 0) fitNow else base * 0.8 + fitNow * 0.2
-                    if (autoHeld && !autoHeldByMap) { hold(false); autoSyncStatus.value = "Back at ${hhmm(t)}: the subtitles fit the sound again (${fmtDelay(cur)})" }
+                    if (autoHeld && !autoHeldByMap) { hold(false); autoNextWall = System.currentTimeMillis() + 30_000L; autoSyncStatus.value = "Back at ${hhmm(t)}: the subtitles fit the sound again (${fmtDelay(cur)})" }
                 } else if (!autoHeld && ++autoLost >= 2) {
                     hold(true)
                     autoNextWall = 0L   // search at once, then every 10 s while held
@@ -3065,13 +3069,16 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 return@launch
             }
             // Where the break was: before it the old offset, after it the new; the subtitles are held there next time.
-            val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, 1800, cur, nd, shift) }
+            // The stretch looked at reaches 1 min before the subtitles were held (the break's start), up to 33 min.
+            val spotWin = if (held) ((t - autoHeldAt) / SpeechVad.BIN_MS + 600).toInt().coerceIn(1800, 20000) else 1800
+            val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, spotWin, cur, nd, shift) }
             val entries = if (s1 > s0 + 2000) listOf(s0 to HIDE, s1 to nd) else listOf(s0 to nd)
             autoMap = (autoMap.filter { it.first < s0 } + entries).sortedBy { it.first }
             saveMap(uri)
             autoPending = nd
             autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, nd, shift) } ?: autoBaseFit
             if (autoHeld && !autoHeldByMap) hold(false)
+            autoNextWall = System.currentTimeMillis() + 30_000L   // checked again soon at the new offset, request 341
             autoSyncStatus.value = "Checked at ${hhmm(t)}: changed to ${fmtDelay(nd)}" +
                 (if (s1 > s0 + 2000) " — break ${hhmm(s0)}–${hhmm(s1)} without subtitles next time" else "")
         }

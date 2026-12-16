@@ -4,7 +4,7 @@ package app.prj007.player
  * Automatic subtitle sync (2026-12-16 22:19–22:23, request 338): the times someone is speaking in the video's sound,
  * against the times the subtitle's lines are on, slid one against the other to find where they line up best.
  *  - Speech is found in the sound the app plays itself (no microphone): energy in the voice band (≈250–3500 Hz) well
- *    above the background, in 100 ms steps, kept for the last 10 minutes with their times in the video.
+ *    above the background, in 100 ms steps, kept for the last 40 minutes with their times in the video.
  *  - Checked at the interval set (Settings → Video, default every minute) on the last 3 minutes: a spot or an ad put
  *    into the film moves everything after it, and the next check finds the new offset.
  *  - Lines for the hard of hearing ([door slams], (LAUGHS), ♪ …, "BERNARD:") are left out of the matching, always.
@@ -14,7 +14,7 @@ package app.prj007.player
 object SpeechVad {
     @Volatile var on = false
     const val BIN_MS = 100L
-    private const val RING = 6000            // 10 minutes of 100 ms steps
+    private const val RING = 24000           // 40 minutes of 100 ms steps (a long intermission and both sides of it)
     private val binIdx = LongArray(RING) { Long.MIN_VALUE }
     private val binVal = ByteArray(RING)
     private var sr = 48000
@@ -131,9 +131,9 @@ object AutoSubSync {
 
     /**
      * The subtitle delay where the lines best cover the speech of the last [winBins] steps ending at [endBin], searched
-     * ±[rangeMs] around [curMs]. Null when there's too little speech or too few lines in that stretch.
+     * from [loMs] to [hiMs] (request 341: after a break, only from the last good offset forward). Null when there's too little speech or too few lines in that stretch.
      */
-    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, curMs: Long, rangeMs: Long, shiftBins: Long): Result? {
+    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, loMs: Long, hiMs: Long, shiftBins: Long): Result? {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
         // The speech steps are kept in the sound output's own clock (Media3 adds a large offset to it): [shiftBins] apart.
@@ -144,11 +144,11 @@ object AutoSubSync {
         val starts = cues.take(200).map { it.start }
         val slack = when { starts.isNotEmpty() && starts.all { it % 1000 == 0L } -> 5; starts.isNotEmpty() && starts.all { it % 100 == 0L } -> 1; else -> 0 }
         val lines = cues.filter { spoken(it.text).isNotEmpty() }.sortedBy { it.start }
-        val range = (rangeMs / bin).toInt()
-        val cur = Math.round(curMs.toDouble() / bin)
+        val lo = Math.floorDiv(loMs, bin); val hi = maxOf(lo + 1, Math.floorDiv(hiMs + bin - 1, bin))
+        val n = (hi - lo).toInt()
         // The subtitle's own timeline (its times, no delay) over everything the search can reach.
-        val subFrom = from - cur - range - slack - 1
-        val subLen = winBins + 2 * range + 2 * slack + 3
+        val subFrom = from - hi - slack - 1
+        val subLen = winBins + n + 2 * slack + 3
         val sub = ByteArray(subLen)
         var inWin = 0
         for (c in lines) {
@@ -159,9 +159,9 @@ object AutoSubSync {
         }
         if (inWin < 8) return Result(0, 0.0, false, known, speech, enough = false)
         // Shown at video time t = line time + delay: speech step (from + k) against subtitle step (from + k − d).
-        val scores = DoubleArray(2 * range + 1)
-        for (j in 0..2 * range) {
-            val d = cur - range + j
+        val scores = DoubleArray(n + 1)
+        for (j in 0..n) {
+            val d = lo + j
             var s = 0.0
             for (k in 0 until winBins) {
                 val v = sp[k].toInt(); if (v < 0) continue
@@ -182,7 +182,7 @@ object AutoSubSync {
             val y0 = scores[bi - 1]; val y1 = scores[bi]; val y2 = scores[bi + 1]
             val den = y0 - 2 * y1 + y2; if (den < 0) frac = (0.5 * (y0 - y2) / den).coerceIn(-0.5, 0.5)
         }
-        val d = ((cur - range + bi) + frac) * bin
+        val d = ((lo + bi) + frac) * bin
         val z = (scores[bi] - mean) / sd
         val sure = z > 5.0 && scores[bi] - second > 0.08 * speech
         return Result(Math.round(d), z, sure, known, speech)
