@@ -223,10 +223,11 @@ fun DeleteFileDialog(onDone: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Shaded {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
             .dialogBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.popup).padding(20.dp),
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(seeBg()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (folders) "Delete a folder" else "Delete a file", color = C.bad, fontSize = 22.sp)
                 Text(if (folders) "The folder and everything in it is removed for good — you see the full content first."
@@ -273,7 +274,7 @@ fun DeleteFileDialog(onDone: () -> Unit) {
                 }
             }
         }
-    }
+    }}
     pick?.let { f ->
         when {
             f.uri.startsWith("content://") ->

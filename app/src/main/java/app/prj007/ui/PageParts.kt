@@ -333,8 +333,9 @@ fun AutoInfoDialog(
     // A touch outside it always closes it (kept open or not). Title and buttons in a top bar; the text scrolls under it.
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) { SettingsText {
         SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Shaded {
         androidx.compose.foundation.layout.Column(modifier.fillMaxWidth().heightIn(max = 560.dp)
-            .background(C.popup, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(seeBg(), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); pinned = true } }) {
             Row(Modifier.fillMaxWidth().background(C.card, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -351,7 +352,7 @@ fun AutoInfoDialog(
                     modifier = Modifier.padding(top = 8.dp))
             }
         }
-    } }
+    }} }
 }
 
 // ---------------------------------------------------------------- choices kept between visits

@@ -140,8 +140,10 @@ private val scales = listOf(
 
 @Composable
 fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
-    // Requests 326–327: its pop-ups and panels are the app's pop-ups (SeeThroughWindow / seeBg), the picture never darkened.
-    PlayerScreenBody(nav, openOutput)
+    // Requests 326–327 / 19:32: its pop-ups and panels are the app's pop-ups, the picture never darkened, at the video's own
+    // opacity (Settings → Video → Pop-up opacity on the video), separate from the songs' / radio's.
+    val op = App.instance.store.state.collectAsState().value.settings.syncPanelOpacity
+    androidx.compose.runtime.CompositionLocalProvider(LocalSeeThrough provides op / 100f) { PlayerScreenBody(nav, openOutput) }
 }
 
 @Composable
@@ -431,7 +433,7 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
                                 syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SOUND }) { panel = Panel.NONE }   // done: back to the video
-                                panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.popup)) {
+                                panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(seeBg())) { Shaded {
                                     Row(Modifier.fillMaxWidth().padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
                                         SymButton({ panel = if (panel == Panel.DOWNLOAD) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
                                         Text(panelTitle(panel),
@@ -439,7 +441,7 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                                         SymButton({ panel = Panel.NONE }) { Text("✕", color = C.text, fontSize = 28.sp) }
                                     }
                                     PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
-                                }
+                                }}
                                 else -> PortraitIdle(p, nav, showList = !videoPortrait, onPanel = { panel = Panel.SUBS }, onOutput = openOutput, onPicture = { panel = Panel.PICT }, openPanel = { panel = it },
                                     scaleLabel = scales[scaleIdx].second + "\u0000" + scales[(scaleIdx + 1) % scales.size].second,
                                     onScale = { scaleIdx = (scaleIdx + 1) % scales.size; player.setScale(scales[scaleIdx].first); toast = scales[scaleIdx].second },
@@ -833,7 +835,7 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
                 }
             }
         }
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(C.popup).padding(16.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(seeBg()).padding(16.dp)) { Shaded {
             if (land) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.width(leftW.dp)) {
                     Text("Jump to time", color = C.text, modifier = Modifier.anchor("Jump to time"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -844,7 +846,7 @@ private fun JumpToTimeDialog(lengthMs: Long, onDone: () -> Unit) {
                 Text("Jump to time", color = C.text, modifier = Modifier.anchor("Jump to time"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 cassette(); pad(); info(); buttons()
             }
-        }
+        }}
     }
 }
 
@@ -957,7 +959,7 @@ private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Un
                 Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 6.dp))
                 SymButton(onClose) { Text("✕", color = C.text, fontSize = 18.sp) }
             }
-            content()
+            Shaded { content() }
         }
     }
 }
@@ -1341,28 +1343,27 @@ private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, on
     val store = App.instance.store
     var top by remember(subs) { mutableStateOf(subs) }
     Column(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 720.dp).fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp)).background(C.popup).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(16.dp))
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        .clip(RoundedCornerShape(16.dp)).background(seeBg()).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(16.dp))
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Shaded {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             Text(if (subs) "Subtitle sync" else "Sound sync", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            // Request 327: the same opacity as every pop-up of the app (Look → Pop-up opacity), changed here too.
-            val pop = store.state.collectAsState().value.settings.popupOpacity
-            Text("Pop-up $pop%", color = C.text, fontSize = 12.sp)
-            ThinSlider(pop.toFloat(), { v -> store.update { it.copy(settings = it.settings.copy(popupOpacity = (Math.round(v / 5f) * 5).coerceIn(50, 100))) } }, valueRange = 50f..100f,
+            // The video's own pop-up opacity (19:32: separate from the songs' / radio's), changed here too.
+            Text("Pop-up $opacity%", color = C.text, fontSize = 12.sp)
+            ThinSlider(opacity.toFloat(), { v -> store.update { it.copy(settings = it.settings.copy(syncPanelOpacity = (Math.round(v / 5f) * 5).coerceIn(20, 100))) } }, valueRange = 20f..100f,
                 modifier = Modifier.widthIn(min = 120.dp, max = 160.dp))
             SyncBtn(if (top) "Move ↓" else "Move ↑") { top = !top }
         }
         SyncControls(subs, p, compact = true, onDone = onDone)
-    }
+    }}
 }
 
 /** Phone upright with a widescreen video: the sync card sits below the picture, so it is opaque. */
 @Composable
 private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, onDone: () -> Unit) {
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(C.popup).scrollbar(scroll).verticalScroll(scroll).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(seeBg()).scrollbar(scroll).verticalScroll(scroll).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) { Shaded {
         Row(verticalAlignment = Alignment.CenterVertically) {
         SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.bg).padding(3.dp)) {
@@ -1374,7 +1375,7 @@ private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, on
         }
         }
         SyncControls(which == 0, p, compact = false, onDone = onDone)
-    }
+    }}
 }
 
 
@@ -1492,7 +1493,7 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
         // Never taller than the screen (sideways it was cut, 19:46): the list takes the room left and scrolls.
         val maxH = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
         SeeThroughWindow()
-        Column(Modifier.fillMaxWidth().heightIn(max = maxH).clip(RoundedCornerShape(20.dp)).background(seeBg()).padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxH).clip(RoundedCornerShape(20.dp)).background(seeBg()).padding(vertical = 8.dp)) { Shaded {
             Text("Subtitles", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.anchor("Subtitles").padding(horizontal = 20.dp, vertical = 6.dp))
             // The video's file name (19:12, request 318), to compare with the subtitle files' names.
             Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { VideoFileBand(p) }
@@ -1515,7 +1516,7 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
             // Browse the movie's folder for a subtitle file, inside the app (21:17).
             Text("📂  Browse the video's folder…", color = accent(), fontSize = 15.sp, modifier = Modifier.fillMaxWidth()
                 .clickable { onDismiss(); SubBrowseUi.open = true }.padding(horizontal = 20.dp, vertical = 12.dp))
-        }
+        }}
     }
 }
 
@@ -2066,7 +2067,7 @@ fun LinePickDialog(onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         SeeThroughWindow()
         Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(seeBg())
-            .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Shaded {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size((44 * btnScale()).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
                     Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (16 * btnScale()).sp, fontWeight = FontWeight.Bold)
@@ -2106,6 +2107,6 @@ fun LinePickDialog(onClose: () -> Unit) {
                     }
                 }
             }
-        }
+        }}
     }
 }

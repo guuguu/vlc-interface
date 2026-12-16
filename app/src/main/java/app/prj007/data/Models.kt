@@ -443,7 +443,7 @@ data class Settings(
                 o.optJSONArray("subLangs").strings().ifEmpty { d.subLangs },
                 o.optBoolean("autoDownloadSubs", d.autoDownloadSubs), o.optBoolean("autoScan", false),
                 o.optBoolean("watchFolders", false), o.optLong("accent", d.accent),
-                o.optInt("syncPanelOpacity", 50).coerceIn(20, 80),
+                o.optInt("syncPanelOpacity", 50).coerceIn(20, 100),
                 passwordTransform(o.optString("osApiKey")), o.optString("osUser"),
                 passwordTransform(o.optString("osPassword")),
                 o.optBoolean("pauseOnDisconnect", true), o.optBoolean("rememberOutputPerDevice", true),

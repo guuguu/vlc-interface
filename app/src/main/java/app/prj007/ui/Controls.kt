@@ -328,10 +328,11 @@ fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? =
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { SettingsText {
       SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Shaded {
       Box(Modifier.fillMaxSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose)
         .dialogBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) { PressPlaced {
         androidx.compose.foundation.layout.Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 560.dp)
-            .background(C.popup, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(seeBg(), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}) {
             Row(Modifier.fillMaxWidth().background(C.card, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +349,7 @@ fun HelperDialog(title: String, text: String, extra: (@Composable () -> Unit)? =
             }
         }
       } }
-    } }
+    }} }
 }
 
 // ---------------------------------------------------------------- thin sliders (like the players')

@@ -68,6 +68,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("video", "Video", "Audio sync (Bluetooth)", "Audio sync (Bluetooth)", "", true),
     E("video", "Video", "On-screen buttons", "On-screen buttons", "", true),
     E("video", "Video", "On-screen buttons", "On screen buttons size", "", true),
+    E("video", "Video", "On-screen buttons", "Pop-up opacity on the video", "The video player's windows and panels (subtitles, sound, picture, sync…); the picture behind is never darkened", true),
     E("video", "Video", "On-screen buttons", "Clock on the video", "The time in a corner of the picture · also in the player: Picture → Clock on the picture", true),
     E("video", "Video", "On-screen buttons", "Clock size", "", true),
     E("video", "Video", "On-screen buttons", "Clock opacity", "", true),

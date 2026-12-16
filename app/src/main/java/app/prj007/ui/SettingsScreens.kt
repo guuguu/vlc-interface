@@ -289,6 +289,9 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 }
                 Divider()
                 // Clock on the video picture (2026-11-22 13:23): time only, top-left, always while a video plays.
+                // 19:32: the video player's pop-ups and panels have their own opacity, apart from Look's (songs / radio).
+                ValueSlider("Pop-up opacity on the video", "The video player's windows and panels (subtitles, sound, picture, sync…); the picture behind is never darkened",
+                    "${s.syncPanelOpacity} %", s.syncPanelOpacity / 5, 4..20, 1) { v -> set(s.copy(syncPanelOpacity = v * 5)) }
                 ToggleRow("Clock on the video", "The time in a corner of the picture · also in the player: Picture → Clock on the picture", s.videoClock) { v ->
                     set(s.copy(videoClock = v)); if (helpersV && AutoHelp.ok("video", "Clock on the video")) vidHelp = "Clock on the video" }
                 if (s.videoClock) Column(Modifier.padding(horizontal = 16.dp, vertical = (6 * sg()).dp)) {

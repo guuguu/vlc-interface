@@ -211,8 +211,9 @@ fun RgAutoSummaryHost() {
     val ok = s.songs.count { it.second != null }
     androidx.compose.ui.window.Dialog(onDismissRequest = { app.prj007.sources.replaygain.RgScanner.autoDone.value = null }) {
         SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Shaded {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.popup)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(seeBg())
             .border(1.dp, accent().copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
             .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -235,7 +236,7 @@ fun RgAutoSummaryHost() {
                 modifier = androidx.compose.ui.Modifier.padding(top = 4.dp))
             Text("Track gain · kept in the app", color = C.muted, fontSize = 11.sp, modifier = androidx.compose.ui.Modifier.padding(top = 8.dp))
         }
-    }
+    }}
 }
 
 
@@ -254,8 +255,9 @@ fun RgRecentAskHost() {
     val (t, at) = a.songs.first()
     androidx.compose.ui.window.Dialog(onDismissRequest = { close() }) {
         SeeThroughWindow()   // every pop-up alike (2026-12-16 19:30, request 327): the app pop-up colour, nothing darkened
+        Shaded {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(C.popup)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(seeBg())
             .border(1.dp, C.bad.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
             .vScroll()   // landscape: all of it reachable
             .padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -267,7 +269,7 @@ fun RgRecentAskHost() {
             Text((if (a.count > 1) "It and ${a.count - 1} more have" else "It has") + " no ReplayGain in the file: scanned again, noted in the error log.",
                 color = C.muted, fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.padding(top = 6.dp))
         }
-    }
+    }}
 }
 
 

@@ -55,9 +55,30 @@ fun SeeThroughWindow() {
     androidx.compose.runtime.SideEffect { (v.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f) }
 }
 
-/** The background of every pop-up and panel: the app's pop-up colour (Look → pop-up opacity). */
+/**
+ * Set by the video player (19:32: "leave transparency settings separate for video windows"): its pop-ups and panels use
+ * Video → "Pop-up opacity on the video" instead of Look's pop-up opacity — same colour, same look.
+ */
+val LocalSeeThrough = androidx.compose.runtime.compositionLocalOf<Float?> { null }
+
+/** The background of every pop-up and panel: the app's pop-up colour, at the video's own opacity over the video player. */
 @Composable
-fun seeBg(@Suppress("UNUSED_PARAMETER") normal: Color = C.popup): Color = C.popup
+fun seeBg(): Color = LocalSeeThrough.current?.let { Color(0xFF14171C).copy(alpha = it.coerceIn(0.2f, 1f)) } ?: C.popup
+
+/** How see-through pop-ups are where this is drawn (the video's own over the video player, else Look's). */
+@Composable
+fun seeAlpha(): Float = LocalSeeThrough.current ?: UiPrefs.popupAlpha
+
+/**
+ * Letters shaded on see-through pop-ups and panels (2026-12-16 19:32 / 19:33, request 328): a soft dark shadow under
+ * every text, so it stays readable over a bright picture. None when the window is fully opaque.
+ */
+@Composable
+fun Shaded(content: @Composable () -> Unit) {
+    if (seeAlpha() >= 0.99f) { content(); return }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.merge(
+        androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f))), content = content)
+}
 
 @Composable
 fun AlertDialog(
@@ -81,10 +102,10 @@ fun AlertDialog(
             .dialogBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center) { PressPlaced {
-            Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.popup)
+            Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(seeBg())
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CompositionLocalProvider(LocalContentColor provides C.text) {
+                CompositionLocalProvider(LocalContentColor provides C.text) { Shaded {
                     icon?.let { Box(Modifier.align(Alignment.CenterHorizontally)) { it() } }
                     title?.let { ProvideTextStyle(MaterialTheme.typography.headlineSmall.copy(color = C.text)) { it() } }
                     // The content takes what is left and shrinks first when space gets short.
@@ -102,7 +123,7 @@ fun AlertDialog(
                         dismissButton?.invoke()
                         confirmButton()
                     }
-                }
+                } }
             }
         } }
     }
