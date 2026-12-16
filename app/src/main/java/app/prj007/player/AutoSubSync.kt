@@ -67,6 +67,65 @@ object AutoSubSync {
             .replace(Regex("\\s+"), " ").trim().takeIf { w -> w.any { it.isLetter() } } ?: ""
     }
 
+    /** The spoken lines of a subtitle as on / off by time, with the slack for rounded times (request 340). */
+    class Timeline(cues: List<Subs007.Cue>) {
+        private val starts: LongArray; private val ends: LongArray
+        val slackMs: Long
+        init {
+            val st = cues.take(200).map { it.start }
+            slackMs = when { st.isNotEmpty() && st.all { it % 1000 == 0L } -> 500L; st.isNotEmpty() && st.all { it % 100 == 0L } -> 100L; else -> 0L }
+            val l = cues.filter { spoken(it.text).isNotEmpty() }.sortedBy { it.start }
+            starts = LongArray(l.size) { l[it].start - slackMs }; ends = LongArray(l.size) { l[it].end + slackMs }
+        }
+        /** A spoken line is on at [ms] of the subtitle's own time. */
+        fun on(ms: Long): Boolean {
+            var lo = 0; var hi = starts.size - 1; var k = -1
+            while (lo <= hi) { val m = (lo + hi) ushr 1; if (starts[m] <= ms) { k = m; lo = m + 1 } else hi = m - 1 }
+            // Overlapping lines: a few back are enough.
+            for (j in k downTo maxOf(0, k - 4)) if (ends[j] > ms) return true
+            return false
+        }
+        fun linesIn(fromMs: Long, toMs: Long): Int { var n = 0; for (i in starts.indices) if (starts[i] < toMs && ends[i] > fromMs) n++; return n }
+    }
+
+    private fun score(v: Int, u: Boolean) = if (v == 1) (if (u) 1.0 else -0.6) else (if (u) -0.4 else 0.15)
+
+    /**
+     * How well the lines fit the speech at delay [delayMs] over the [winBins] steps ending at [endBin] (video time):
+     * speech while a line is on minus speech while none is (0…1, higher better). Null when too little to judge.
+     */
+    fun fit(tl: Timeline, endBin: Long, winBins: Int, delayMs: Long, shiftBins: Long): Double? {
+        val bin = SpeechVad.BIN_MS
+        val from = endBin - winBins
+        val sp = SpeechVad.window(from + shiftBins, winBins)
+        if (sp.count { it >= 0 } < winBins * 3 / 4) return null
+        if (tl.linesIn(from * bin - delayMs, endBin * bin - delayMs) < 4) return null
+        var inN = 0; var inS = 0; var outN = 0; var outS = 0
+        for (k in 0 until winBins) {
+            val v = sp[k].toInt(); if (v < 0) continue
+            if (tl.on((from + k) * bin - delayMs)) { inN++; if (v == 1) inS++ } else { outN++; if (v == 1) outS++ }
+        }
+        if (inN < 30) return null
+        return inS.toDouble() / inN - (if (outN > 0) outS.toDouble() / outN else 0.0)
+    }
+
+    /**
+     * Where a break (intermission, spot — anything put into the film) sits in the stretch checked, the lines being at [d1] before and [d2]
+     * after: video times (ms) of its start and end. When the film was cut instead ([d2] < [d1]) start = end.
+     */
+    fun spot(tl: Timeline, endBin: Long, winBins: Int, d1: Long, d2: Long, shiftBins: Long): Pair<Long, Long> {
+        val bin = SpeechVad.BIN_MS
+        val from = endBin - winBins
+        val sp = SpeechVad.window(from + shiftBins, winBins)
+        val len = maxOf(0L, (d2 - d1) / bin).toInt()
+        val pre = DoubleArray(winBins + 1); val post = DoubleArray(winBins + 1)
+        for (k in 0 until winBins) { val v = sp[k].toInt(); pre[k + 1] = pre[k] + (if (v < 0) 0.0 else score(v, tl.on((from + k) * bin - d1))) }
+        for (k in winBins - 1 downTo 0) { val v = sp[k].toInt(); post[k] = post[k + 1] + (if (v < 0) 0.0 else score(v, tl.on((from + k) * bin - d2))) }
+        var best = 0; var bestS = Double.NEGATIVE_INFINITY
+        for (st in 0..maxOf(0, winBins - len)) { val sc = pre[st] + post[minOf(winBins, st + len)]; if (sc > bestS) { bestS = sc; best = st } }
+        return (from + best) * bin to (from + minOf(winBins, best + len)) * bin
+    }
+
     /** [known] / [speech]: 100 ms steps with sound heard / with speech in them, in the stretch checked. */
     class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true)
 
