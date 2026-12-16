@@ -690,4 +690,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Auto sync works on the time read ahead (up to 5 min past the picture): the 10 s fit watch, break search (forward from the last good offset), the full checks — all ahead. Every finding goes into the video's map (break → no subtitles from its start, new offset from its end), and the screen follows the map as the picture gets there: switched exactly at the break, no minute late. First check at once (was after N minutes).
     - Map keeps the delay before its first change ("syncBase"), so a reopened video starts right before the first break. Fallback: the live detector (as 0.18.7) when the sound can't be read ahead; it runs only then.
     - Helper and Subtitles status updated. speech-ahead classified as this phone only.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.8)
