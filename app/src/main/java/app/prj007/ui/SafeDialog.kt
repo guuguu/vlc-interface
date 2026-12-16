@@ -44,6 +44,25 @@ import androidx.compose.ui.window.DialogProperties
  * shrinks (lists scroll) so nothing is ever under the keyboard.
  */
 @Composable
+/**
+ * Pop-ups over a playing video (2026-12-16 19:29, request 326): set by the video player — the window's background at this
+ * opacity (the sync panels' "Panel" setting) and the screen behind not darkened, so the picture goes on being seen.
+ */
+val LocalSeeThrough = androidx.compose.runtime.compositionLocalOf<Float?> { null }
+
+/** In a pop-up's content: when over the video, the screen behind isn't darkened. */
+@Composable
+fun SeeThroughWindow() {
+    if (LocalSeeThrough.current == null) return
+    val v = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect { (v.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f) }
+}
+
+/** The background of a pop-up / panel: see-through over the video (request 326), else [normal]. */
+@Composable
+fun seeBg(normal: Color = C.panel): Color = LocalSeeThrough.current?.let { C.panel.copy(alpha = it.coerceIn(0.2f, 1f)) } ?: normal
+
+@Composable
 fun AlertDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,
@@ -58,13 +77,14 @@ fun AlertDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SeeThroughWindow()
         // Tapping outside closes it, like a normal dialog.
         Box(Modifier.fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismissRequest)
             .dialogBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center) { PressPlaced {
-            Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (containerColor == C.panel) C.popup else containerColor.copy(alpha = UiPrefs.popupAlpha))
+            Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(seeBg(if (containerColor == C.panel) C.popup else containerColor.copy(alpha = UiPrefs.popupAlpha)))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 CompositionLocalProvider(LocalContentColor provides C.text) {

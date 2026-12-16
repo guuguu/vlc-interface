@@ -140,6 +140,14 @@ private val scales = listOf(
 
 @Composable
 fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
+    // Request 326: every pop-up and panel of the video player see-through (the sync panels' "Panel" opacity), the picture
+    // behind never darkened.
+    val op = App.instance.store.state.collectAsState().value.settings.syncPanelOpacity
+    androidx.compose.runtime.CompositionLocalProvider(LocalSeeThrough provides op / 100f) { PlayerScreenBody(nav, openOutput) }
+}
+
+@Composable
+private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
     val player = App.instance.player
     val p by player.state.collectAsState()
     val st by App.instance.store.state.collectAsState()
@@ -935,7 +943,7 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
 }
 
 @Composable
-private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Unit)? = null, dim: Boolean = true, title: String = "", content: @Composable () -> Unit) {
+private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Unit)? = null, dim: Boolean = false, title: String = "", content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // [dim] false (Sound, Picture, request 318): the picture isn't darkened; a tap on it still closes.
         Box(Modifier.fillMaxSize().then(if (dim) Modifier.background(Color(0x80000000)) else Modifier).clickable(onClick = onClose))
@@ -943,7 +951,7 @@ private fun SidePanel(landscape: Boolean, onClose: () -> Unit, onBack: (() -> Un
         val shape = if (!landscape && !dim) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
         Column((if (!landscape && !dim) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)
             else Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(if (landscape) (if (dim) 0.6f else 0.52f) else 1f))
-            .clip(shape).background(C.panel).then(if (!dim) Modifier.border(1.dp, accent().copy(alpha = 0.5f), shape) else Modifier).safeDrawingPadding().padding(8.dp)) {
+            .clip(shape).background(seeBg()).then(if (!dim) Modifier.border(1.dp, accent().copy(alpha = 0.5f), shape) else Modifier).safeDrawingPadding().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Back: one step up (sub-panel → Subtitles → video); ✕ closes.
                 SymButton(onBack ?: onClose) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
@@ -1482,7 +1490,8 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         // Never taller than the screen (sideways it was cut, 19:46): the list takes the room left and scrolls.
         val maxH = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
-        Column(Modifier.fillMaxWidth().heightIn(max = maxH).clip(RoundedCornerShape(20.dp)).background(C.panel).padding(vertical = 8.dp)) {
+        SeeThroughWindow()
+        Column(Modifier.fillMaxWidth().heightIn(max = maxH).clip(RoundedCornerShape(20.dp)).background(seeBg()).padding(vertical = 8.dp)) {
             Text("Subtitles", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.anchor("Subtitles").padding(horizontal = 20.dp, vertical = 6.dp))
             // The video's file name (19:12, request 318), to compare with the subtitle files' names.
             Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { VideoFileBand(p) }
@@ -2054,7 +2063,8 @@ fun LinePickDialog(onClose: () -> Unit) {
     // the screen allows (sideways too), one slim header row, and the list of lines taking all the rest.
     val land = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(C.panel)
+        SeeThroughWindow()
+        Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(seeBg())
             .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {

@@ -629,3 +629,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Upright tiles: the Tile's text size (15) and weights (Medium, SemiBold when lit).
     - Old video-only buttons removed from the code: the see-through round button, the under-picture round button, the old side chip.
     — done, not built (waits for "prj007 full apk")
+326. **2026-12-16 19:29 — "also pop-up windows for various subs settins or audio should be transparent as to see the image ongoing"**: every pop-up and panel of the video player is see-through — the Subtitles / Sound / Picture / Download panels sideways, the subtitle chooser, "Which line did you hear?", Subtitles from a folder, Sleep's minutes and any other pop-up opened from the video player: their background at the sync panels' "Panel" opacity (Settings, 20–80 %, default 50 %), and the picture behind no longer darkened (text and buttons stay solid). A tap outside still closes them. Pop-ups elsewhere in the app unchanged.
+    — done, not built (waits for "prj007 full apk")
