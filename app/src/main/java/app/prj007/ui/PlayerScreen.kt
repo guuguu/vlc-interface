@@ -2143,7 +2143,11 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                             .clickable {
                                 val d = heard - c.start
                                 player.setSpuDelay(d); player.saveSpuDelay("file")
-                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
+                                // 20:17 ("when i choose a line is not coming on the screen"): the moment heard has passed while
+                                // choosing — the video goes back to 2 s before it and plays, so the chosen line comes up on
+                                // screen with its sound, in sync, and every line after it.
+                                player.seekTo((heard - 2000).coerceAtLeast(0)); player.resume()
+                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file · replaying the line" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
                                 onClose()
                             }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(t(c.start), color = C.muted, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(58.dp))
