@@ -407,6 +407,9 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                 // "Which line did you hear?" (request 318): the time taken off the moment Heard the line was pressed.
                 ValueSlider("Reaction time for quick sync", "Taken off the moment you press Heard the line: the line had already started",
                     "%.1f s".format(java.util.Locale.US, s.quickSyncReactMs / 1000f), s.quickSyncReactMs / 100, 0..30, 1) { v -> set(s.copy(quickSyncReactMs = v * 100)) }
+                // Automatic subtitle sync (request 338): how often the speech in the sound is matched to the lines.
+                ValueSlider("Auto sync check every", "Matches when people speak to the subtitle's lines and re-syncs when they drift",
+                    if (s.autoSubSyncMin == 0) "Off" else "${s.autoSubSyncMin} min", s.autoSubSyncMin, 0..30, 1) { v -> set(s.copy(autoSubSyncMin = v)) }
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
                     // Helper: how to get the account, the API key and what username / password are for.
                     var osHelp by remember { mutableStateOf(false) }

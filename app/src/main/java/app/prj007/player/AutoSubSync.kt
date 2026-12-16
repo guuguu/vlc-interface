@@ -1,0 +1,129 @@
+package app.prj007.player
+
+/**
+ * Automatic subtitle sync (2026-12-16 22:19–22:23, request 338): the times someone is speaking in the video's sound,
+ * against the times the subtitle's lines are on, slid one against the other to find where they line up best.
+ *  - Speech is found in the sound the app plays itself (no microphone): energy in the voice band (≈250–3500 Hz) well
+ *    above the background, in 100 ms steps, kept for the last 10 minutes with their times in the video.
+ *  - Checked at the interval set (Settings → Video, default every minute) on the last 3 minutes: a spot or an ad put
+ *    into the film moves everything after it, and the next check finds the new offset.
+ *  - Lines for the hard of hearing ([door slams], (LAUGHS), ♪ …, "BERNARD:") are left out of the matching, always.
+ *  - Times rounded in the file (whole seconds, tenths) get that much slack; lines are taken in time order, overlaps
+ *    joined; a whole stretch is matched at once, so its lines keep their order.
+ */
+object SpeechVad {
+    @Volatile var on = false
+    const val BIN_MS = 100L
+    private const val RING = 6000            // 10 minutes of 100 ms steps
+    private val binIdx = LongArray(RING) { Long.MIN_VALUE }
+    private val binVal = ByteArray(RING)
+    private var sr = 48000
+    private var aHp = 0f; private var kLp = 0f
+    private var xPrev = 0f; private var hp = 0f; private var band = 0f
+    private var eBand = 0.0; private var eAll = 0.0; private var n = 0
+    private var noise = 1e-4
+    private var frameSpeech = 0; private var frames = 0; private var curBin = Long.MIN_VALUE
+
+    /** One sample (mono, −1…1) at [ptsUs] of the video's time (audio thread). */
+    fun feed(x: Float, rate: Int, ptsUs: Long) {
+        if (rate != sr || kLp == 0f) {
+            sr = rate
+            aHp = kotlin.math.exp(-2.0 * Math.PI * 250.0 / rate).toFloat()
+            kLp = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 3500.0 / rate)).toFloat()
+        }
+        hp = aHp * (hp + x - xPrev); xPrev = x
+        band += kLp * (hp - band)
+        eBand += (band * band).toDouble(); eAll += (x * x).toDouble(); n++
+        if (n >= sr / 50) {                           // a 20 ms frame
+            val b = eBand / n; val a = eAll / n
+            // The background follows the quietest frames (falls at once, rises slowly).
+            noise = if (b < noise) maxOf(b, 1e-9) else noise * 1.003
+            if (b > noise * 6 && b > 2e-6 && b / (a + 1e-12) > 0.35) frameSpeech++
+            frames++
+            eBand = 0.0; eAll = 0.0; n = 0
+            val bin = (ptsUs / 1000) / BIN_MS
+            if (bin != curBin) {
+                if (curBin != Long.MIN_VALUE && frames > 0) put(curBin, if (frameSpeech * 2 >= frames) 1 else 0)
+                curBin = bin; frameSpeech = 0; frames = 0
+            }
+        }
+    }
+
+    private fun put(bin: Long, v: Int) = synchronized(this) { val i = Math.floorMod(bin, RING.toLong()).toInt(); binIdx[i] = bin; binVal[i] = v.toByte() }
+
+    /** Speech (1), none (0) or unknown (−1) for each 100 ms step from [fromBin] (count steps). */
+    fun window(fromBin: Long, count: Int): ByteArray = synchronized(this) {
+        ByteArray(count) { k -> val b = fromBin + k; val i = Math.floorMod(b, RING.toLong()).toInt(); if (binIdx[i] == b) binVal[i] else -1 }
+    }
+
+    fun reset() = synchronized(this) { java.util.Arrays.fill(binIdx, Long.MIN_VALUE); curBin = Long.MIN_VALUE; noise = 1e-4 }
+}
+
+object AutoSubSync {
+    /** The words of a line without descriptions for the hard of hearing and speaker names; "" when nothing spoken is left. */
+    fun spoken(t: String): String {
+        val s = t.replace(Regex("""\[[^\]]*\]|\([^)]*\)|♪[^♪]*♪?|#"""), " ")
+        return s.split('\n').joinToString(" ") { it.replace(Regex("""^\s*[-–]?\s*[A-Z][A-Z0-9 .'\-]{1,24}:\s*"""), "") }
+            .replace(Regex("\\s+"), " ").trim().takeIf { w -> w.any { it.isLetter() } } ?: ""
+    }
+
+    class Result(val delayMs: Long, val score: Double, val sure: Boolean)
+
+    /**
+     * The subtitle delay where the lines best cover the speech of the last [winBins] steps ending at [endBin], searched
+     * ±[rangeMs] around [curMs]. Null when there's too little speech or too few lines in that stretch.
+     */
+    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, curMs: Long, rangeMs: Long): Result? {
+        val bin = SpeechVad.BIN_MS
+        val from = endBin - winBins
+        val sp = SpeechVad.window(from, winBins)
+        val known = sp.count { it >= 0 }; val speech = sp.count { it.toInt() == 1 }
+        if (known < 450 || speech < 60) return null
+        // Rounded times in the file: whole seconds → ±0.5 s slack, tenths → ±0.1 s, else none.
+        val starts = cues.take(200).map { it.start }
+        val slack = when { starts.isNotEmpty() && starts.all { it % 1000 == 0L } -> 5; starts.isNotEmpty() && starts.all { it % 100 == 0L } -> 1; else -> 0 }
+        val lines = cues.filter { spoken(it.text).isNotEmpty() }.sortedBy { it.start }
+        val range = (rangeMs / bin).toInt()
+        val cur = Math.round(curMs.toDouble() / bin)
+        // The subtitle's own timeline (its times, no delay) over everything the search can reach.
+        val subFrom = from - cur - range - slack - 1
+        val subLen = winBins + 2 * range + 2 * slack + 3
+        val sub = ByteArray(subLen)
+        var inWin = 0
+        for (c in lines) {
+            val a = (c.start / bin) - slack - subFrom; val e = (c.end / bin) + slack - subFrom
+            if (e < 0 || a >= subLen) continue
+            for (k in maxOf(0L, a)..minOf(subLen - 1L, e)) sub[k.toInt()] = 1
+            inWin++
+        }
+        if (inWin < 8) return null
+        // Shown at video time t = line time + delay: speech step (from + k) against subtitle step (from + k − d).
+        val scores = DoubleArray(2 * range + 1)
+        for (j in 0..2 * range) {
+            val d = cur - range + j
+            var s = 0.0
+            for (k in 0 until winBins) {
+                val v = sp[k].toInt(); if (v < 0) continue
+                val si = (from + k - d - subFrom).toInt()
+                val u = if (si in 0 until subLen) sub[si].toInt() else 0
+                s += if (v == 1) (if (u == 1) 1.0 else -0.6) else (if (u == 1) -0.4 else 0.15)
+            }
+            scores[j] = s
+        }
+        var bi = 0; for (j in scores.indices) if (scores[j] > scores[bi]) bi = j
+        val mean = scores.average()
+        val sd = kotlin.math.sqrt(scores.sumOf { (it - mean) * (it - mean) } / scores.size).coerceAtLeast(1e-9)
+        var second = Double.NEGATIVE_INFINITY
+        for (j in scores.indices) if (kotlin.math.abs(j - bi) > 10 && scores[j] > second) second = scores[j]
+        // Between steps: the top of the parabola through the best and its neighbours.
+        var frac = 0.0
+        if (bi in 1 until scores.size - 1) {
+            val y0 = scores[bi - 1]; val y1 = scores[bi]; val y2 = scores[bi + 1]
+            val den = y0 - 2 * y1 + y2; if (den < 0) frac = (0.5 * (y0 - y2) / den).coerceIn(-0.5, 0.5)
+        }
+        val d = ((cur - range + bi) + frac) * bin
+        val z = (scores[bi] - mean) / sd
+        val sure = z > 5.0 && scores[bi] - second > 0.08 * speech
+        return Result(Math.round(d), z, sure)
+    }
+}

@@ -1999,6 +1999,11 @@ private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) 
             }
             Pill("+0.1") { player.setSpuDelay(p.spuDelayMs + 100); player.saveSpuDelay("file") }
         }
+        // Automatic sync (request 338): what its last check did, or that it's off.
+        val autoMin = App.instance.store.state.collectAsState().value.settings.autoSubSyncMin
+        val autoNote by player.autoSyncStatus.collectAsState()
+        Text("Auto sync: " + (if (autoMin == 0) "off (Settings → Video)" else autoNote.ifEmpty { "every $autoMin min — first check after ${autoMin} min of playing" }),
+            color = C.muted, fontSize = 12.sp, maxLines = 2, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         // 22:14 (request 336): two rows of tiles, all the same size, like the players' (were chips of every width).
         TileRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Tile("Heard the line", Modifier.weight(1f), selected = true, guard = "v-heard") { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } }

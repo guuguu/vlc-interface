@@ -86,6 +86,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("video", "Video", "Subtitles", "Preferred languages", "", true),
     E("video", "Video", "Subtitles", "Auto-download missing subtitles", "When a movie has none in your languages", true),
     E("video", "Video", "Subtitles", "Reaction time for quick sync", "Taken off the moment you press Heard the line: the line had already started", true),
+    E("video", "Video", "Subtitles", "Auto sync check every", "Matches when people speak to the subtitle's lines and re-syncs when they drift", true),
     E("video", "Video", "Subtitles", "OpenSubtitles account", "", true),
     E("video", "Video", "Rotation", "Rotation", "", true),
     E("video", "Video", "Rotation", "Auto-rotate", "", true),

@@ -53,6 +53,15 @@ object SettingHelp {
             "Typed with the digit pad, 0–999 minutes. 0 = never (the start volume only when the app starts). Default: 30 minutes.",
         "On screen buttons size" to "The size of the video player's tiles held sideways — Subtitles, Sound and Picture on the left, Speed, Browse and Sleep on the right, each with its value under its name. They never get larger than the screen allows: on a short screen all six shrink together. 60–160 %, default 100 %.",
         "Audio sync (Bluetooth)" to "How much earlier the sound of videos plays on each Bluetooth device (Bluetooth sound always comes late). The same value as the video player's Sound tile sets while playing on that device: every video on it starts with it, until changed. The Sound tile also has a fine slider (5 ms steps) and works on every output.",
+        "Auto sync check every" to "While a video plays with subtitles, the app listens to its own sound (not the microphone) for when people are speaking, and at this interval compares the last 3 minutes with the times the subtitle lines are on screen. If they line up best with the subtitles moved by more than 0.3 s, and the match is clear, the subtitles are moved — in a gap between lines, so nothing jumps.\n\n" +
+            "• Checking again and again catches ads or scenes added to the film: everything after them moves, the next check finds it.\n" +
+            "• Lines for the hard of hearing ([door slams], (laughs), ♪ music ♪, \"JOHN:\") are always left out of the matching; they are still shown as usual.\n" +
+            "• Times rounded in the file (whole seconds) are allowed for; lines keep their order.\n" +
+            "• The offsets found are kept per video and followed the next time it plays.\n" +
+            "• A subtitle inside the video is read whole first, then matched the same way.\n" +
+            "• If you sync by hand, your value leads: only a jump of over 1 s changes it again.\n" +
+            "• The result of each check shows in the Subtitles window.\n\n" +
+            "Off: never checked. Default: every minute.",
         "Reaction time for quick sync" to "Used by \"Which line did you hear?\" (Subtitles → Heard the line): you press the button after hearing a line, so the line started a little before. This time is taken off the moment you pressed, then the line you tap is put at that moment.\n\n" +
             "If the subtitles keep coming a little late after a quick sync, raise it; a little early, lower it. 0 to 3 s in 0.1 s steps. Default: 0.8 s. Also changed by tapping \"− … s reaction\" at the top of the list.",
         "Treble band on / off" to "The switch on the Treble band's header. Off: no treble correction at all — neither the players' Treble slider nor any output device's own Treble. Everything set here is kept (shown faded) and comes back as it was when it's switched on. Default: on.",

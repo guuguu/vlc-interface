@@ -1033,7 +1033,9 @@ class AppDsp {
                 write(out, y)
             }
             if (ch == 1) pr = pl
-            run { val m = if (ch == 1) visBuf[visN * 2] else (visBuf[visN * 2] + visBuf[visN * 2 + 1]) * 0.5f; lp += lpK * (m - lp); bAcc += lp * lp }
+            run { val m = if (ch == 1) visBuf[visN * 2] else (visBuf[visN * 2] + visBuf[visN * 2 + 1]) * 0.5f; lp += lpK * (m - lp); bAcc += lp * lp
+                // Speech found for the automatic subtitle sync (request 338) — only while it's wanted.
+                if (SpeechVad.on) SpeechVad.feed(m, sr, ptsUs + i * 1_000_000L / sr) }
             if (overThis) { overFrames++; overThis = false }
             if (capArmed && ++capN >= capMax) capArmed = false
             if (++visN == 1024 || i == frames - 1) { visOut(ptsUs + visStart * 1_000_000L / sr); visN = 0 }
