@@ -67,18 +67,20 @@ object AutoSubSync {
             .replace(Regex("\\s+"), " ").trim().takeIf { w -> w.any { it.isLetter() } } ?: ""
     }
 
-    class Result(val delayMs: Long, val score: Double, val sure: Boolean)
+    /** [known] / [speech]: 100 ms steps with sound heard / with speech in them, in the stretch checked. */
+    class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true)
 
     /**
      * The subtitle delay where the lines best cover the speech of the last [winBins] steps ending at [endBin], searched
      * ±[rangeMs] around [curMs]. Null when there's too little speech or too few lines in that stretch.
      */
-    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, curMs: Long, rangeMs: Long): Result? {
+    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, curMs: Long, rangeMs: Long, shiftBins: Long): Result? {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
-        val sp = SpeechVad.window(from, winBins)
+        // The speech steps are kept in the sound output's own clock (Media3 adds a large offset to it): [shiftBins] apart.
+        val sp = SpeechVad.window(from + shiftBins, winBins)
         val known = sp.count { it >= 0 }; val speech = sp.count { it.toInt() == 1 }
-        if (known < 450 || speech < 60) return null
+        if (known < 450 || speech < 60) return Result(0, 0.0, false, known, speech, enough = false)
         // Rounded times in the file: whole seconds → ±0.5 s slack, tenths → ±0.1 s, else none.
         val starts = cues.take(200).map { it.start }
         val slack = when { starts.isNotEmpty() && starts.all { it % 1000 == 0L } -> 5; starts.isNotEmpty() && starts.all { it % 100 == 0L } -> 1; else -> 0 }
@@ -96,7 +98,7 @@ object AutoSubSync {
             for (k in maxOf(0L, a)..minOf(subLen - 1L, e)) sub[k.toInt()] = 1
             inWin++
         }
-        if (inWin < 8) return null
+        if (inWin < 8) return Result(0, 0.0, false, known, speech, enough = false)
         // Shown at video time t = line time + delay: speech step (from + k) against subtitle step (from + k − d).
         val scores = DoubleArray(2 * range + 1)
         for (j in 0..2 * range) {
@@ -124,6 +126,6 @@ object AutoSubSync {
         val d = ((cur - range + bi) + frac) * bin
         val z = (scores[bi] - mean) / sd
         val sure = z > 5.0 && scores[bi] - second > 0.08 * speech
-        return Result(Math.round(d), z, sure)
+        return Result(Math.round(d), z, sure, known, speech)
     }
 }

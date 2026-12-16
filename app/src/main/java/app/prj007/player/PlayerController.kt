@@ -2979,21 +2979,27 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (eIsPlaying && !autoBusy && now >= autoNextWall) {
             autoNextWall = now + mins * 60_000L
             autoBusy = true
-            val ad = _state.value.audioDelayMs
+            // The sound output's clock against the video's time (0.18.6 used the output's times as the video's: they
+            // carry Media3's large offset, so no speech was ever found in the stretch checked).
+            val pu = m3.dsp.posUs; val pn = m3.dsp.posAtNs
+            if (pu == Long.MIN_VALUE || pn == 0L) { autoBusy = false; return }
+            val outMs = (pu + ((System.nanoTime() - pn) / 1000L).coerceIn(0L, 200_000L)) / 1000L
+            val shift = Math.round((outMs - t).toDouble() / SpeechVad.BIN_MS)
             val cur = _state.value.spuDelayMs
             val cues = f.cues
             val uri = item.uri
             bg.launch {
                 // The sound's own times: speech heard at video time = sound time + the sound sync.
                 val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    AutoSubSync.find(cues, (t - ad) / SpeechVad.BIN_MS, 1800, cur - ad, 300_000L)
+                    AutoSubSync.find(cues, t / SpeechVad.BIN_MS, 1800, cur, 300_000L, shift)
                 }
                 autoBusy = false
                 if (_state.value.item?.uri != uri) return@launch
                 val hhmm = "%d:%02d".format(t / 60000, (t / 1000) % 60)
-                if (r == null) { autoSyncStatus.value = "Checked at $hhmm: not enough speech yet"; return@launch }
-                if (!r.sure) { autoSyncStatus.value = "Checked at $hhmm: no clear match — left as it is"; return@launch }
-                val nd = r.delayMs + ad
+                val heard = if (r == null) "" else " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
+                if (r == null || !r.enough) { autoSyncStatus.value = "Checked at $hhmm: not enough speech yet$heard"; return@launch }
+                if (!r.sure) { autoSyncStatus.value = "Checked at $hhmm: no clear match — left as it is$heard"; return@launch }
+                val nd = r.delayMs
                 val limit = if (manualSyncMs != null) 1000L else 300L
                 if (kotlin.math.abs(nd - _state.value.spuDelayMs) <= limit) {
                     autoSyncStatus.value = "Checked at $hhmm: in sync (${fmtDelay(_state.value.spuDelayMs)})"
