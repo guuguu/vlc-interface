@@ -665,3 +665,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Format check (analysis mode): "Analyse N videos" an app button, ✕ the symbol button (were a bare text and a big ✕ chip).
     - Checked and left: choice chips (format, fonts, scope, languages — the app's Pill chips, as in Settings), sync step buttons, keypad, tiles, play rows, top bars.
     — done, not built (waits for "prj007 full apk")
+337. **2026-12-16 22:16 — "i don't like the aspect of the subtitle lines listing for sync, too much border around the lines too much space consumed without a proper reason, do it much more condensated and do dynamic alignment as for all other items"**: "Which line did you hear?" lines as plain rows like the app's other lists — no box around each line, a hairline between lines, 3 dp above / below (was a rounded box each, 7 dp inside and 4 dp apart); the expected line lit by the players' playing band (as the playing item in Up next); the time column as wide as this subtitle's longest time (measured), the text 14 beside it, wrapping under itself, aligned at the top.
+    — done, not built (waits for "prj007 full apk")

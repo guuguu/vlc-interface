@@ -2160,12 +2160,21 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                 color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
             else {
                 val ls = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (expect - from - 3).coerceAtLeast(0))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth().scrollbar(ls), state = ls, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 22:16 (request 337, "much more condensed … dynamic alignment as for all other items"): plain rows as in
+                // the app's other lists — no box per line, a hairline between lines, the one expected lit by the players'
+                // playing band; the time column as wide as the longest time of this subtitle, the text beside it.
+                val tm = androidx.compose.ui.text.rememberTextMeasurer()
+                val dens = androidx.compose.ui.platform.LocalDensity.current
+                val timeW = remember(all.size) {
+                    val longest = t(all.maxOfOrNull { it.start } ?: 0L)
+                    with(dens) { tm.measure(longest, androidx.compose.ui.text.TextStyle(fontSize = 12.sp)).size.width.toDp() } + 10.dp
+                }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth().scrollbar(ls), state = ls) {
                     items(shown.size) { i ->
                         val c = shown[i]
                         val lit = from + i == expect
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (lit) accent().copy(alpha = 0.18f) else C.card2)
-                            .then(if (lit) Modifier.border(1.dp, accent(), RoundedCornerShape(10.dp)) else Modifier)
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line.copy(alpha = 0.5f)))
+                        Row(Modifier.fillMaxWidth().playingBand(lit)
                             .clickable {
                                 val d = heard - c.start
                                 player.setSpuDelay(d); player.saveSpuDelay("file")
@@ -2175,9 +2184,9 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                                 player.seekTo((heard - 2000).coerceAtLeast(0)); player.resume()
                                 ShortNote.show("Subtitle sync ${msText(d)} · saved for this file · replaying the line" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
                                 onClose()
-                            }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t(c.start), color = C.muted, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(58.dp))
-                            Text(c.text.replace('\n', ' '), color = if (lit) accent() else C.text, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                            }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                            Text(t(c.start), color = if (lit) accent() else C.muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(timeW))
+                            Text(c.text.replace('\n', ' '), color = if (lit) accent() else C.text, fontSize = 14.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
                         }
                     }
                 }
