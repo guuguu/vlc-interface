@@ -275,11 +275,12 @@ fun flagOf(code: String): String {
  * asked first; the one playing goes on.
  */
 @Composable
-fun ClearQueueButton(big: Boolean = false) {
+fun ClearQueueButton(big: Boolean = false, modifier: Modifier = Modifier, tile: Boolean = false) {
     val p by App.instance.player.state.collectAsState()
     var ask by remember { mutableStateOf(false) }
     if (p.queue.size < 2) return
-    if (big) STextButton({ ask = true }, danger = true) { Text("Empty", color = C.bad) }
+    if (tile) Tile("Empty queue", modifier, color = C.bad) { ask = true }       // as a tile beside Save queue (request 335)
+    else if (big) STextButton({ ask = true }, danger = true) { Text("Empty", color = C.bad) }
     else Text("Empty", color = C.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.btnLook(BtnState.DANGER, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { ask = true }.padding(horizontal = BTN_PAD_H, vertical = BTN_PAD_V))
     if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.panel,

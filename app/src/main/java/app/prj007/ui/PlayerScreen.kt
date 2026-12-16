@@ -933,7 +933,14 @@ private fun PortraitIdle(p: PlayerState, nav: Navigator, showList: Boolean, onPa
         val cur = p.item
         if (next.size > 1 && cur != null) Column(Modifier.fillMaxWidth()) {
             var upMenu by remember { mutableIntStateOf(-1) }
-            Row(verticalAlignment = Alignment.CenterVertically) { SectionTitle("Up next", Modifier.weight(1f)); SaveQueueButton(); ClearQueueButton(); QueueTimeLeft(cur) { nav.go(Screen.Queue) } }
+            // 2026-12-16 22:12 (request 335): as on the song player — "Up next" above, then the buttons as one row of tiles,
+            // the same height, apart from each other and inside the screen (were three different chips squeezed together).
+            SectionTitle("Up next")
+            TileRow(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                SaveQueueButton(Modifier.weight(1f), tile = true)
+                ClearQueueButton(modifier = Modifier.weight(1f), tile = true)
+                QueueTimeLeft(cur, Modifier.weight(1f), tile = true) { nav.go(Screen.Queue) }
+            }
             val upDrag = remember { QueueDrag() }
             next.forEachIndexed { i, (qi, n) -> androidx.compose.runtime.key(n.uri) {
                 val now = qi == p.index
