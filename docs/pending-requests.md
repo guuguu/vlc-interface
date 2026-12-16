@@ -656,7 +656,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
 334. **2026-12-16 21:46 — "external subtitle not working in sync at all is simply listing line after line from the one i choose without any time sync"**. Cause: the line is heard, then the Subtitles tile is tapped, then "Heard the line" inside it — seconds later; that press was taken as the moment heard (minus 0.8 s), so every sync came out off by those seconds and the lines only followed one another from the chosen one. Now the moment the Subtitles window was opened is the one used (when "Heard the line" comes within a minute and the video wasn't moved meanwhile); the reaction time is taken off that. "Heard at …" in the window shows it.
     — done (prj007 0.18.5)
 335. **2026-12-16 22:12 — screenshot of the video player's Up next header (Save / Empty / Queue › 8h 08m 00s): "this buttons are looking fine to you? apply everything i said about buttons on it"**. They weren't: three different small chips glued together, of different heights, the Queue one running to the screen's edge, beside the title. Now exactly as the song player's: "Up next" on its own line, then one row of tiles — Save queue · Empty queue (red, asks first) · Queue · 8h 08m 00s — the same height, gaps between them, text shrunk together to fit, the app's button look and touch guard.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.6)
 336. **2026-12-16 22:14 — "check video player for any other similar situation"** (after 335's Up next chips). Found and changed to the app's buttons:
     - Subtitles window: Heard the line · Download · From folder / Style · More sync… as two rows of equal tiles (Heard the line lit), like the players' — were chips of every width wrapping.
     - Queue panel (sideways): "Clear the rest" as the red "Empty queue" tile (asks first); each row's ✕ the app's symbol button (was a 32-size bare ✕).
@@ -664,9 +664,9 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Download subtitles: the extra "‹ Back" chip taken out (the window's header has ←).
     - Format check (analysis mode): "Analyse N videos" an app button, ✕ the symbol button (were a bare text and a big ✕ chip).
     - Checked and left: choice chips (format, fonts, scope, languages — the app's Pill chips, as in Settings), sync step buttons, keypad, tiles, play rows, top bars.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.6)
 337. **2026-12-16 22:16 — "i don't like the aspect of the subtitle lines listing for sync, too much border around the lines too much space consumed without a proper reason, do it much more condensated and do dynamic alignment as for all other items"**: "Which line did you hear?" lines as plain rows like the app's other lists — no box around each line, a hairline between lines, 3 dp above / below (was a rounded box each, 7 dp inside and 4 dp apart); the expected line lit by the players' playing band (as the playing item in Up next); the time column as wide as this subtitle's longest time (measured), the text 14 beside it, wrapping under itself, aligned at the top.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.6)
 338. **2026-12-16 22:19–22:50 — automatic subtitle sync** ("program a block to recognize English words … to do the sync automatically", "what if a subtitle is containing lines for deaf people?", "checked at a timed interval set by the user … spots inserted into movie … time stamp rounded and order of rows", "hide descriptions should be implicit", "1 minute should be default"): speech timing, not word recognition.
     - SpeechVad (player/AutoSubSync.kt): in the app's own sound path (AppDsp, no microphone), voice band 250–3500 Hz against an adaptive background, 20 ms frames → 100 ms speech steps by video time, last 10 min kept; runs only while a video with a subtitle plays and auto sync is on.
     - Every N minutes (Settings → Video → "Auto sync check every", Off / 1–30 min, default 1): the last 3 min of speech against the subtitle's line times, offsets ±5 min around the current one, parabola between steps; changed only for a clear match (score well above the rest, no close second) differing by > 0.3 s (> 1 s after a manual sync, which leads).
@@ -674,4 +674,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Applied in a gap between lines (none on screen with either offset); a short note says so. Per-video offset map (VideoAuto "syncMap", time → offset) followed on the next viewing and after seeking; a manual sync clears it.
     - Embedded subtitle: read whole first (request 332) automatically, then matched the same way.
     - Status line under Sync in the Subtitles window ("Auto sync: checked at m:ss: in sync / changed to … / no clear match / not enough speech"). Helper written. subs-from-video classified as this phone only for export.
-    — done, not built (waits for "prj007 full apk")
+    — done (prj007 0.18.6)
