@@ -259,10 +259,16 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
         }
     }
     // Picked: back to the video (panels closed); Cancel keeps where it was (21:17).
-    if (SubBrowseUi.open) SubtitleBrowseDialog(onPicked = { panel = Panel.NONE }) { SubBrowseUi.open = false }
+    // 2026-12-16 19:55 (request 331): a window opened from another one replaces it; its ← goes back to that one, ✕ /
+    // a tap outside / a finished choice closes everything — nothing stays over the player.
+    if (SubBrowseUi.open) SubtitleBrowseDialog(onPicked = { panel = Panel.NONE },
+        onBack = SubBrowseUi.backTo?.let { b -> { SubBrowseUi.open = false; SubBrowseUi.backTo = null; b() } }) { SubBrowseUi.open = false; SubBrowseUi.backTo = null }
     // Find a video (08:13): the queue, the phone's videos and the indexed network videos.
     if (VideoFindUi.open) JumpDialog(nav = nav, videos = true) { VideoFindUi.open = false }
-    if (LinePickUi.heardAt >= 0) LinePickDialog { LinePickUi.heardAt = -1L }
+    if (LinePickUi.heardAt >= 0) LinePickDialog(onBack = LinePickUi.backTo?.let { b -> { LinePickUi.heardAt = -1L; LinePickUi.backTo = null; b() } }) {
+        LinePickUi.heardAt = -1L; LinePickUi.backTo = null }
+    // Back from Subtitle format (opened from the Subtitles window): the Subtitles window again.
+    LaunchedEffect(Unit) { if (VidReturn.subs) { VidReturn.subs = false; panel = Panel.SUBS } }
     if (SubChoiceUi.open) SubtitleChoiceDialog(p, onPick = { id -> player.selectSpu(id); SubChoiceUi.open = false }) { SubChoiceUi.open = false }
 
     // Auto-download subtitles when nothing in the preferred languages is present.
@@ -412,7 +418,8 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                 Panel.SOUND, Panel.PICT -> SidePanel(landscape, onClose = { panel = Panel.NONE }, dim = false, title = panelTitle(panel)) {
                     PanelContent(panel, p, nav, onPanel = { panel = it }, scaleIdx = scaleIdx, scaleTo = scaleTo)
                 }
-                Panel.SYNC_SUB, Panel.SYNC_AUDIO -> OverlaySync(panel == Panel.SYNC_SUB, p, st.settings.syncPanelOpacity) { panel = Panel.NONE }   // done: back to the video
+                Panel.SYNC_SUB, Panel.SYNC_AUDIO -> OverlaySync(panel == Panel.SYNC_SUB, p, st.settings.syncPanelOpacity,
+                    onBack = { panel = if (panel == Panel.SYNC_SUB) Panel.SUBS else Panel.SOUND }) { panel = Panel.NONE }   // done: back to the video
                 else -> {}
             }
             // Sideways: the system buttons in a bar that slides down over the picture (17:06).
@@ -434,7 +441,8 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
-                                syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SOUND }) { panel = Panel.NONE }   // done: back to the video
+                                syncPanelOpen && syncBelowVideo -> PortraitSync(if (panel == Panel.SYNC_SUB) 0 else 1, p, onSwitch = { panel = if (it == 0) Panel.SYNC_SUB else Panel.SOUND },
+                                    onBack = { panel = Panel.SUBS }) { panel = Panel.NONE }   // done: back to the video
                                 panel != Panel.NONE -> Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(seeBg())) { Shaded {
                                     Row(Modifier.fillMaxWidth().padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
                                         SymButton({ panel = if (panel == Panel.DOWNLOAD) Panel.SUBS else Panel.NONE }) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
@@ -1351,15 +1359,16 @@ private fun SyncBtn(text: String, highlight: Boolean = false, onClick: () -> Uni
 
 /** See-through panel over the picture (landscape, or portrait-format video). Never scrolls; items wrap instead. */
 @Composable
-private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, onDone: () -> Unit) {
+private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, onBack: () -> Unit, onDone: () -> Unit) {
     val store = App.instance.store
     var top by remember(subs) { mutableStateOf(subs) }
     Column(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 720.dp).fillMaxWidth()
         .clip(RoundedCornerShape(16.dp)).background(seeBg()).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(16.dp))
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Shaded {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+            SymButton(onBack) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             Text(if (subs) "Subtitle sync" else "Sound sync", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            SymButton(onDone) { Text("✕", color = Color.White, fontSize = 20.sp) }
             // The video's own pop-up opacity (19:32: separate from the songs' / radio's), changed here too.
             Text("Pop-up $opacity%", color = C.text, fontSize = 12.sp)
             ThinSlider(opacity.toFloat(), { v -> store.update { it.copy(settings = it.settings.copy(syncPanelOpacity = (Math.round(v / 5f) * 5).coerceIn(20, 100))) } }, valueRange = 20f..100f,
@@ -1372,12 +1381,12 @@ private fun BoxScope.OverlaySync(subs: Boolean, p: PlayerState, opacity: Int, on
 
 /** Phone upright with a widescreen video: the sync card sits below the picture, so it is opaque. */
 @Composable
-private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, onDone: () -> Unit) {
+private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, onBack: () -> Unit = {}, onDone: () -> Unit) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(seeBg()).scrollbar(scroll).verticalScroll(scroll).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) { Shaded {
         Row(verticalAlignment = Alignment.CenterVertically) {
-        SymButton(onDone) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
+        SymButton(onBack) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.bg).padding(3.dp)) {
             listOf("Subtitle sync", "Sound sync").forEachIndexed { i, l ->
                 Box(Modifier.weight(1f).btnLook(if (which == i) BtnState.ACTIVE else BtnState.NORMAL, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { onSwitch(i) },
@@ -1385,6 +1394,7 @@ private fun PortraitSync(which: Int, p: PlayerState, onSwitch: (Int) -> Unit, on
                     modifier = Modifier.padding(vertical = BTN_PAD_V)) }
             }
         }
+        SymButton(onDone) { Text("✕", color = C.text, fontSize = 20.sp) }
         }
         SyncControls(which == 0, p, compact = false, onDone = onDone)
     }}
@@ -1527,7 +1537,7 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
             }
             // Browse the movie's folder for a subtitle file, inside the app (21:17).
             Text("📂  Browse the video's folder…", color = accent(), fontSize = 15.sp, modifier = Modifier.fillMaxWidth()
-                .clickable { onDismiss(); SubBrowseUi.open = true }.padding(horizontal = 20.dp, vertical = 12.dp))
+                .clickable { onDismiss(); SubBrowseUi.backTo = { SubChoiceUi.open = true }; SubBrowseUi.open = true }.padding(horizontal = 20.dp, vertical = 12.dp))
         }}
     }
 }
@@ -1535,6 +1545,13 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
 /** The in-app subtitle browser is open. */
 object SubBrowseUi {
     var open by mutableStateOf(false)
+    /** Where its ← goes (the window it was opened from); null: opened on its own, no ←. */
+    var backTo: (() -> Unit)? = null
+}
+
+/** The Subtitles window was left for Subtitle format: it opens again when the player comes back (request 331). */
+object VidReturn {
+    var subs = false
 }
 
 /**
@@ -1544,7 +1561,7 @@ object SubBrowseUi {
  * A tap loads that file, puts it on, saves it as this video's subtitles and goes back to the video.
  */
 @Composable
-fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
+fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val player = App.instance.player
     val item = player.state.collectAsState().value.item ?: run { onDone(); return }
@@ -1572,7 +1589,11 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
     }
     val canUp = start != null && zipFiles == null && where.trimEnd('/') != start.third.trimEnd('/') && where.trimEnd('/').length > start.third.trimEnd('/').length
     AlertDialog(scrollText = false, onDismissRequest = onDone, containerColor = C.panel,
-        title = { Text("Subtitles from a folder", color = C.text, modifier = Modifier.anchor("Subtitles from a folder")) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) SymButton(onBack) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
+            Text("Subtitles from a folder", color = C.text, modifier = Modifier.weight(1f).anchor("Subtitles from a folder"))
+            SymButton(onDone) { Text("✕", color = C.text, fontSize = 20.sp) }
+        } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (start == null) { Text("This video's folder can't be read from the app (no file path).", color = C.muted, fontSize = 13.sp); return@Column }
@@ -1621,7 +1642,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onDone: () -> Unit) {
                 if (err.isNotEmpty() && list?.isNotEmpty() == true) Text(err, color = C.bad, fontSize = 12.sp)
             }
         },
-        confirmButton = { STextButton(onDone) { Text("Cancel", color = accent()) } })
+        confirmButton = { STextButton(onDone) { Text("Close", color = accent()) } })
 }
 
 
@@ -1972,10 +1993,10 @@ private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) 
             Pill("+0.1") { player.setSpuDelay(p.spuDelayMs + 100); player.saveSpuDelay("file") }
         }
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Heard the line", filled = true) { LinePickUi.start() }
+            Pill("Heard the line", filled = true) { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } }
             Pill("Download") { onPanel(Panel.DOWNLOAD) }
-            Pill("From folder") { SubBrowseUi.open = true }
-            Pill("Style") { openSubtitleFormat(nav) }
+            Pill("From folder") { onPanel(Panel.NONE); SubBrowseUi.backTo = { onPanel(Panel.SUBS) }; SubBrowseUi.open = true }
+            Pill("Style") { onPanel(Panel.NONE); VidReturn.subs = true; openSubtitleFormat(nav) }
             Pill("More sync…") { onPanel(Panel.SYNC_SUB) }
         }
         Box(Modifier.height(10.dp))
@@ -2052,7 +2073,9 @@ private fun PictSheet(scaleIdx: Int, scaleTo: (Int) -> Unit, onBack: () -> Unit)
 /** "Which line did you hear?" (request 318, 19:14 / 19:16 / 19:23): open with the moment the button was pressed. */
 object LinePickUi {
     var heardAt by androidx.compose.runtime.mutableLongStateOf(-1L)
-    fun start() { heardAt = App.instance.player.videoTimeMs() }
+    /** Where its ← goes (the Subtitles window it was opened from, request 331). */
+    var backTo: (() -> Unit)? = null
+    fun start(back: (() -> Unit)? = null) { backTo = back; heardAt = App.instance.player.videoTimeMs() }
 }
 
 /**
@@ -2060,7 +2083,7 @@ object LinePickUi {
  * heard sets the sync so that line comes at that moment, saved for this file — no other step. Its own ▶ / ❚❚ button.
  */
 @Composable
-fun LinePickDialog(onClose: () -> Unit) {
+fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
     val player = App.instance.player
     val p by player.state.collectAsState()
     val st by App.instance.store.state.collectAsState()
@@ -2083,6 +2106,7 @@ fun LinePickDialog(onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth(if (land) 0.92f else 0.95f).fillMaxHeight(if (land) 0.94f else 0.85f).clip(RoundedCornerShape(18.dp)).background(seeBg())
             .border(1.dp, accent().copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Shaded {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) SymButton(onBack) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
                 Box(Modifier.size((44 * btnScale()).dp).liteShadow(CircleShape).btnLook(BtnState.MAIN, CircleShape).clip(CircleShape).guardClick("v-linepick") { player.togglePause() }, contentAlignment = Alignment.Center) {
                     Text(if (p.isPlaying) "❚❚" else "▶", color = Color(0xFF1A0E05), fontSize = (16 * btnScale()).sp, fontWeight = FontWeight.Bold)
                 }
