@@ -700,4 +700,4 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Speech now needs a voice's pitch: each 20 ms frame of the voice band, brought down to ≈8 kHz, is checked for repeating every 2.5–12.5 ms (80–400 Hz); one voice does, a crowd laughing, applause, effects and noise don't (simulated: voices ≈1.0 voiced, a 40-person laugh 0.09, noise 0.03). A step's level = its voiced frames weighted by how far they stand over the quiet level. Read-ahead files v3; the older ones deleted.
     - When 3 minutes give no clear match, 6 and then 10 minutes of the known speech are compared (more lines → the right offset stands out further); also taken when two lengths agree within 0.3 s, both at 3 or more. A break is then placed over the length used.
     - Unclear status shows the best guess: "… best +60.20 s on 10 min, match 3.1 of 4". Helper updated.
-    — committed (not built: waiting for "prj007 full apk")
+    — done (prj007 0.18.10)
