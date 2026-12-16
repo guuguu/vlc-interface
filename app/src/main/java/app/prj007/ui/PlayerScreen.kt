@@ -1838,7 +1838,7 @@ internal fun videoFileName(p: PlayerState): String = p.item?.uri?.let { Uri.deco
 @Composable
 private fun VideoTilesRow(p: PlayerState, scaleName: String, goPanel: (Panel) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        VTile("Subtitles", subsValue(p), p.spuTrack >= 0, Modifier.weight(1f), "v-subs") { goPanel(Panel.SUBS) }
+        VTile("Subtitles", subsValue(p), p.spuTrack >= 0, Modifier.weight(1f), "v-subs") { LinePickUi.mark(); goPanel(Panel.SUBS) }
         VTile("Sound", soundValue(p), p.audioDelayMs != 0L, Modifier.weight(1f), "v-sound") { goPanel(Panel.SOUND) }
         VTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, Modifier.weight(1f), "v-pict") { goPanel(Panel.PICT) }
     }
@@ -1944,7 +1944,7 @@ private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: S
         val k = h.value / 48f
         val w = (100f * maxOf(k, 0.65f)).dp
         Column(Modifier.align(Alignment.CenterStart), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-            SideTile("Subtitles", subsValue(p), p.spuTrack >= 0, h, w, k) { onTouch(); goPanel(Panel.SUBS) }
+            SideTile("Subtitles", subsValue(p), p.spuTrack >= 0, h, w, k) { onTouch(); LinePickUi.mark(); goPanel(Panel.SUBS) }
             SideTile("Sound", soundValue(p), p.audioDelayMs != 0L, h, w, k) { onTouch(); goPanel(Panel.SOUND) }
             SideTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, h, w, k) { onTouch(); goPanel(Panel.PICT) }
         }
@@ -2075,7 +2075,23 @@ object LinePickUi {
     var heardAt by androidx.compose.runtime.mutableLongStateOf(-1L)
     /** Where its ← goes (the Subtitles window it was opened from, request 331). */
     var backTo: (() -> Unit)? = null
-    fun start(back: (() -> Unit)? = null) { backTo = back; heardAt = App.instance.player.videoTimeMs() }
+    /**
+     * The video's time when the Subtitles window was opened (2026-12-16 21:46, request 334: "not working in sync at all").
+     * The line was heard before tapping Subtitles, then Heard the line came seconds later — taking that later press as the
+     * moment put every sync off by those seconds. The moment the window opened is the one used (when within a minute and
+     * the video wasn't moved since).
+     */
+    private var markMs = -1L
+    private var markWall = 0L
+    fun mark() { markMs = App.instance.player.videoTimeMs(); markWall = System.currentTimeMillis() }
+    fun start(back: (() -> Unit)? = null) {
+        backTo = back
+        val now = App.instance.player.videoTimeMs()
+        val wall = System.currentTimeMillis() - markWall
+        // Opened from the Subtitles window soon after it opened, and the video only ran on (or stood) since: that moment.
+        heardAt = if (markMs >= 0 && wall < 60_000 && now >= markMs && now - markMs <= wall + 1500) markMs else now
+        markMs = -1L
+    }
 }
 
 /**
