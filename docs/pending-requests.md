@@ -657,3 +657,11 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.18.5)
 335. **2026-12-16 22:12 — screenshot of the video player's Up next header (Save / Empty / Queue › 8h 08m 00s): "this buttons are looking fine to you? apply everything i said about buttons on it"**. They weren't: three different small chips glued together, of different heights, the Queue one running to the screen's edge, beside the title. Now exactly as the song player's: "Up next" on its own line, then one row of tiles — Save queue · Empty queue (red, asks first) · Queue · 8h 08m 00s — the same height, gaps between them, text shrunk together to fit, the app's button look and touch guard.
     — done, not built (waits for "prj007 full apk")
+336. **2026-12-16 22:14 — "check video player for any other similar situation"** (after 335's Up next chips). Found and changed to the app's buttons:
+    - Subtitles window: Heard the line · Download · From folder / Style · More sync… as two rows of equal tiles (Heard the line lit), like the players' — were chips of every width wrapping.
+    - Queue panel (sideways): "Clear the rest" as the red "Empty queue" tile (asks first); each row's ✕ the app's symbol button (was a 32-size bare ✕).
+    - Subtitle chooser: "Browse the video's folder…" an app button across the window (was a bare text line).
+    - Download subtitles: the extra "‹ Back" chip taken out (the window's header has ←).
+    - Format check (analysis mode): "Analyse N videos" an app button, ✕ the symbol button (were a bare text and a big ✕ chip).
+    - Checked and left: choice chips (format, fonts, scope, languages — the app's Pill chips, as in Settings), sync step buttons, keypad, tiles, play rows, top bars.
+    — done, not built (waits for "prj007 full apk")

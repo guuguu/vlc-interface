@@ -385,9 +385,9 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
         // Analysis mode, not running yet: the button that starts it (and ✕ to leave the mode). Kept off the photos.
         if (analysing && !checking && !inPip) Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).background(Color(0xD0000000)),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("Analyse ${FormatCheck.VIDEOS} videos", color = accent(), fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { startCheck() }.padding(horizontal = 14.dp, vertical = 10.dp))
-            Text("✕", color = Color.White, fontSize = 30.sp, modifier = Modifier.btnLook(BtnState.NORMAL).clickable { FormatCheck.mode.value = false }.padding(horizontal = 12.dp, vertical = 10.dp))
+            // 22:14 (request 336): the app's buttons (were a bare text and a big ✕ chip).
+            Box(Modifier.padding(10.dp)) { Pill("Analyse ${FormatCheck.VIDEOS} videos", filled = true) { startCheck() } }
+            SymButton({ FormatCheck.mode.value = false }) { Text("✕", color = Color.White, fontSize = 20.sp) }
         }
         if (checkNote.isNotEmpty()) Text(checkNote, color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopCenter)
             .padding(top = 40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB0000000)).padding(horizontal = 10.dp, vertical = 5.dp))
@@ -1111,7 +1111,6 @@ private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () ->
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().scrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("‹ Back", color = accent(), modifier = Modifier.btnLook(BtnState.NORMAL).clickable(onClick = onBack).padding(8.dp))
             Text("Detected: $title0 ${if (year0.isNotEmpty()) "($year0)" else ""}" + if (hash != null) " · file hash" else "", color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // ▲ ▼ step through the results (highlighted, scrolled into view).
@@ -1446,7 +1445,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
         MarqueeText(p.item?.title ?: "", C.text, Modifier.fillMaxWidth(), fontSize = 15.sp, list = "upnext")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Up next · ${next.size}", color = accent(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (next.isNotEmpty()) STextButton({ for (i in p.queue.lastIndex downTo p.index + 1) player.removeFromQueue(i) }, danger = true) { Text("Clear the rest", color = C.bad) }
+            if (next.isNotEmpty()) ClearQueueButton(modifier = Modifier.width(150.dp), tile = true)
         }
         Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).vScroll()) {
             if (next.isEmpty()) Text("Nothing after this video. Use Browse to add files.", color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
@@ -1457,7 +1456,7 @@ private fun VideoQueuePanel(p: PlayerState, nav: Navigator, onClose: () -> Unit)
                     Text("${i + 1}.", color = C.muted, maxLines = 1, modifier = Modifier.width(30.dp))
                     MarqueeText(n.title, C.text, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, list = "upnext")
                     if (n.durationMs > 0) Text(fmtTime(n.durationMs), color = C.muted, fontSize = 13.sp)
-                    Text("✕", color = C.bad, fontSize = 32.sp, modifier = Modifier.clickable { player.removeFromQueue(p.index + 1 + i) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    SymButton({ player.removeFromQueue(p.index + 1 + i) }) { Text("✕", color = C.bad, fontSize = 20.sp) }
                     Box { if (menu == i) FileMenu(nav, n, true, { menu = -1 }, FileMenuExtras(
                         onMoveUp = if (i > 0) ({ player.moveInQueue(p.index + 1 + i, -1) }) else null,
                         onMoveDown = if (p.index + 2 + i < p.queue.size) ({ player.moveInQueue(p.index + 1 + i, 1) }) else null,
@@ -1543,8 +1542,9 @@ private fun SubtitleChoiceDialog(p: PlayerState, onPick: (Int) -> Unit, onDismis
                 }
             }
             // Browse the movie's folder for a subtitle file, inside the app (21:17).
-            Text("📂  Browse the video's folder…", color = accent(), fontSize = 15.sp, modifier = Modifier.fillMaxWidth()
-                .clickable { onDismiss(); SubBrowseUi.backTo = { SubChoiceUi.open = true }; SubBrowseUi.open = true }.padding(horizontal = 20.dp, vertical = 12.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Pill("📂 Browse the video's folder…", modifier = Modifier.fillMaxWidth()) { onDismiss(); SubBrowseUi.backTo = { SubChoiceUi.open = true }; SubBrowseUi.open = true }
+            }
         }}
     }
 }
@@ -1999,12 +1999,15 @@ private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) 
             }
             Pill("+0.1") { player.setSpuDelay(p.spuDelayMs + 100); player.saveSpuDelay("file") }
         }
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Heard the line", filled = true) { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } }
-            Pill("Download") { onPanel(Panel.DOWNLOAD) }
-            Pill("From folder") { onPanel(Panel.NONE); SubBrowseUi.backTo = { onPanel(Panel.SUBS) }; SubBrowseUi.open = true }
-            Pill("Style") { onPanel(Panel.NONE); VidReturn.subs = true; openSubtitleFormat(nav) }
-            Pill("More sync…") { onPanel(Panel.SYNC_SUB) }
+        // 22:14 (request 336): two rows of tiles, all the same size, like the players' (were chips of every width).
+        TileRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Tile("Heard the line", Modifier.weight(1f), selected = true, guard = "v-heard") { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } }
+            Tile("Download", Modifier.weight(1f)) { onPanel(Panel.DOWNLOAD) }
+            Tile("From folder", Modifier.weight(1f)) { onPanel(Panel.NONE); SubBrowseUi.backTo = { onPanel(Panel.SUBS) }; SubBrowseUi.open = true }
+        }
+        TileRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Tile("Style", Modifier.weight(1f)) { onPanel(Panel.NONE); VidReturn.subs = true; openSubtitleFormat(nav) }
+            Tile("More sync…", Modifier.weight(1f)) { onPanel(Panel.SYNC_SUB) }
         }
         Box(Modifier.height(10.dp))
     }
