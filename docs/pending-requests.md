@@ -691,3 +691,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Map keeps the delay before its first change ("syncBase"), so a reopened video starts right before the first break. Fallback: the live detector (as 0.18.7) when the sound can't be read ahead; it runs only then.
     - Helper and Subtitles status updated. speech-ahead classified as this phone only.
     — done (prj007 0.18.8)
+343. **2026-12-16 23:11 — screenshot: "Checked ahead at 8:11: no clear match — left as it is (speech in 74 % of 180 s)"** (S04E15, read-ahead working): the speech detector said "speech" for 74 % of a sitcom — laughs, music and effects counted — so no offset stood out. Now:
+    - Speech as a level per 100 ms (0…100: how far the voice band stands over the quietest level of the last seconds; bass-heavy / hissy sound counts half; silence 0) instead of yes / no.
+    - Matching by correlation of the speech level with lines on / off (centred and scaled per stretch), so a steady laugh track or music bed no longer swamps it; breaks' edges found the same way (balanced so a chance alignment adds nothing). Simulated with a laugh track over half the gaps: the right offset stands out at 6.5 (needs 4).
+    - The status shows how strongly the best stood out ("match 2.3 of 4") when it isn't clear. Read-ahead files are v2 (levels); the 0.18.8 ones are ignored.
+    — done, not built (waits for "prj007 full apk")

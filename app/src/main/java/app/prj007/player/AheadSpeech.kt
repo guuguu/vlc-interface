@@ -47,7 +47,7 @@ object AheadSpeech {
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
-    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".bin")
+    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v2.bin")   // v2: speech levels (0.18.9)
 
     /** Starts reading [url] (the video [u], [lengthMs] long), the sound track in [lang] ("" any). Main thread. */
     fun start(c: Context, u: String, url: String, lengthMs: Long, lang: String, factory: androidx.media3.datasource.DataSource.Factory) {

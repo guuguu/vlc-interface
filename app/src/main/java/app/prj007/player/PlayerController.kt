@@ -3092,7 +3092,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val fitNow = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, curV, src) }
                 if (fitNow != null) {
                     val base = autoBaseFit
-                    if (base < 0 || fitNow >= maxOf(0.10, base * 0.45)) {
+                    if (base < 0 || fitNow >= maxOf(0.06, base * 0.45)) {
                         autoLost = 0
                         if (base >= 0) autoBaseFit = base * 0.8 + fitNow * 0.2
                     } else if (++autoLost >= 2) {
@@ -3111,7 +3111,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
                 if (!r.enough) { autoNextWall = now + 10_000L; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
                 autoNextWall = now + mins * 60_000L
-                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard"; return@launch }
+                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
                 val nd = r.delayMs
                 val limit = if (manualSyncMs != null) 1000L else 300L
                 if (kotlin.math.abs(nd - curV) <= limit) {
