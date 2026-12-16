@@ -3306,6 +3306,15 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** Video format check: the video view in use (null when no video player is open). */
     val videoLayout: VideoView007? get() = attachedLayout
 
+    /** The position bar's top on screen (window px), or null when it's hidden: the subtitles kept above it (request 329). */
+    fun subsAbove(barTop: Float?) {
+        val v = attachedLayout?.subs ?: return
+        if (barTop == null) { v.liftPx = 0; return }
+        val loc = IntArray(2); v.getLocationInWindow(loc)
+        val gap = (6 * v.resources.displayMetrics.density).toInt()
+        v.liftPx = (loc[1] + v.height - barTop.toInt() + gap).coerceIn(0, v.height / 2)
+    }
+
     /** Video format check: everything that decides the picture's size and shape, as label → value. */
     fun formatDiag(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()

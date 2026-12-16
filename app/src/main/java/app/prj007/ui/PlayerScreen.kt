@@ -69,6 +69,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -423,7 +425,7 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
                 // across the full width, at most 2/3 — and never scrolls; everything else scrolls in the room left under it.
                 Box(Modifier.fillMaxWidth().height(videoDp)) {
                     // On the picture upright: only the position bar (comes and goes with a tap); everything else is below.
-                    if (controls && panel == Panel.NONE && !locked) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x77000000))) {
+                    if (controls && panel == Panel.NONE && !locked) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().keepSubsAbove().background(Color(0x77000000))) {
                         SeekRow(p, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                     }
                     
@@ -677,7 +679,7 @@ private fun BoxScope.ControlsOverlayBody(
             App.instance.store.update { it.copy(settings = it.settings.copy(videoTallFull = !it.settings.videoTallFull)) }; onTouch() }
     }
     // Sideways (17:18): the position bar runs under the side columns from edge to edge, 20 dp from each edge.
-    if (!compact) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landB) 10.dp else 6.dp)) {
+    if (!compact) Column(Modifier.fillMaxWidth().keepSubsAbove().padding(horizontal = 20.dp, vertical = if (landB) 10.dp else 6.dp)) {
         SeekRow(p, Modifier)
         // Sideways: only the position bar here; format and Rotate are in the right column (17:06).
         if (!landB) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -696,6 +698,16 @@ private fun BoxScope.ControlsOverlayBody(
     if (landS && !compact) VideoSideTiles(p, nav, scaleLabel.substringBefore('\u0000'), openPanel, onTouch)
 }
 
+
+/**
+ * On the position bar's area over the picture (2026-12-16 19:49, request 329 — "how can subtitles be displayed under the
+ * progress bar?"): while it's shown the subtitle lines are kept above it; when it hides they go back to their place.
+ */
+@Composable
+private fun Modifier.keepSubsAbove(): Modifier {
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { App.instance.player.subsAbove(null) } }
+    return this.onGloballyPositioned { c -> App.instance.player.subsAbove(c.boundsInWindow().top) }
+}
 
 @Composable
 private fun SeekRow(p: PlayerState, modifier: Modifier) {

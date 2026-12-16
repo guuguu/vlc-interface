@@ -149,6 +149,12 @@ class SubtitleView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val box = Paint().apply { color = 0x99000000.toInt() }
+    /**
+     * Room kept free at the bottom while the position bar (and its buttons) is shown over the picture (2026-12-16 19:49,
+     * request 329: the subtitles were drawn under the bar): the lines are lifted above it, and go back down when it hides.
+     */
+    var liftPx = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     fun show(text: String) {
         val t = text.trim()
@@ -168,7 +174,7 @@ class SubtitleView(ctx: Context) : View(ctx) {
         val layoutText = StaticLayout.Builder.obtain(lines, 0, lines.length, tp, w).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         val h = layoutText.height
         val step = st.posStep.coerceIn(1, 10)
-        val bottomGap = height * (0.04f + (step - 1) * 0.09f)
+        val bottomGap = maxOf(height * (0.04f + (step - 1) * 0.09f), liftPx.toFloat())
         val top = (height - bottomGap - h).coerceAtLeast(0f)
         val left = (width - w) / 2f
         canvas.save()
