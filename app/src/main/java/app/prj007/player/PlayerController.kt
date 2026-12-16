@@ -2933,7 +2933,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** The video's playing time now (ms). */
     fun videoTimeMs(): Long = eTime
 
-    // ---------- automatic subtitle sync (requests 338–340) ----------
+    // ---------- automatic subtitle sync (requests 338–342) ----------
     /** What the automatic sync last did, for the Subtitles window ("" = nothing yet). */
     val autoSyncStatus = kotlinx.coroutines.flow.MutableStateFlow("")
     private var autoUri = ""
@@ -2944,143 +2944,188 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private var autoEmbedTried = false
     /** The last value set by hand for this video (null: none since it opened). */
     @Volatile private var manualSyncMs: Long? = null
-    /** The offsets found for this video: from which time in it (ms) which delay ([HIDE]: a break, no subtitles) — kept,
-     *  followed on the next viewing. */
+    /** The delay before the first change in [autoMap] (the one the video opened with, or set by hand). */
+    private var autoBaseDelay = 0L
+    /** The offsets for this video: from which time in it (ms) which delay ([HIDE]: a break, no subtitles) — found ahead
+     *  of the picture (request 342) and followed as it gets there; kept for the next viewing. */
     private var autoMap: List<Pair<Long, Long>> = emptyList()
-    /** Subtitles held back: the sound stopped matching them (a break, spot or intermission in the film, request 340). */
+    /** Subtitles not shown now: the picture is inside a break of the map. */
     @Volatile private var autoHeld = false
-    /** Held by the map (a known break), not by what was heard now. */
-    private var autoHeldByMap = false
-    private var autoHeldAt = 0L
+    /** The analysis is inside a break (at the time it looks at, ahead of the picture when reading ahead). */
+    private var vHeld = false
+    private var vHeldAt = 0L
+    private var vBreakAt = 0L
+    private var vPrev = 0L
     private var autoLost = 0
     /** How well the lines fit the speech when in sync, for this video (−1: not known yet). */
     private var autoBaseFit = -1.0
     private var autoTl: AutoSubSync.Timeline? = null
     private var autoTlFor: Subs007.Track? = null
+    private var aheadTried = ""
     private val HIDE = Long.MIN_VALUE
 
     private fun hhmm(t: Long) = "%d:%02d".format(t / 60000, (t / 1000) % 60)
 
-    private fun saveMap(uri: String) = VideoAuto.setStr(uri, "syncMap", autoMap.joinToString(";") { "${it.first}:" + (if (it.second == HIDE) "h" else "${it.second}") })
-
-    private fun hold(on: Boolean, byMap: Boolean = false) {
-        if (autoHeld == on) return
-        autoHeld = on; autoHeldByMap = on && byMap; autoLost = 0
-        if (on) autoHeldAt = eTime
-        showSubs()
+    private fun saveMap(uri: String) {
+        VideoAuto.setStr(uri, "syncMap", autoMap.joinToString(";") { "${it.first}:" + (if (it.second == HIDE) "h" else "${it.second}") })
+        // The delay before the map's first change: the one kept for the file is the last applied, not that one.
+        VideoAuto.setStr(uri, "syncBase", if (autoMap.isEmpty()) "" else autoBaseDelay.toString())
     }
 
-    /** Every 100 ms while a video plays (the subtitle tick): speech gathering on / off, the checks, changes in a gap. */
+    /** The delay (or [HIDE]) the map gives at [ms] of the video. */
+    private fun offsetAt(ms: Long): Long = autoMap.lastOrNull { it.first <= ms }?.second ?: autoBaseDelay
+
+    /** Replaces the map from [fromMs] on with [entries] and keeps it. */
+    private fun mapFrom(uri: String, fromMs: Long, entries: List<Pair<Long, Long>>) {
+        autoMap = (autoMap.filter { it.first < fromMs } + entries).sortedBy { it.first }
+        saveMap(uri)
+    }
+
+    /** Every 100 ms while a video plays (the subtitle tick): reading ahead, the checks, the map followed on screen. */
     private fun autoSyncTick() {
         val item = _state.value.item ?: return
         val mins = store.current.settings.autoSubSyncMin
         val f = subTrack
         val on = mins > 0 && f != null && !item.isMusic && !item.isRadio
-        SpeechVad.on = on
         if (item.uri != autoUri) {
             autoUri = item.uri; autoPending = null; manualSyncMs = null; autoBusy = false; autoEmbedTried = false
-            autoNextWall = System.currentTimeMillis() + mins * 60_000L; autoWatchWall = 0L
-            autoBaseFit = -1.0; autoHeld = false; autoHeldByMap = false; autoLost = 0
+            autoNextWall = 0L; autoWatchWall = 0L
+            autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0
+            autoBaseDelay = _state.value.spuDelayMs
             SpeechVad.reset(); autoSyncStatus.value = ""
+            if (AheadSpeech.uri.isNotEmpty() && AheadSpeech.uri != item.uri) AheadSpeech.stop()
             autoMap = VideoAuto.str(item.uri, "syncMap").split(';').mapNotNull { e ->
                 val p = e.split(':')
                 val t = p.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
                 val d = p.getOrNull(1)?.let { if (it == "h") HIDE else it.toLongOrNull() } ?: return@mapNotNull null
                 t to d
             }.sortedBy { it.first }
+            if (autoMap.isNotEmpty()) VideoAuto.str(item.uri, "syncBase").toLongOrNull()?.let { autoBaseDelay = it }
         }
         // A subtitle inside the video: read whole first (in the background, request 332), then matched like a file.
         if (mins > 0 && f == null && !item.isMusic && !item.isRadio && !autoEmbedTried && canReadEmbedded()) { autoEmbedTried = true; readEmbeddedSubs() }
-        if (!on || f == null) { if (autoHeld) hold(false); return }
+        if (!on || f == null) {
+            SpeechVad.on = false
+            if (AheadSpeech.uri.isNotEmpty()) AheadSpeech.stop()
+            if (autoHeld) { autoHeld = false; showSubs() }
+            return
+        }
+        // The sound read ahead of the picture (request 342); listened to while it plays only when that can't be done.
+        val len = _state.value.length
+        if (aheadTried != item.uri && len > 60_000L) {
+            aheadTried = item.uri
+            try { AheadSpeech.start(context, item.uri, m3UrlFor(item), len, m3.audioFormat()?.language ?: "", m3.readFactory) } catch (_: Exception) {}
+        }
+        val ahead = AheadSpeech.usable(item.uri)
+        SpeechVad.on = !ahead
         if (autoTlFor !== f) { autoTlFor = f; autoTl = null; bg.launch { val tl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AutoSubSync.Timeline(f.cues) }; if (autoTlFor === f) autoTl = tl } }
-        val tl = autoTl ?: return
         val t = eTime
-        // The map of this video (a later viewing, or after a jump): the offset of the part being played, or an ad.
-        if (autoMap.isNotEmpty() && manualSyncMs == null && autoPending == null) {
-            val want = (autoMap.lastOrNull { it.first <= t } ?: autoMap.first()).second
-            if (want == HIDE) hold(true, byMap = true)
-            else {
-                if (autoHeld && autoHeldByMap) hold(false)
-                if (want != _state.value.spuDelayMs) autoPending = want
-            }
-        }
-        // A change waits for a gap between lines (no line on screen now, none with the new offset), so nothing jumps;
-        // while held nothing is on screen, so at once.
+        // On screen: what the map says for the picture's time — nothing inside a break, else its delay (changed in a
+        // gap between lines, or at once coming out of a break).
+        val want = offsetAt(t)
+        val hide = want == HIDE
+        if (hide != autoHeld) { val was = autoHeld; autoHeld = hide; showSubs(); if (was && !hide && want != _state.value.spuDelayMs) { autoPending = null; applyAutoSync(want) } }
+        if (!hide && want != _state.value.spuDelayMs && autoPending != want) autoPending = want
         autoPending?.let { d ->
-            if (autoHeld || (f.at(t - _state.value.spuDelayMs).isEmpty() && f.at(t - d).isEmpty())) { autoPending = null; applyAutoSync(d) }
+            if (d == want && f.at(t - _state.value.spuDelayMs).isEmpty() && f.at(t - d).isEmpty()) { autoPending = null; applyAutoSync(d) }
+            else if (d != want) autoPending = null
         }
+        val tl = autoTl ?: return
         if (!eIsPlaying || autoBusy) return
         val now = System.currentTimeMillis()
-        val watch = now >= autoWatchWall
-        val full = now >= autoNextWall
-        if (!watch && !full) return
-        // The sound output's clock against the video's time (0.18.6 took the output's times as the video's: they
-        // carry Media3's large offset, so no speech was ever found in the stretch checked).
-        val pu = m3.dsp.posUs; val pn = m3.dsp.posAtNs
-        if (pu == Long.MIN_VALUE || pn == 0L) return
-        val outMs = (pu + ((System.nanoTime() - pn) / 1000L).coerceIn(0L, 200_000L)) / 1000L
-        val shift = Math.round((outMs - t).toDouble() / SpeechVad.BIN_MS)
-        val cur = _state.value.spuDelayMs
-        val uri = item.uri
-        val endBin = t / SpeechVad.BIN_MS
+        if (now < autoWatchWall) return
         autoWatchWall = now + 10_000L
+        if (ahead) AheadSpeech.follow(t)
+        // Where the speech is known: read ahead → up to 5 min past the picture; heard → up to now, by the output's
+        // clock (it carries Media3's large offset, 0.18.6).
+        val src: (Long, Int) -> ByteArray
+        val tv: Long
+        if (ahead) {
+            src = { a, n -> AheadSpeech.window(a, n) }
+            tv = minOf(AheadSpeech.frontier(t) - 1000L, t + 300_000L).coerceAtLeast(t)
+        } else {
+            val pu = m3.dsp.posUs; val pn = m3.dsp.posAtNs
+            if (pu == Long.MIN_VALUE || pn == 0L) return
+            val outMs = (pu + ((System.nanoTime() - pn) / 1000L).coerceIn(0L, 200_000L)) / 1000L
+            val shift = Math.round((outMs - t).toDouble() / SpeechVad.BIN_MS)
+            src = { a, n -> SpeechVad.window(a + shift, n) }
+            tv = t
+        }
+        val uri = item.uri
+        val endBin = tv / SpeechVad.BIN_MS
+        val curV = offsetAt(tv)
+        val full = !vHeld && curV != HIDE && now >= autoNextWall
         autoBusy = true
-        if (full || (autoHeld && !autoHeldByMap)) autoNextWall = now + mins * 60_000L
-        val held = autoHeld && !autoHeldByMap
-        val doFull = full || held
         bg.launch {
             val dflt = kotlinx.coroutines.Dispatchers.Default
-            // Every 10 s: do the last 40 s still fit at the offset in use? (a break starting shows here within ~20 s)
-            val fitNow = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, cur, shift) }
-            // The full search: the last 3 minutes; while held, only the time since the subtitles were held (≥ 40 s),
-            // so the part before the break doesn't pull it back to the old offset.
-            // After a break the film is behind the subtitles by the break's length: searched only from the last good
-            // offset forward (up to 30 min of break, request 341); otherwise ±5 min around it.
-            val lo = if (held) cur else cur - 300_000L
-            val hi = if (held) cur + 1_800_000L else cur + 300_000L
-            val win = if (held) ((t - autoHeldAt) / SpeechVad.BIN_MS).toInt().coerceIn(400, 1800) else 1800
-            val r = if (doFull) kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, win, lo, hi, shift) } else null
-            autoBusy = false
-            if (_state.value.item?.uri != uri || _state.value.spuDelayMs != cur) return@launch
-            val base = autoBaseFit
-            // Watching: lost when the fit falls well under this video's usual, twice running.
-            if (fitNow != null) {
-                val good = base < 0 || fitNow >= maxOf(0.10, base * 0.45)
-                if (good) {
-                    autoLost = 0
-                    if (base >= 0 || r?.sure == true) autoBaseFit = if (base < 0) fitNow else base * 0.8 + fitNow * 0.2
-                    if (autoHeld && !autoHeldByMap) { hold(false); autoNextWall = System.currentTimeMillis() + 30_000L; autoSyncStatus.value = "Back at ${hhmm(t)}: the subtitles fit the sound again (${fmtDelay(cur)})" }
-                } else if (!autoHeld && ++autoLost >= 2) {
-                    hold(true)
-                    autoNextWall = 0L   // search at once, then every 10 s while held
-                    autoSyncStatus.value = "Held at ${hhmm(t)}: the sound doesn't match the lines (a break in the film?) — searching"
+            try {
+                if (_state.value.item?.uri != uri) return@launch
+                val where = if (tv > t + 5_000L) "ahead at ${hhmm(tv)}" else "at ${hhmm(tv)}"
+                if (vHeld) {
+                    // Inside a break: back at the old offset? Else searched from the last good offset forward (up to 30
+                    // min of break, request 341) on the time since the break began.
+                    val back = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, vPrev, src) }
+                    if (back != null && autoBaseFit > 0 && back >= autoBaseFit * 0.6) {
+                        vHeld = false
+                        mapFrom(uri, vBreakAt, autoMap.filter { it.first > vBreakAt && it.second != HIDE })
+                        autoNextWall = now + 30_000L
+                        autoSyncStatus.value = "Checked $where: the lines fit again (${fmtDelay(vPrev)})"
+                        return@launch
+                    }
+                    val win = ((tv - vHeldAt) / SpeechVad.BIN_MS).toInt().coerceIn(400, 1800)
+                    val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, win, vPrev, vPrev + 1_800_000L, src) }
+                    if (r == null || !r.sure || r.delayMs - vPrev <= 300L) return@launch
+                    val nd = r.delayMs
+                    val spotWin = ((tv - vBreakAt) / SpeechVad.BIN_MS + 600).toInt().coerceIn(1800, 20000)
+                    val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, spotWin, vPrev, nd, src) }
+                    val from = minOf(s0, vBreakAt)
+                    mapFrom(uri, from, autoMap.filter { it.first in from until s0 && it.second != HIDE } +
+                        (if (s1 > s0 + 2000) listOf(s0 to HIDE, s1 to nd) else listOf(s0 to nd)))
+                    vHeld = false
+                    autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, nd, src) } ?: autoBaseFit
+                    autoNextWall = now + 30_000L   // checked again soon at the new offset (request 341)
+                    autoSyncStatus.value = "Break ${hhmm(s0)}–${hhmm(s1)}: no subtitles there, then ${fmtDelay(nd)}"
+                    return@launch
                 }
-            }
-            if (r == null) return@launch
-            val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
-            if (!r.enough) { if (!autoHeld) autoSyncStatus.value = "Checked at ${hhmm(t)}: not enough speech yet$heard"; return@launch }
-            if (!r.sure) { if (!autoHeld) autoSyncStatus.value = "Checked at ${hhmm(t)}: no clear match — left as it is$heard"; return@launch }
-            val nd = r.delayMs
-            val limit = if (manualSyncMs != null) 1000L else 300L
-            if (kotlin.math.abs(nd - cur) <= limit) {
-                if (autoBaseFit < 0) autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 1800, cur, shift) } ?: -1.0
-                if (autoHeld && !autoHeldByMap) hold(false)
-                autoSyncStatus.value = "Checked at ${hhmm(t)}: in sync (${fmtDelay(cur)})"
-                return@launch
-            }
-            // Where the break was: before it the old offset, after it the new; the subtitles are held there next time.
-            // The stretch looked at reaches 1 min before the subtitles were held (the break's start), up to 33 min.
-            val spotWin = if (held) ((t - autoHeldAt) / SpeechVad.BIN_MS + 600).toInt().coerceIn(1800, 20000) else 1800
-            val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, spotWin, cur, nd, shift) }
-            val entries = if (s1 > s0 + 2000) listOf(s0 to HIDE, s1 to nd) else listOf(s0 to nd)
-            autoMap = (autoMap.filter { it.first < s0 } + entries).sortedBy { it.first }
-            saveMap(uri)
-            autoPending = nd
-            autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, nd, shift) } ?: autoBaseFit
-            if (autoHeld && !autoHeldByMap) hold(false)
-            autoNextWall = System.currentTimeMillis() + 30_000L   // checked again soon at the new offset, request 341
-            autoSyncStatus.value = "Checked at ${hhmm(t)}: changed to ${fmtDelay(nd)}" +
-                (if (s1 > s0 + 2000) " — break ${hhmm(s0)}–${hhmm(s1)} without subtitles next time" else "")
+                if (curV == HIDE) return@launch
+                // Every 10 s: do the 40 s up to the time looked at still fit at its offset? A break shows within ~20 s.
+                val fitNow = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, curV, src) }
+                if (fitNow != null) {
+                    val base = autoBaseFit
+                    if (base < 0 || fitNow >= maxOf(0.10, base * 0.45)) {
+                        autoLost = 0
+                        if (base >= 0) autoBaseFit = base * 0.8 + fitNow * 0.2
+                    } else if (++autoLost >= 2) {
+                        autoLost = 0
+                        // A break: from where the lines stopped fitting, no subtitles (put on screen when it gets there).
+                        val s0 = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fitEnd(tl, endBin, 1200, curV, src) }
+                        vHeld = true; vHeldAt = tv; vBreakAt = s0; vPrev = curV
+                        mapFrom(uri, s0, listOf(s0 to HIDE))
+                        autoSyncStatus.value = (if (s0 > t) "Break found ahead at ${hhmm(s0)}" else "Break at ${hhmm(s0)}") + ": subtitles paused there — searching"
+                        return@launch
+                    }
+                }
+                if (!full) return@launch
+                val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, 1800, curV - 300_000L, curV + 300_000L, src) }
+                if (r == null) return@launch
+                val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
+                if (!r.enough) { autoNextWall = now + 10_000L; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
+                autoNextWall = now + mins * 60_000L
+                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard"; return@launch }
+                val nd = r.delayMs
+                val limit = if (manualSyncMs != null) 1000L else 300L
+                if (kotlin.math.abs(nd - curV) <= limit) {
+                    if (autoBaseFit < 0) autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 1800, curV, src) } ?: -1.0
+                    autoSyncStatus.value = "Checked $where: in sync (${fmtDelay(curV)})$heard"
+                    return@launch
+                }
+                val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, 1800, curV, nd, src) }
+                mapFrom(uri, s0, if (s1 > s0 + 2000) listOf(s0 to HIDE, s1 to nd) else listOf(s0 to nd))
+                autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, nd, src) } ?: autoBaseFit
+                autoNextWall = now + 30_000L
+                autoSyncStatus.value = "Checked $where: ${fmtDelay(nd)} from ${hhmm(if (s1 > s0 + 2000) s1 else s0)}" +
+                    (if (s1 > s0 + 2000) " (break ${hhmm(s0)}–${hhmm(s1)} without subtitles)" else "")
+            } finally { autoBusy = false }
         }
     }
 
@@ -3229,8 +3274,9 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // Set by hand: it leads — the automatic sync's map for this video is dropped, and it changes it again only for
         // a jump of over 1 s (a spot put into the film), request 338.
         manualSyncMs = _state.value.spuDelayMs
-        if (autoMap.isNotEmpty()) { autoMap = emptyList(); VideoAuto.setStr(item.uri, "syncMap", "") }
-        autoHeld = false; autoHeldByMap = false; autoLost = 0; autoBaseFit = -1.0
+        if (autoMap.isNotEmpty()) { autoMap = emptyList(); VideoAuto.setStr(item.uri, "syncMap", ""); VideoAuto.setStr(item.uri, "syncBase", "") }
+        autoHeld = false; vHeld = false; autoLost = 0; autoBaseFit = -1.0; autoPending = null
+        autoBaseDelay = _state.value.spuDelayMs
         val key = if (scope == "folder" && item.folderKey.isNotEmpty()) "folder:${item.folderKey}" else "file:${item.uri}"
         val v = _state.value.spuDelayMs
         store.update { st -> st.copy(subOffsets = if (v == 0L) st.subOffsets - key else st.subOffsets + (key to v)) }
@@ -3350,6 +3396,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             videoOutTo(null)
             attachedLayout = null
             main.removeCallbacks(subTick)
+            AheadSpeech.stop(); aheadTried = ""
         }
     }
 

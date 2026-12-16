@@ -11,22 +11,21 @@ package app.prj007.player
  *  - Times rounded in the file (whole seconds, tenths) get that much slack; lines are taken in time order, overlaps
  *    joined; a whole stretch is matched at once, so its lines keep their order.
  */
-object SpeechVad {
-    @Volatile var on = false
-    const val BIN_MS = 100L
-    private const val RING = 24000           // 40 minutes of 100 ms steps (a long intermission and both sides of it)
-    private val binIdx = LongArray(RING) { Long.MIN_VALUE }
-    private val binVal = ByteArray(RING)
-    private var sr = 48000
+/**
+ * Speech in a sound (request 338): energy in the voice band (≈250–3500 Hz) well above an adaptive background, in 20 ms
+ * frames, gathered into 100 ms steps; each step handed to [onBin] (video time step, 1 speech / 0 none).
+ */
+class VadCore(private val onBin: (Long, Int) -> Unit) {
+    private var sr = 0
     private var aHp = 0f; private var kLp = 0f
     private var xPrev = 0f; private var hp = 0f; private var band = 0f
     private var eBand = 0.0; private var eAll = 0.0; private var n = 0
     private var noise = 1e-4
     private var frameSpeech = 0; private var frames = 0; private var curBin = Long.MIN_VALUE
 
-    /** One sample (mono, −1…1) at [ptsUs] of the video's time (audio thread). */
-    fun feed(x: Float, rate: Int, ptsUs: Long) {
-        if (rate != sr || kLp == 0f) {
+    /** One sample (mono, −1…1) at [timeUs] of the video's time. */
+    fun feed(x: Float, rate: Int, timeUs: Long) {
+        if (rate != sr) {
             sr = rate
             aHp = kotlin.math.exp(-2.0 * Math.PI * 250.0 / rate).toFloat()
             kLp = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 3500.0 / rate)).toFloat()
@@ -41,13 +40,29 @@ object SpeechVad {
             if (b > noise * 6 && b > 2e-6 && b / (a + 1e-12) > 0.35) frameSpeech++
             frames++
             eBand = 0.0; eAll = 0.0; n = 0
-            val bin = (ptsUs / 1000) / BIN_MS
+            val bin = (timeUs / 1000) / SpeechVad.BIN_MS
             if (bin != curBin) {
-                if (curBin != Long.MIN_VALUE && frames > 0) put(curBin, if (frameSpeech * 2 >= frames) 1 else 0)
+                if (curBin != Long.MIN_VALUE && frames > 0) onBin(curBin, if (frameSpeech * 2 >= frames) 1 else 0)
                 curBin = bin; frameSpeech = 0; frames = 0
             }
         }
     }
+
+    /** A jump (seek): the step being gathered is dropped, the background learnt again. */
+    fun restart() { curBin = Long.MIN_VALUE; frameSpeech = 0; frames = 0; noise = 1e-4; eBand = 0.0; eAll = 0.0; n = 0 }
+}
+
+/** Speech heard while the video plays, from the app's own sound output (the fallback when it can't be read ahead). */
+object SpeechVad {
+    @Volatile var on = false
+    const val BIN_MS = 100L
+    private const val RING = 24000           // 40 minutes of 100 ms steps (a long intermission and both sides of it)
+    private val binIdx = LongArray(RING) { Long.MIN_VALUE }
+    private val binVal = ByteArray(RING)
+    private val core = VadCore { bin, v -> put(bin, v) }
+
+    /** One sample (mono, −1…1) at [ptsUs] of the sound output's clock (audio thread). */
+    fun feed(x: Float, rate: Int, ptsUs: Long) = core.feed(x, rate, ptsUs)
 
     private fun put(bin: Long, v: Int) = synchronized(this) { val i = Math.floorMod(bin, RING.toLong()).toInt(); binIdx[i] = bin; binVal[i] = v.toByte() }
 
@@ -56,7 +71,7 @@ object SpeechVad {
         ByteArray(count) { k -> val b = fromBin + k; val i = Math.floorMod(b, RING.toLong()).toInt(); if (binIdx[i] == b) binVal[i] else -1 }
     }
 
-    fun reset() = synchronized(this) { java.util.Arrays.fill(binIdx, Long.MIN_VALUE); curBin = Long.MIN_VALUE; noise = 1e-4 }
+    fun reset() = synchronized(this) { java.util.Arrays.fill(binIdx, Long.MIN_VALUE); core.restart() }
 }
 
 object AutoSubSync {
@@ -94,10 +109,10 @@ object AutoSubSync {
      * How well the lines fit the speech at delay [delayMs] over the [winBins] steps ending at [endBin] (video time):
      * speech while a line is on minus speech while none is (0…1, higher better). Null when too little to judge.
      */
-    fun fit(tl: Timeline, endBin: Long, winBins: Int, delayMs: Long, shiftBins: Long): Double? {
+    fun fit(tl: Timeline, endBin: Long, winBins: Int, delayMs: Long, src: (Long, Int) -> ByteArray): Double? {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
-        val sp = SpeechVad.window(from + shiftBins, winBins)
+        val sp = src(from, winBins)
         if (sp.count { it >= 0 } < winBins * 3 / 4) return null
         if (tl.linesIn(from * bin - delayMs, endBin * bin - delayMs) < 4) return null
         var inN = 0; var inS = 0; var outN = 0; var outS = 0
@@ -109,14 +124,30 @@ object AutoSubSync {
         return inS.toDouble() / inN - (if (outN > 0) outS.toDouble() / outN else 0.0)
     }
 
+    /** Where the lines stop fitting the speech at [d] in the stretch checked (a break begins): video time (ms). */
+    fun fitEnd(tl: Timeline, endBin: Long, winBins: Int, d: Long, src: (Long, Int) -> ByteArray): Long {
+        val bin = SpeechVad.BIN_MS
+        val from = endBin - winBins
+        val sp = src(from, winBins)
+        val post = DoubleArray(winBins + 1)
+        for (k in winBins - 1 downTo 0) { val v = sp[k].toInt(); post[k] = post[k + 1] + (if (v < 0) 0.0 else score(v, false)) }
+        var pre = 0.0; var best = winBins; var bestS = Double.NEGATIVE_INFINITY
+        for (st in 0..winBins) {
+            val sc = pre + post[st]
+            if (sc > bestS) { bestS = sc; best = st }
+            if (st < winBins) { val v = sp[st].toInt(); if (v >= 0) pre += score(v, tl.on((from + st) * bin - d)) }
+        }
+        return (from + best) * bin
+    }
+
     /**
      * Where a break (intermission, spot — anything put into the film) sits in the stretch checked, the lines being at [d1] before and [d2]
      * after: video times (ms) of its start and end. When the film was cut instead ([d2] < [d1]) start = end.
      */
-    fun spot(tl: Timeline, endBin: Long, winBins: Int, d1: Long, d2: Long, shiftBins: Long): Pair<Long, Long> {
+    fun spot(tl: Timeline, endBin: Long, winBins: Int, d1: Long, d2: Long, src: (Long, Int) -> ByteArray): Pair<Long, Long> {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
-        val sp = SpeechVad.window(from + shiftBins, winBins)
+        val sp = src(from, winBins)
         val len = maxOf(0L, (d2 - d1) / bin).toInt()
         val pre = DoubleArray(winBins + 1); val post = DoubleArray(winBins + 1)
         for (k in 0 until winBins) { val v = sp[k].toInt(); pre[k + 1] = pre[k] + (if (v < 0) 0.0 else score(v, tl.on((from + k) * bin - d1))) }
@@ -133,11 +164,11 @@ object AutoSubSync {
      * The subtitle delay where the lines best cover the speech of the last [winBins] steps ending at [endBin], searched
      * from [loMs] to [hiMs] (request 341: after a break, only from the last good offset forward). Null when there's too little speech or too few lines in that stretch.
      */
-    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, loMs: Long, hiMs: Long, shiftBins: Long): Result? {
+    fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, loMs: Long, hiMs: Long, src: (Long, Int) -> ByteArray): Result? {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
-        // The speech steps are kept in the sound output's own clock (Media3 adds a large offset to it): [shiftBins] apart.
-        val sp = SpeechVad.window(from + shiftBins, winBins)
+        // [src]: the speech steps by video time (read ahead, or heard and moved from the output's clock).
+        val sp = src(from, winBins)
         val known = sp.count { it >= 0 }; val speech = sp.count { it.toInt() == 1 }
         if (known < 450 || speech < 60) return Result(0, 0.0, false, known, speech, enough = false)
         // Rounded times in the file: whole seconds → ±0.5 s slack, tenths → ±0.1 s, else none.
