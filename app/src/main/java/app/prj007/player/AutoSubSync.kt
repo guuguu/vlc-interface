@@ -12,18 +12,26 @@ package app.prj007.player
  *    joined; a whole stretch is matched at once, so its lines keep their order.
  */
 /**
- * Speech in a sound (requests 338, 343): how strongly the voice band (≈250–3500 Hz) stands out over the quietest level
- * of the last seconds, per 100 ms step, 0…100 — a level, not yes / no (0.18.8 said "speech" for 74 % of a sitcom:
- * laughs and music counted, and nothing could be matched). Bass-heavy or hissy sound (music, effects) counts half.
+ * Speech in a sound (requests 338, 343, 344): per 100 ms step, 0…100, how much of it is a voice speaking.
+ *  - 0.18.9 took the voice band's loudness: a sitcom's laugh track and music are as loud there as the actors, fall in
+ *    the gaps between lines and pulled the match down (S04E18: "speech in 85 %", match 2.8 of 4 a minute out).
+ *  - Now each 20 ms frame is also checked for a voice's pitch (the sound repeating itself every 2.5–12.5 ms, 80–400 Hz,
+ *    on the voice band brought down to ≈8 kHz): one voice repeats clearly, a crowd laughing, applause, effects and
+ *    noise don't. A step's level = its voiced frames, each weighted by how far it stands over the quiet level.
  * Each step handed to [onBin] (video time step, level).
  */
 class VadCore(private val onBin: (Long, Int) -> Unit) {
     private var sr = 0
     private var aHp = 0f; private var kLp = 0f
     private var xPrev = 0f; private var hp = 0f; private var band = 0f
-    private var eBand = 0.0; private var eAll = 0.0; private var n = 0
+    private var eBand = 0.0; private var n = 0
     private var floorDb = 200.0
-    private var binBand = 0.0; private var binAll = 0.0; private var frames = 0; private var curBin = Long.MIN_VALUE
+    private var binSum = 0.0; private var frames = 0; private var curBin = Long.MIN_VALUE
+    // The voice band brought down to ≈8 kHz for the pitch check: the frame (FR) and the longest pitch period before it.
+    private var dec = 6; private var decN = 0; private var lagLo = 20; private var lagHi = 100
+    private val FR = 160
+    private val KEEP = FR + 128
+    private val buf = FloatArray(2 * KEEP); private var bufN = 0
 
     /** One sample (mono, −1…1) at [timeUs] of the video's time. */
     fun feed(x: Float, rate: Int, timeUs: Long) {
@@ -31,33 +39,62 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
             sr = rate
             aHp = kotlin.math.exp(-2.0 * Math.PI * 250.0 / rate).toFloat()
             kLp = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 3500.0 / rate)).toFloat()
+            dec = maxOf(1, Math.round(rate / 8000.0).toInt())
+            val dr = rate.toDouble() / dec
+            lagLo = maxOf(2, (dr / 400).toInt()); lagHi = minOf(127, Math.ceil(dr / 80).toInt())
+            bufN = 0; decN = 0
         }
         hp = aHp * (hp + x - xPrev); xPrev = x
         band += kLp * (hp - band)
-        eBand += (band * band).toDouble(); eAll += (x * x).toDouble(); n++
+        eBand += (band * band).toDouble(); n++
+        if (++decN >= dec) {
+            decN = 0
+            if (bufN == buf.size) { System.arraycopy(buf, buf.size - KEEP, buf, 0, KEEP); bufN = KEEP }
+            buf[bufN++] = band
+        }
         if (n >= sr / 50) {                           // a 20 ms frame
-            binBand += eBand / n; binAll += eAll / n; frames++
-            eBand = 0.0; eAll = 0.0; n = 0
+            binSum += frameLevel(eBand / n); frames++
+            eBand = 0.0; n = 0
             val bin = (timeUs / 1000) / SpeechVad.BIN_MS
             if (bin != curBin) {
-                if (curBin != Long.MIN_VALUE && frames > 0) onBin(curBin, level(binBand / frames, binAll / frames))
-                curBin = bin; binBand = 0.0; binAll = 0.0; frames = 0
+                if (curBin != Long.MIN_VALUE && frames > 0) onBin(curBin, (binSum * 100 / frames).toInt().coerceIn(0, 100))
+                curBin = bin; binSum = 0.0; frames = 0
             }
         }
     }
 
-    private fun level(b: Double, a: Double): Int {
+    /** How strongly the last frame repeats at a voice's pitch: the best normalised self-similarity, 0…1. */
+    private fun pitch(): Double {
+        val end = bufN; val st = end - FR
+        if (st - lagHi < 0) return 0.0
+        var e0 = 0.0; for (i in st until end) e0 += buf[i] * buf[i]
+        if (e0 <= 1e-12) return 0.0
+        var best = 0.0
+        // The lagged energy slid along instead of summed again for each lag.
+        var eL = 0.0; for (i in st - lagLo until end - lagLo) eL += buf[i] * buf[i]
+        for (lag in lagLo..lagHi) {
+            if (lag > lagLo) { val a = buf[end - lag]; val b = buf[st - lag]; eL += b * b - a * a }
+            var c = 0.0
+            for (i in st until end) c += buf[i] * buf[i - lag]
+            if (c > 0) { val r = c / kotlin.math.sqrt(e0 * eL + 1e-20); if (r > best) best = r }
+        }
+        return best
+    }
+
+    /** A frame's share of speech, 0…1: voiced (pitch) × standing over the quiet level. */
+    private fun frameLevel(b: Double): Double {
         val db = 10 * kotlin.math.log10(b + 1e-10)
-        // The quiet level: follows the quietest steps at once, rises 2 dB per 10 s.
-        floorDb = if (db < floorDb) db else floorDb + 0.02
-        var v = ((db - floorDb) * 3.0).coerceIn(0.0, 100.0)
-        if (b / (a + 1e-12) < 0.3) v *= 0.5
-        if (db < -75) v = 0.0                          // silence
-        return v.toInt()
+        // The quiet level: follows the quietest frames at once, rises 2 dB per 10 s.
+        floorDb = if (db < floorDb) db else floorDb + 0.004
+        if (db < -75) return 0.0                       // silence
+        val loud = ((db - floorDb) / 12.0).coerceIn(0.0, 1.0)
+        if (loud <= 0.0) return 0.0
+        val v = ((pitch() - 0.6) / 0.3).coerceIn(0.0, 1.0)
+        return loud * v
     }
 
     /** A jump (seek): the step being gathered is dropped, the quiet level learnt again. */
-    fun restart() { curBin = Long.MIN_VALUE; binBand = 0.0; binAll = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; eAll = 0.0; n = 0 }
+    fun restart() { curBin = Long.MIN_VALUE; binSum = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; n = 0; bufN = 0; decN = 0 }
 }
 
 /** Speech heard while the video plays, from the app's own sound output (the fallback when it can't be read ahead). */
@@ -190,7 +227,7 @@ object AutoSubSync {
     }
 
     /** [known] / [speech]: 100 ms steps with sound read / with speech in them; [z]: how far the best stands out. */
-    class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true, val z: Double = 0.0)
+    class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true, val z: Double = 0.0, val winBins: Int = 1800)
 
     /**
      * The subtitle delay where the lines best fit the speech of the last [winBins] steps ending at [endBin], searched
@@ -231,6 +268,29 @@ object AutoSubSync {
         val z = (scores[bi] - mean) / sd
         val zs = (scores[bi] - second) / sd
         val sure = z > 4.0 && scores[bi] > 0.12 && zs > 0.8
-        return Result(Math.round(d), scores[bi], sure, sp.n, sp.talk, z = z)
+        return Result(Math.round(d), scores[bi], sure, sp.n, sp.talk, z = z, winBins = winBins)
+    }
+
+    /**
+     * [find] on the last 3 minutes, then — when nothing stands out there — on 6 and 10 minutes of the known speech
+     * (request 344): more lines, so the right offset stands out further (S04E18: 2.8 of 4 on 3 min, a minute out).
+     * Also sure when two lengths agree on the offset (within 0.3 s) and both stand out at 3 or more. The result
+     * carries the length used ([Result.winBins]), so a break's place is then looked for over that length.
+     */
+    fun findWide(cues: List<Subs007.Cue>, endBin: Long, loMs: Long, hiMs: Long, src: (Long, Int) -> ByteArray): Result? {
+        val first = find(cues, endBin, 1800, loMs, hiMs, src) ?: return null
+        if (!first.enough || first.sure) return first
+        var best = first; var prev = first
+        for (w in intArrayOf(3600, 6000)) {
+            val r = find(cues, endBin, w, loMs, hiMs, src) ?: break
+            if (!r.enough || r.known < w * 6 / 10) break           // not that much speech known yet
+            if (r.sure) return r
+            if (prev.z >= 3.0 && r.z >= 3.0 && kotlin.math.abs(r.delayMs - prev.delayMs) <= 300L)
+                return Result(r.delayMs, r.score, true, r.known, r.speech, z = r.z, winBins = r.winBins)
+            if (r.z > best.z) best = r
+            prev = r
+        }
+        // Unsure: the speech figures of the 3 minutes, the best of all lengths.
+        return Result(best.delayMs, best.score, false, first.known, first.speech, z = best.z, winBins = best.winBins)
     }
 }

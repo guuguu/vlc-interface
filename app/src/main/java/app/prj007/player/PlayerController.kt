@@ -3106,12 +3106,12 @@ class PlayerController(internal val context: Context, internal val store: Store)
                     }
                 }
                 if (!full) return@launch
-                val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.find(f.cues, endBin, 1800, curV - 300_000L, curV + 300_000L, src) }
+                val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.findWide(f.cues, endBin, curV - 300_000L, curV + 300_000L, src) }
                 if (r == null) return@launch
                 val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
                 if (!r.enough) { autoNextWall = now + 10_000L; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
                 autoNextWall = now + mins * 60_000L
-                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
+                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard; best ${fmtDelay(r.delayMs)} on ${r.winBins / 600} min, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
                 val nd = r.delayMs
                 val limit = if (manualSyncMs != null) 1000L else 300L
                 if (kotlin.math.abs(nd - curV) <= limit) {
@@ -3119,7 +3119,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                     autoSyncStatus.value = "Checked $where: in sync (${fmtDelay(curV)})$heard"
                     return@launch
                 }
-                val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, 1800, curV, nd, src) }
+                val (s0, s1) = kotlinx.coroutines.withContext(dflt) { AutoSubSync.spot(tl, endBin, r.winBins, curV, nd, src) }
                 mapFrom(uri, s0, if (s1 > s0 + 2000) listOf(s0 to HIDE, s1 to nd) else listOf(s0 to nd))
                 autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, nd, src) } ?: autoBaseFit
                 autoNextWall = now + 30_000L

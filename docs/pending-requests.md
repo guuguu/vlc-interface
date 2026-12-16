@@ -696,3 +696,8 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     - Matching by correlation of the speech level with lines on / off (centred and scaled per stretch), so a steady laugh track or music bed no longer swamps it; breaks' edges found the same way (balanced so a chance alignment adds nothing). Simulated with a laugh track over half the gaps: the right offset stands out at 6.5 (needs 4).
     - The status shows how strongly the best stood out ("match 2.3 of 4") when it isn't clear. Read-ahead files are v2 (levels); the 0.18.8 ones are ignored.
     — done (prj007 0.18.9)
+344. **2026-12-16 23:24 — screenshot S04E18: "Checked ahead at 9:26: no clear match — left as it is (speech in 85 % of 180 s), match 2.8", "1 min delay at this point"**: still no match on a sitcom with the subtitles a minute out.
+    - Speech now needs a voice's pitch: each 20 ms frame of the voice band, brought down to ≈8 kHz, is checked for repeating every 2.5–12.5 ms (80–400 Hz); one voice does, a crowd laughing, applause, effects and noise don't (simulated: voices ≈1.0 voiced, a 40-person laugh 0.09, noise 0.03). A step's level = its voiced frames weighted by how far they stand over the quiet level. Read-ahead files v3; the older ones deleted.
+    - When 3 minutes give no clear match, 6 and then 10 minutes of the known speech are compared (more lines → the right offset stands out further); also taken when two lengths agree within 0.3 s, both at 3 or more. A break is then placed over the length used.
+    - Unclear status shows the best guess: "… best +60.20 s on 10 min, match 3.1 of 4". Helper updated.
+    — committed (not built: waiting for "prj007 full apk")

@@ -47,7 +47,7 @@ object AheadSpeech {
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
-    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v2.bin")   // v2: speech levels (0.18.9)
+    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v3.bin")   // v3: voiced speech (request 344)
 
     /** Starts reading [url] (the video [u], [lengthMs] long), the sound track in [lang] ("" any). Main thread. */
     fun start(c: Context, u: String, url: String, lengthMs: Long, lang: String, factory: androidx.media3.datasource.DataSource.Factory) {
@@ -59,6 +59,8 @@ object AheadSpeech {
             bins = ByteArray(((lengthMs / SpeechVad.BIN_MS) + 20).toInt().coerceIn(20, 360_000)) { -1 }
             // Kept from an earlier viewing: the whole film may be known already.
             try {
+                // Files of the earlier detectors (v1 yes / no, v2 levels) no longer match: removed.
+                java.io.File(ctx!!.filesDir, "speech-ahead").listFiles()?.forEach { if (!it.name.endsWith(".v3.bin")) it.delete() }
                 val f = file(ctx!!, u)
                 if (f.exists()) { val b = f.readBytes(); System.arraycopy(b, 0, bins, 0, minOf(b.size, bins.size)) }
             } catch (_: Exception) {}
