@@ -2089,7 +2089,11 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
     val st by App.instance.store.state.collectAsState()
     val react = st.settings.quickSyncReactMs
     val heard = LinePickUi.heardAt - react
-    val (all, fromFile) = remember(LinePickUi.heardAt) { player.subLines() }
+    // Request 332: a subtitle inside the video is read whole from the file as the window opens (then put on as a file —
+    // the list is redone with all its lines).
+    val readPct by player.embedReadPct.collectAsState()
+    LaunchedEffect(LinePickUi.heardAt) { if (player.canReadEmbedded()) player.readEmbeddedSubs() }
+    val (all, fromFile) = remember(LinePickUi.heardAt, p.spuTrack, p.spuTracks.size) { player.subLines() }
     // The line on screen at that moment with the sync now: the last one started by then.
     val expect = all.indexOfLast { it.start <= heard - p.spuDelayMs }.coerceAtLeast(0)
     // 2026-12-16 19:53 (request 330): the whole subtitle in the list, from its first line to its last — it opens on the
@@ -2123,7 +2127,10 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                 ThinSlider(react.toFloat(), { v -> App.instance.store.update { it.copy(settings = it.settings.copy(quickSyncReactMs = (Math.round(v / 100f) * 100).coerceIn(0, 3000))) } },
                     Modifier.weight(1f), valueRange = 0f..3000f)
             }
-            if (shown.isEmpty()) Text(if (fromFile) "This subtitle has no lines." else "No line of the subtitle inside the video has been shown yet. Let it play a moment, or use the sync steps.",
+            if (readPct >= 0) Text("Reading all the subtitle's lines from the video… $readPct %  — the list fills in when done; a line tapped now is kept.",
+                color = accent(), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            if (shown.isEmpty()) Text(if (fromFile) "This subtitle has no lines." else if (readPct >= 0) "No line shown yet — wait for the reading to finish."
+                else "No line of the subtitle inside the video has been shown yet. Let it play a moment, or use the sync steps.",
                 color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
             else {
                 val ls = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (expect - from - 3).coerceAtLeast(0))
@@ -2136,7 +2143,7 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                             .clickable {
                                 val d = heard - c.start
                                 player.setSpuDelay(d); player.saveSpuDelay("file")
-                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) " (a subtitle inside the video can only come later)" else "")
+                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
                                 onClose()
                             }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(t(c.start), color = C.muted, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(58.dp))

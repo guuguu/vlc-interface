@@ -50,6 +50,12 @@ import kotlin.math.sqrt
  */
 @UnstableApi
 class Engine007(private val ctx: Context, private val cb: Callbacks) {
+    /** The same way to the files as playback (phone, network, the app's bridges), for reading a whole video's subtitles (request 332). */
+    val readFactory: androidx.media3.datasource.DataSource.Factory by lazy {
+        val http = DefaultHttpDataSource.Factory().setUserAgent("prj007").setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(10_000).setReadTimeoutMs(25_000)
+        val b = DefaultDataSource.Factory(ctx, http)
+        androidx.media3.datasource.DataSource.Factory { FfRouteDataSource(ctx, b.createDataSource()) }
+    }
     interface Callbacks {
         fun m3Playing()
         fun m3Paused()

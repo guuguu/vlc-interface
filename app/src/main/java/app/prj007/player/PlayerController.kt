@@ -582,13 +582,15 @@ class PlayerController(internal val context: Context, internal val store: Store)
             if (!m3Active) return
             embeddedCue = text
             // Lines seen so far of a subtitle inside the video, for "Which line did you hear?" (request 318).
-            if (text.isNotEmpty() && embeddedSeen.lastOrNull()?.text != text) {
-                val t = eTime
-                synchronized(embeddedSeen) { embeddedSeen += app.prj007.player.Subs007.Cue(t, t, text); if (embeddedSeen.size > 3000) embeddedSeen.removeAt(0) }
+            val t = eTime
+            synchronized(embeddedSeen) {
+                // The line before ends now (request 332: kept with its end, so a delay of any length shows it whole).
+                embeddedSeen.lastOrNull()?.let { l -> if (l.end == Long.MAX_VALUE) embeddedSeen[embeddedSeen.lastIndex] = Subs007.Cue(l.start, t, l.text) }
+                if (text.isNotEmpty()) { embeddedSeen += Subs007.Cue(t, Long.MAX_VALUE, text); if (embeddedSeen.size > 3000) embeddedSeen.removeAt(0) }
             }
-            // Subtitles inside the video, shown later by the subtitle delay (a negative delay can't show them earlier).
-            val d = _state.value.spuDelayMs
-            if (d > 0) main.postDelayed({ if (embeddedCue == text) showSubs() }, d) else showSubs()
+            // A subtitle inside the video, shown later by the subtitle delay from the lines kept (the 100 ms tick); it can't
+            // come earlier — for that its lines are read from the file (readEmbeddedSubs).
+            showSubs()
         }
     }
 
@@ -2931,6 +2933,47 @@ class PlayerController(internal val context: Context, internal val store: Store)
     /** The video's playing time now (ms). */
     fun videoTimeMs(): Long = eTime
 
+    /** Reading the subtitle inside the video: −1 not reading, 0–100 % read (request 332). */
+    val embedReadPct = kotlinx.coroutines.flow.MutableStateFlow(-1)
+    private var embedReading: kotlinx.coroutines.Job? = null
+    /** The subtitle in use is one inside the video (not a file). */
+    fun subIsEmbedded(): Boolean = _state.value.spuTrack in 0 until SUB_FILE_ID
+    /** Its lines can be read from the file (Matroska). */
+    fun canReadEmbedded(): Boolean = subIsEmbedded() && _state.value.item?.let { EmbeddedSubs.canRead(it.uri) } == true
+
+    /**
+     * Reads every line of the subtitle inside the video in use (request 332) and puts it on as a subtitle file kept in the
+     * app (the same lines and times, "<video>.<language>.srt"), saved as this video's subtitles: the whole list can be
+     * scrolled and the sync works both ways. The video goes on playing; the sync set stays.
+     */
+    fun readEmbeddedSubs() {
+        if (embedReading?.isActive == true || !canReadEmbedded()) return
+        val item = _state.value.item ?: return
+        val idx = _state.value.spuTracks.filter { it.id in 0 until SUB_FILE_ID }.indexOfFirst { it.id == _state.value.spuTrack }.coerceAtLeast(0)
+        val url = try { m3UrlFor(item) } catch (_: Exception) { return }
+        val factory = m3.readFactory
+        embedReadPct.value = 0
+        embedReading = bg.launch {
+            val tracks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                EmbeddedSubs.read(factory, url, { f -> embedReadPct.value = (f * 100).toInt() }, { _state.value.item?.uri != item.uri })
+            }
+            val pick = tracks?.getOrNull(idx) ?: tracks?.firstOrNull()
+            if (pick == null || pick.second.isEmpty() || _state.value.item?.uri != item.uri) {
+                embedReadPct.value = -1
+                app.prj007.ui.ShortNote.show(if (tracks == null) "The subtitle inside the video couldn't be read" else "No text subtitle found inside the video")
+                return@launch
+            }
+            val base = Uri.decode(item.uri).substringBefore('?').substringAfterLast('/').substringBeforeLast('.')
+            val dir = java.io.File(context.filesDir, "subs-from-video/" + Integer.toHexString(item.uri.hashCode()))
+            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                EmbeddedSubs.writeSrt(dir, base + "." + pick.first.ifBlank { "embedded" } + ".srt", pick.second)
+            }
+            embedReadPct.value = -1
+            addSubtitleFile(Uri.fromFile(f), keep = true)
+            app.prj007.ui.ShortNote.show("All ${pick.second.size} lines of the subtitle read from the video")
+        }
+    }
+
     /** [select] false: only added as a choice (subtitles found in subfolders), not switched on. */
     fun addSubtitleFile(uri: Uri, keep: Boolean = false, select: Boolean = true) {
         // Colour codes taken out (a cleaned copy; the original file is never changed); the original if it can't be read.
@@ -2957,14 +3000,18 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private fun showSubs() {
         val v = attachedLayout?.subs ?: return
         val f = subTrack
-        val text = if (f != null) f.at(eTime - _state.value.spuDelayMs) else embeddedCue
+        val d = _state.value.spuDelayMs
+        val text = if (f != null) f.at(eTime - d) else if (d > 0) {
+            val at = eTime - d
+            synchronized(embeddedSeen) { embeddedSeen.lastOrNull { it.start <= at }?.takeIf { at < it.end }?.text ?: "" }
+        } else embeddedCue
         v.show(text)
     }
     private val subTick = object : Runnable {
         override fun run() {
             val it0 = _state.value.item
             if (attachedLayout != null && it0 != null && !it0.isMusic && !it0.isRadio) {
-                if (subTrack != null) showSubs()
+                if (subTrack != null || _state.value.spuDelayMs > 0) showSubs()
                 main.postDelayed(this, 100)
             }
         }
@@ -3000,6 +3047,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     fun setSpuDelay(ms: Long) {
         _state.value = _state.value.copy(spuDelayMs = ms)
+        // Earlier than a subtitle inside the video can come: its lines are read from the file (request 332).
+        if (ms < 0 && canReadEmbedded()) readEmbeddedSubs()
         showSubs()
     }
 
