@@ -3180,7 +3180,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         showSubs()
         // Next time the video opens it starts with it (the map then follows each part).
         store.update { st -> st.copy(subOffsets = st.subOffsets + ("file:${item.uri}" to d)) }
-        try { app.prj007.ui.ShortNote.hint("Subtitles re-synced automatically: ${fmtDelay(d)}") } catch (_: Exception) {}
+        try { app.prj007.ui.ShortNote.sync("Subtitles re-synced automatically: ${fmtDelay(d)}") } catch (_: Exception) {}
     }
 
     /** Reading the subtitle inside the video: −1 not reading, 0–100 % read (request 332). */

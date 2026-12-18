@@ -1983,7 +1983,7 @@ private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: S
             SideTile("Auto sync", autoVal, autoRunning, h, w, k) {
                 onTouch()
                 if (!player.autoSyncNow()) ShortNote.hint("No subtitle on — pick one in Subtitles first")
-                else ShortNote.hint("Auto sync: checking" + if (!p.isPlaying) " as soon as the video plays" else "")
+                else ShortNote.sync("Auto sync: checking" + if (!p.isPlaying) " as soon as the video plays" else "")
             }
             SideTile("Sound", soundValue(p), p.audioDelayMs != 0L, h, w, k) { onTouch(); goPanel(Panel.SOUND) }
             SideTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, h, w, k) { onTouch(); goPanel(Panel.PICT) }
@@ -2272,7 +2272,7 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                                 // (the video stood still while picking, 2026-12-18), so it doesn't jump far back.
                                 LinePickUi.closed(picked = true)
                                 player.seekTo((heard - 1000).coerceAtLeast(0)); player.resume()
-                                ShortNote.show("Subtitle sync ${msText(d)} · saved for this file · replaying the line" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
+                                ShortNote.sync("Subtitle sync ${msText(d)} · saved for this file · replaying the line" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
                                 onClose()
                             }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.Top) {
                             Text(t(c.start), color = if (lit) accent() else C.muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(timeW))

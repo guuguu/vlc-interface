@@ -259,8 +259,12 @@ object ShortNote {
     var stamp by androidx.compose.runtime.mutableLongStateOf(0L)
     /** A hint instead of a done-note: "ℹ" and the accent-free light text instead of the green ✓. */
     var hint by androidx.compose.runtime.mutableStateOf(false)
-    fun show(t: String) { text = t; hint = false; stamp = System.currentTimeMillis() }
-    fun hint(t: String) { text = t; hint = true; stamp = System.currentTimeMillis() }
+    /** A light note (subtitle sync confirmations, 2026-12-18 15:56): more see-through and 30 % of the usual time. */
+    var light by androidx.compose.runtime.mutableStateOf(false)
+    fun show(t: String) { text = t; hint = false; light = false; stamp = System.currentTimeMillis() }
+    fun hint(t: String) { text = t; hint = true; light = false; stamp = System.currentTimeMillis() }
+    /** Subtitle sync confirmations: over the picture, see-through, gone in 30 % of Look → Short pop-ups stay for (1.5 s at least). */
+    fun sync(t: String) { text = t; hint = false; light = true; stamp = System.currentTimeMillis() }
 }
 
 /**
@@ -278,11 +282,18 @@ object NextBtn {
 fun ShortNoteHost(modifier: Modifier) {
     val sec = app.prj007.App.instance.store.state.collectAsState().value.settings.shortPopupSec
     val t = ShortNote.text; val st = ShortNote.stamp
-    androidx.compose.runtime.LaunchedEffect(st) { if (t.isNotEmpty()) { kotlinx.coroutines.delay(sec * 1000L); if (ShortNote.stamp == st) ShortNote.text = "" } }
+    val light = ShortNote.light
+    androidx.compose.runtime.LaunchedEffect(st) {
+        if (t.isNotEmpty()) { kotlinx.coroutines.delay(if (light) maxOf(1500L, sec * 300L) else sec * 1000L); if (ShortNote.stamp == st) ShortNote.text = "" }
+    }
     if (t.isNotEmpty()) Box(modifier.padding(bottom = 90.dp, start = 24.dp, end = 24.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-        .background(Color(0xF02A2E35)).border(1.dp, if (ShortNote.hint) Color(0xFF8A8F98) else WIZ_GREEN, androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+        .background(if (light) Color(0x592A2E35) else Color(0xF02A2E35))
+        .border(1.dp, (if (ShortNote.hint) Color(0xFF8A8F98) else WIZ_GREEN).copy(alpha = if (light) 0.5f else 1f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
         .clickable { ShortNote.text = "" }.padding(horizontal = 16.dp, vertical = 9.dp)) {
-        Text(if (ShortNote.hint) "ℹ $t" else "✓ $t", color = if (ShortNote.hint) Color(0xFFE8EAED) else WIZ_GREEN, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        // See-through: a soft dark shadow under the letters keeps them readable over the picture (request 328).
+        val shade = if (light) androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(1f, 1.5f), 4f))
+            else androidx.compose.ui.text.TextStyle.Default
+        Text(if (ShortNote.hint) "ℹ $t" else "✓ $t", color = if (ShortNote.hint) Color(0xFFE8EAED) else WIZ_GREEN, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = shade)
     }
 }
 
