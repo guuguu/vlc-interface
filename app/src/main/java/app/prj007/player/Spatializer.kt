@@ -57,7 +57,7 @@ class SpatialStage {
     var step = 0f
         private set
     fun begin(frames: Int): Float {
-        val t = SpatialTarget.target.coerceIn(0f, 1f)
+        val t = SpatialTarget.target.coerceIn(0f, 2f)       // up to 200 % (365: maximum doubled)
         val k0 = k
         step = if (frames > 0) (t - k0) / frames else 0f
         k = t
@@ -93,7 +93,7 @@ object SpatialSettings {
     /** Stored value: > 0 on at that %, < 0 off (its % kept). */
     private fun raw(dev: String): Int = store.current.deviceSpatial[dev] ?: -DEFAULT
     fun on(dev: String): Boolean = dev.isNotBlank() && raw(dev) > 0
-    fun strength(dev: String): Int = kotlin.math.abs(raw(dev)).coerceIn(5, 100)
+    fun strength(dev: String): Int = kotlin.math.abs(raw(dev)).coerceIn(5, 200)
     fun setOn(dev: String, on: Boolean) {
         if (dev.isBlank()) return
         val v = strength(dev).let { if (on) it else -it }
@@ -102,7 +102,7 @@ object SpatialSettings {
     }
     fun setStrength(dev: String, pct: Int) {
         if (dev.isBlank()) return
-        val p = pct.coerceIn(5, 100)
+        val p = pct.coerceIn(5, 200)
         store.update { it.copy(deviceSpatial = it.deviceSpatial + (dev to if (on(dev)) p else -p)) }
         app.prj007.App.instance.player.applySoundChain()
     }

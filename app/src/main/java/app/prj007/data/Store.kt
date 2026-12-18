@@ -318,7 +318,7 @@ class Store(private val context: Context) {
                 deviceEq = o.optJSONObject("deviceEq").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { DeviceEq.fromJson(d.optJSONObject(it)) } },
                 eqSets = o.optJSONObject("eqSets").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { DeviceEqSet.fromJson(d.optJSONObject(it)) } },
                 eqUser = o.optString("eqUser"),
-                deviceSpatial = o.optJSONObject("deviceSpatial").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { d.optInt(it, -40).coerceIn(-100, 100) }.filterValues { it != 0 } },
+                deviceSpatial = o.optJSONObject("deviceSpatial").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { d.optInt(it, -40).coerceIn(-200, 200) }.filterValues { it != 0 } },
                 deviceSpatialCompact = o.optJSONArray("deviceSpatialCompact").let { a -> if (a == null) emptySet() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() },
             )
         }

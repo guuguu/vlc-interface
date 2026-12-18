@@ -147,7 +147,7 @@ object PageIO {
                     deviceLoudFrom = s.deviceLoudFrom + (dev to d.optInt("loudFrom", 80)),
                     deviceTreble = s.deviceTreble + (dev to d.optDouble("treble", 0.0).toFloat()),
                     deviceLoud = s.deviceLoud + (dev to d.optDouble("loud", 0.0).toFloat()),
-                    deviceSpatial = if (d.has("spatial")) s.deviceSpatial + (dev to d.optInt("spatial", -40).coerceIn(-100, 100).let { if (it == 0) -40 else it }) else s.deviceSpatial,
+                    deviceSpatial = if (d.has("spatial")) s.deviceSpatial + (dev to d.optInt("spatial", -40).coerceIn(-200, 200).let { if (it == 0) -40 else it }) else s.deviceSpatial,
                     deviceSpatialCompact = when (d.optString("spatialMode")) { "compact" -> s.deviceSpatialCompact + dev; "wide" -> s.deviceSpatialCompact - dev; else -> s.deviceSpatialCompact }) }
                 onDev = " (the output's sound put on $dev" + (if (d.optString("name") != dev) ", saved from ${d.optString("name")}" else "") + ")"
             }

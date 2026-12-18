@@ -236,7 +236,7 @@ fun DeviceSoundControls(name: String) {
     // Spatializer (request 349): its own switch (this device's last setting kept) and strength — not dimmed by the device
     // switch above (they're separate). Faded while off.
     val spOn = (st.deviceSpatial[name] ?: 0) > 0
-    val spPct = kotlin.math.abs(st.deviceSpatial[name] ?: -app.prj007.player.SpatialSettings.DEFAULT).coerceIn(5, 100)
+    val spPct = kotlin.math.abs(st.deviceSpatial[name] ?: -app.prj007.player.SpatialSettings.DEFAULT).coerceIn(5, 200)
     var spHelp by remember { mutableStateOf("") }
     if (spHelp.isNotEmpty()) HelperDialog(spHelp, SettingHelp.text(spHelp, "")) { spHelp = "" }
     Row(Modifier.fillMaxWidth().padding(top = (2 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +252,7 @@ fun DeviceSoundControls(name: String) {
         }
         SliderArea("Strength", "$spPct %", labelMod = Modifier.explain("Spatializer strength")) {
             ThinSlider(spPct.toFloat(), { v -> app.prj007.player.SpatialSettings.setStrength(name, (Math.round(v / 5f) * 5)) },
-                valueRange = 5f..100f, onHoldStill = { spHelp = "Spatializer strength" })
+                valueRange = 5f..200f, onHoldStill = { spHelp = "Spatializer strength" })
         }
     }
 }
