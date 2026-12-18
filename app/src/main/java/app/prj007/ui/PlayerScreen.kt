@@ -1858,13 +1858,30 @@ private fun nextRate(r: Float): Float {
 /** The playing video's file name (decoded), as on its folder. */
 internal fun videoFileName(p: PlayerState): String = p.item?.uri?.let { Uri.decode(it).substringBefore('?').trimEnd('/').substringAfterLast('/') }?.ifEmpty { null } ?: (p.item?.title ?: "")
 
-/** Upright under the picture: Subtitles · Sound · Picture (row "tiles"). */
+/**
+ * Upright under the picture: Subtitles · Auto sync · Sound · Picture (row "tiles"; Auto sync 2026-12-18 15:57, request 356
+ * — as the full-screen tile, 353). The four share the width; their text shrinks together when it wouldn't fit.
+ */
 @Composable
 private fun VideoTilesRow(p: PlayerState, scaleName: String, goPanel: (Panel) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        VTile("Subtitles", subsValue(p), p.spuTrack >= 0, Modifier.weight(1f), "v-subs") { LinePickUi.mark(); goPanel(Panel.SUBS) }
-        VTile("Sound", soundValue(p), p.audioDelayMs != 0L, Modifier.weight(1f), "v-sound") { goPanel(Panel.SOUND) }
-        VTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, Modifier.weight(1f), "v-pict") { goPanel(Panel.PICT) }
+    val player = App.instance.player
+    val autoRunning by player.autoManual.collectAsState()
+    val autoStatus by player.autoSyncStatus.collectAsState()
+    val autoVal = remember(autoStatus, autoRunning) { player.autoSyncShort() }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val k = btnScale().coerceIn(0.8f, 1.4f)
+        // The widest name ("Subtitles", "Auto sync": ~9 letters at ~0.6 em) must fit a quarter of the row, padding counted.
+        val tileW = (maxWidth.value - 18f) / 4f - 12f
+        val fit = (tileW / (9f * 0.6f * TILE_SP * k)).coerceIn(0.6f, 1f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VTile("Subtitles", subsValue(p), p.spuTrack >= 0, Modifier.weight(1f), "v-subs", fit) { LinePickUi.mark(); goPanel(Panel.SUBS) }
+            VTile("Auto sync", autoVal, autoRunning, Modifier.weight(1f), "v-autosync", fit) {
+                if (!player.autoSyncNow()) ShortNote.hint("No subtitle on — pick one in Subtitles first")
+                else ShortNote.sync("Auto sync: checking" + if (!p.isPlaying) " as soon as the video plays" else "")
+            }
+            VTile("Sound", soundValue(p), p.audioDelayMs != 0L, Modifier.weight(1f), "v-sound", fit) { goPanel(Panel.SOUND) }
+            VTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, Modifier.weight(1f), "v-pict", fit) { goPanel(Panel.PICT) }
+        }
     }
 }
 
@@ -1873,11 +1890,13 @@ private fun VideoTilesRow(p: PlayerState, scaleName: String, goPanel: (Panel) ->
  * (accent when lit); the row's tiles all the same height.
  */
 @Composable
-private fun VTile(name: String, value: String, lit: Boolean, modifier: Modifier, guard: String, onClick: () -> Unit) {
+private fun VTile(name: String, value: String, lit: Boolean, modifier: Modifier, guard: String, fit: Float = 1f, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val k = btnScale().coerceIn(0.8f, 1.4f)
-    Column(modifier.heightIn(min = (46 * k).dp).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick(guard) { onClick() }
-        .padding(horizontal = 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+    val k0 = btnScale().coerceIn(0.8f, 1.4f)
+    val k = k0 * fit                   // text shrunk with its row when four share it (356); the tile's height kept
+    val hk = k0
+    Column(modifier.heightIn(min = (46 * hk).dp).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick(guard) { onClick() }
+        .padding(horizontal = if (fit < 1f) 3.dp else 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val fg = if (lit) onAccent(accent()) else C.text
         val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
         Text(name, color = fg, fontSize = (TILE_SP * k).sp, lineHeight = (TILE_SP * 1.15f * k).sp, style = tight, fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
