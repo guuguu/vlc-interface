@@ -117,7 +117,7 @@ class Store(private val context: Context) {
             st.put("settings", o)
         }
         if (ExportCat.SETTINGS in c) st.put("lastOutput", full.get("lastOutput"))
-        if (ExportCat.DEVICES in c) listOf("devicePreamp", "deviceBalance", "deviceLoudFrom", "deviceTreble", "deviceLoud", "eqSets", "eqUser").forEach { if (full.has(it)) st.put(it, full.get(it)) }
+        if (ExportCat.DEVICES in c) listOf("devicePreamp", "deviceBalance", "deviceLoudFrom", "deviceTreble", "deviceLoud", "eqSets", "eqUser", "deviceSpatial").forEach { if (full.has(it)) st.put(it, full.get(it)) }
         val zones = buildSet { if (ExportCat.NAS in c) add(Zone.LAN); if (ExportCat.INTERNET in c) add(Zone.INTERNET) }
         if (zones.isNotEmpty()) st.put("sources", JSONArray(current.sources.filter { it.zone in zones }.map { it.toJson(transform) }))
         if (ExportCat.RADIO in c) st.put("stations", full.get("stations"))
@@ -216,6 +216,7 @@ class Store(private val context: Context) {
                 deviceLoud = if (replace) incoming.deviceLoud else incoming.deviceLoud + mine.deviceLoud,
                 eqSets = if (replace) incoming.eqSets else incoming.eqSets + mine.eqSets,
                 eqUser = mine.eqUser.ifBlank { incoming.eqUser },
+                deviceSpatial = if (replace) incoming.deviceSpatial else incoming.deviceSpatial + mine.deviceSpatial,
             )
             val zones = buildSet { if (ExportCat.NAS in c) add(Zone.LAN); if (ExportCat.INTERNET in c) add(Zone.INTERNET) }
             if (zones.isNotEmpty() && stJ.has("sources")) {
@@ -289,6 +290,7 @@ class Store(private val context: Context) {
             .put("deviceLoud", JSONObject().also { o -> s.deviceLoud.forEach { (k, v) -> o.put(k, v.toDouble()) } })
             .put("eqSets", JSONObject().also { o -> s.eqSets.forEach { (k, v) -> o.put(k, v.toJson()) } })
             .put("eqUser", s.eqUser)
+            .put("deviceSpatial", JSONObject().also { o -> s.deviceSpatial.forEach { (k, v) -> o.put(k, v) } })
 
         fun fromJson(o: JSONObject, pw: (String) -> String): AppState {
             fun arr(name: String) = o.optJSONArray(name) ?: JSONArray()
@@ -314,6 +316,7 @@ class Store(private val context: Context) {
                 deviceEq = o.optJSONObject("deviceEq").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { DeviceEq.fromJson(d.optJSONObject(it)) } },
                 eqSets = o.optJSONObject("eqSets").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { DeviceEqSet.fromJson(d.optJSONObject(it)) } },
                 eqUser = o.optString("eqUser"),
+                deviceSpatial = o.optJSONObject("deviceSpatial").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { d.optInt(it, -40).coerceIn(-100, 100) }.filterValues { it != 0 } },
             )
         }
     }

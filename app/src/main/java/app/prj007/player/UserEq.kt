@@ -287,6 +287,9 @@ class UserEqFilter {
         pre = if (preCur == 0f) 1f else 10f.pow(preCur / 20f)
     }
 
+    /** Anything acting now (a band, the preamp)? — the limiter only stands by when something can raise a peak (350). */
+    fun active(): Boolean = pre != 1f || (0 until n).any { abs(curL[it]) >= 0.001f || abs(curR[it]) >= 0.001f }
+
     fun run(x0: Float, c: Int): Float {
         var x = x0 * pre
         val g = if (c == 0) curL else curR; val co = if (c == 0) cl else cr; val zs = if (c == 0) zl else zr

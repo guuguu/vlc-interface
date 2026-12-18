@@ -634,6 +634,11 @@ data class AppState(
     val eqSets: Map<String, DeviceEqSet> = emptyMap(),
     /** The user name last written in an equaliser profile's name (filled in next time). */
     val eqUser: String = "",
+    /**
+     * output device name -> spatializer (request 349): 1…100 = on at that strength %, −1…−100 = off (the strength kept
+     * for when it's switched on again); no entry = off, 40 % when first switched on.
+     */
+    val deviceSpatial: Map<String, Int> = emptyMap(),
 )
 
 /**

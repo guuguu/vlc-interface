@@ -119,7 +119,8 @@ fun DeviceSoundList() {
     val store = App.instance.store
     val st by store.state.collectAsState()
     val devices by App.instance.output.devices.collectAsState()
-    val names = (devices.filter { it.connected }.map { it.name } + st.devicePreamp.keys + st.deviceBalance.keys + st.deviceTreble.keys + st.deviceLoud.keys).distinct()
+    val names = (devices.filter { it.connected }.map { it.name } + st.devicePreamp.keys + st.deviceBalance.keys + st.deviceTreble.keys + st.deviceLoud.keys +
+        st.deviceSpatial.keys).distinct()
     SectionTitle("Sound engine")
     CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
         // Since 2026-12-10 engine007 plays everything (songs, radio, videos), with FFmpeg inside it for what Android
@@ -162,6 +163,7 @@ fun DeviceSoundList() {
         }
         names.forEach { n -> Divider(); DeviceSoundControls(n) }
     } }
+    ForgetDevicesCard()
 }
 
 @Composable
@@ -173,7 +175,8 @@ fun DeviceSoundControls(name: String) {
     // Each setting in its own area: name and value on top, the slider across the whole width under them (2026-11-29 18:50).
     // Request 317: the device's own switch on its name row — off keeps its values, not applied.
     val devOn = name !in st.settings.devCorrOff
-    Row(Modifier.fillMaxWidth().padding(top = (4 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+    // "Output: <name>": the players' spatializer button (long press) opens the page right here (349).
+    Row(Modifier.fillMaxWidth().anchor("Output: $name").padding(top = (4 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Output device on / off"))
         AppSwitch(devOn, { on ->
             store.update { it.copy(settings = it.settings.copy(devCorrOff = if (on) it.settings.devCorrOff - name else (it.settings.devCorrOff + name).distinct())) }
@@ -229,6 +232,59 @@ fun DeviceSoundControls(name: String) {
                 store.update { it.copy(deviceBalance = it.deviceBalance + (name to snapped)) }; App.instance.player.applySoundChain()
             }, valueRange = -100f..100f)
         }
+    }
+    // Spatializer (request 349): its own switch (this device's last setting kept) and strength — not dimmed by the device
+    // switch above (they're separate). Faded while off.
+    val spOn = (st.deviceSpatial[name] ?: 0) > 0
+    val spPct = kotlin.math.abs(st.deviceSpatial[name] ?: -app.prj007.player.SpatialSettings.DEFAULT).coerceIn(5, 100)
+    var spHelp by remember { mutableStateOf("") }
+    if (spHelp.isNotEmpty()) HelperDialog(spHelp, SettingHelp.text(spHelp, "")) { spHelp = "" }
+    Row(Modifier.fillMaxWidth().padding(top = (2 * sg()).dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Spatializer", color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).explain("Spatializer"))
+        AppSwitch(spOn, { on -> app.prj007.player.SpatialSettings.setOn(name, on) })
+    }
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (spOn) 1f else OFF_ALPHA }.padding(bottom = (4 * sg()).dp)) {
+        SliderArea("Strength", "$spPct %", labelMod = Modifier.explain("Spatializer strength")) {
+            ThinSlider(spPct.toFloat(), { v -> app.prj007.player.SpatialSettings.setStrength(name, (Math.round(v / 5f) * 5)) },
+                valueRange = 5f..100f, onHoldStill = { spHelp = "Spatializer strength" })
+        }
+    }
+}
+
+/**
+ * Forget devices (request 349): every output device the app keeps something for, but the one playing now; Forget asks
+ * first, then removes everything kept for it (DeviceForget).
+ */
+@Composable
+fun ForgetDevicesCard() {
+    val st by App.instance.store.state.collectAsState()
+    val outs by App.instance.output.devices.collectAsState()
+    val active = outs.firstOrNull { it.active }?.name
+    val list = remember(st, outs) { DeviceForget.known().filter { it != active }.sortedBy { it.lowercase() } }
+    var ask by remember { mutableStateOf<String?>(null) }
+    SectionTitle("Forget devices", modifier = Modifier.explain("Forget devices"))
+    CardBox { Column(Modifier.padding(horizontal = 16.dp, vertical = (10 * sg()).dp), verticalArrangement = Arrangement.spacedBy((6 * sg()).dp)) {
+        Text("An output used once (a car, a hotel TV, a friend's speaker): forget it with everything kept for it.", color = C.muted, fontSize = 13.sp)
+        if (list.isEmpty()) Text("No other output device is remembered.", color = C.muted, fontSize = 13.sp)
+        list.forEach { n ->
+            Divider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val connected = outs.any { it.name == n && it.connected }
+                Column(Modifier.weight(1f)) {
+                    Text(n, color = C.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(if (connected) "connected" else "not connected", color = C.muted, fontSize = 12.sp)
+                }
+                Pill("Forget", danger = true) { ask = n }
+            }
+        }
+    } }
+    ask?.let { n ->
+        AlertDialog(onDismissRequest = { ask = null }, containerColor = C.panel,
+            title = { Text("Forget $n?", color = C.text) },
+            text = { Text("Everything kept for $n is removed: its Preamp, Loudness, Treble, Loudness flat from, Balance, its equaliser profiles, " +
+                "its spatializer, its audio sync for videos and its visualisation timing. This can't be undone.", color = C.text, fontSize = 14.sp) },
+            confirmButton = { STextButton({ DeviceForget.forget(n); ask = null; ShortNote.show("$n forgotten") }) { Text("Forget", color = C.bad, fontWeight = FontWeight.Bold) } },
+            dismissButton = { STextButton({ ask = null }) { Text("Cancel") } })
     }
 }
 

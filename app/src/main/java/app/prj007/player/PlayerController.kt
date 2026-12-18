@@ -626,6 +626,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         songHeadroom(total)
         // The output device's calibrated equaliser (request 262): every engine007 player follows it at once.
         UserEqTarget.set(if (st.settings.eqOn) st.eqSets[dev]?.activeProfile?.eq else null)      // Equaliser switch (317)
+        // Spatializer (349): its own switch and strength per output device, whatever the other device corrections do.
+        SpatialTarget.target = (st.deviceSpatial[dev] ?: 0).let { if (it > 0) it / 100f else 0f }
         val bal = (if (devOn(dev)) st.deviceBalance[dev] ?: 0 else 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
@@ -763,6 +765,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             append("Treble band ${set.trebleType} ${set.trebleHz} Hz ±${"%.0f".format(java.util.Locale.US, set.trebleMaxDb)} dB, flatten ${set.trebleFlatPct} %\n")
             append("Output \"$dev\": Preamp ${db(st.devicePreamp[dev] ?: 0f)}, Loudness ${"%+.1f".format(java.util.Locale.US, st.deviceLoud[dev] ?: 0f)}, ")
             append("Treble ${"%+.1f".format(java.util.Locale.US, st.deviceTreble[dev] ?: 0f)}, Loudness flat from ${st.deviceLoudFrom[dev] ?: 50} %, Balance ${st.deviceBalance[dev] ?: 0}\n")
+            append("Spatializer \"$dev\": ${(st.deviceSpatial[dev] ?: 0).let { if (it > 0) "on, $it %" else "off" }}\n")
             append("Equaliser \"$dev\": ${st.eqSets[dev]?.activeProfile?.let { p -> "${p.name}, ${p.eq.bands} bands, preamp ${db(p.eq.preampDb)}, headroom ${db(UserEqTarget.headroomDb)}" } ?: "off"}\n")
             append("Total gain now ${db(lastTotalDb)}, phone volume ${try { am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) } catch (_: Exception) { -1 }} %")
         }

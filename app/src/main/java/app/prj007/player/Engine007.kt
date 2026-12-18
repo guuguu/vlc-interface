@@ -758,6 +758,10 @@ class AppDsp {
     private val ts = FloatArray(5); private val tz = Array(2) { FloatArray(2) }
     /** The output device's calibrated equaliser (request 262): before the loudness bands, songs / radio / videos alike. */
     private val ueq = UserEqFilter()
+    /** The spatializer (request 349): after the tone and level, before the limiter; front pair only. */
+    private val spatial = SpatialStage()
+    private var frameIn = FloatArray(8); private var frameOut = FloatArray(8)
+    private val lr = FloatArray(2)
     private var prevL = -1f; private var prevR = -1f
     private var rnd = 22222
     // Visualisations (2026-12-07 01:26): the samples as they come in, in ~23 ms blocks, each stamped with when it's heard.
@@ -824,6 +828,8 @@ class AppDsp {
 
     fun configure(rate: Int, channels: Int, encoding: Int) {
         sr = rate; ch = channels.coerceAtLeast(1); enc = encoding
+        spatial.rate(rate)
+        if (frameIn.size < ch) { frameIn = FloatArray(ch); frameOut = FloatArray(ch) }
         lpK = (1f - kotlin.math.exp(-2f * PI.toFloat() * 150f / rate.coerceAtLeast(1))).coerceIn(0.001f, 1f)
         info = (when (encoding) { C.ENCODING_PCM_FLOAT -> "24-bit (float)"; C.ENCODING_PCM_24BIT -> "24-bit"; C.ENCODING_PCM_32BIT -> "32-bit"; else -> "16-bit" }) +
             " · " + rate + " Hz · " + channels + " ch"
@@ -837,6 +843,7 @@ class AppDsp {
         synchronized(ring) { count = 0; lastReadUs = Long.MIN_VALUE }
         synchronized(bRing) { bCount = 0 }; lp = 0f; bAcc = 0f
         posUs = Long.MIN_VALUE; posAtNs = 0L
+        spatial.reset()
     }
 
     // ---- beat (crossfade on a beat, 2026-12-08 22:29): the bass energy every 10 ms with its playing time ----
@@ -1012,18 +1019,34 @@ class AppDsp {
         val chunk = (sr / 100).coerceAtLeast(1)
         var pl = 0f; var pr = 0f; var chunkStart = 0
         visN = 0
+        // Spatializer (349): only with a stereo pair, and only while on or gliding back to 0 — otherwise untouched.
+        val spOn = ch >= 2 && spatial.active()
+        var kk = if (spOn) spatial.begin(frames) else 0f
+        val kStep = if (spOn) spatial.step else 0f
+        val fin = frameIn; val fout = frameOut
+        // Request 350 (2026-12-18): the soft knee from 0.9 touched a song's own peaks between −0.9 and 0 dBFS even when
+        // nothing in the chain could raise them (gain ≤ 0 dB, no filter acting, no spatializer) — now it stands by only
+        // when something can: then the sound passes untouched (the Sound check can say "bit-identical" on loud masters).
+        val canRaise = lim || gl > 1f || gr > 1f || prevL > 1f || prevR > 1f || spOn || ueq.active() || abs(trCur) >= 0.001f ||
+            (0 until nb).any { abs(eqCur[it]) >= 0.001f } || (ch > 2)
         for (i in 0 until frames) {
             l += dl; r += dr
             if (visN == 0) visStart = i
+            // The whole frame first (the spatializer needs left and right together), then each channel's processing.
             for (c in 0 until ch) {
-                val s = read(inp)
+                val s = read(inp); fin[c] = s
                 if (c == 0) { visBuf[visN * 2] = s; if (ch == 1) visBuf[visN * 2 + 1] = s } else if (c == 1) visBuf[visN * 2 + 1] = s
                 // Channels past the front pair (5.1 / 7.1 videos): level only — the filters keep one state per side
                 // (left, right), and sharing the right side's state between four or six channels garbled them (270).
-                var y = if (c < 2) run(s, c) * (if (c == 0) l else r) else s * (l + r) * 0.5f
+                fout[c] = if (c < 2) run(s, c) * (if (c == 0) l else r) else s * (l + r) * 0.5f
+            }
+            if (spOn) { lr[0] = fout[0]; lr[1] = fout[1]; spatial.frame(lr, kk); fout[0] = lr[0]; fout[1] = lr[1]; kk += kStep }
+            for (c in 0 until ch) {
+                val s = fin[c]
+                var y = fout[c]
                 val ay = abs(y)
                 if (ay > 0.999f) { overThis = true; if (ay > overPeak) overPeak = ay }
-                if (lim || ay > 0.9f) { y = soft(y); if (capArmed && ay > 0.9f && c == 0) capLim++ }
+                if (canRaise && ay > 0.9f) { y = soft(y); if (capArmed && c == 0) capLim++ }
                 if (capArmed && c < 2) {
                     val ci = capIn!!; val co = capOut!!; val k = capN * 2 + c
                     ci[k] = s; co[k] = y

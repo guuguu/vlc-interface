@@ -112,6 +112,9 @@ object SoundCheck {
                 engRows += "Equaliser profile" to if (p == null) "off" else "${p.name} · ${p.eq.bands} bands · strength ${p.eq.strength} % · preamp " +
                     db(Math.pow(10.0, p.eq.preampDb / 20.0)) + (if (UserEqTarget.headroomDb < -0.05f) " · headroom " + db(Math.pow(10.0, UserEqTarget.headroomDb / 20.0)) else "")
             }
+            // Spatializer (349): the output's own switch and strength.
+            engRows += "Spatializer" to (App.instance.store.current.deviceSpatial[player.currentOutputName] ?: 0).let {
+                if (it > 0) "on, strength $it % — side above 180 Hz widened, centre and bass untouched" else "off (bypassed)" }
             engRows += "Limiter" to if (dsp.capLim == 0L) "never acted" else "acted on ${"%.1f".format(java.util.Locale.US, dsp.capLim * 100.0 / n)} % of the time"
             engRows += "Rate conversion" to "none in the app ($rate Hz in and out; Android's mixer converts for the output if it needs to)"
             var exact = true; var xy = 0.0; var xx = 0.0

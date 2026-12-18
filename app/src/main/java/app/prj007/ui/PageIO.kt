@@ -77,7 +77,8 @@ object PageIO {
             "audio" -> device().takeIf { it.isNotEmpty() }?.let { d ->
                 o.put("_device", JSONObject().put("name", d)
                     .put("preamp", (st.devicePreamp[d] ?: 0f).toDouble()).put("balance", st.deviceBalance[d] ?: 0)
-                    .put("loudFrom", st.deviceLoudFrom[d] ?: 80).put("treble", (st.deviceTreble[d] ?: 0f).toDouble()).put("loud", (st.deviceLoud[d] ?: 0f).toDouble()))
+                    .put("loudFrom", st.deviceLoudFrom[d] ?: 80).put("treble", (st.deviceTreble[d] ?: 0f).toDouble()).put("loud", (st.deviceLoud[d] ?: 0f).toDouble())
+                    .put("spatial", st.deviceSpatial[d] ?: -40))
             }
             "clock" -> o.put("_aspect", Alarms.current.aspect.toJson())
             "vis" -> o.put("_vis", Alarms.exportVis())
@@ -145,7 +146,8 @@ object PageIO {
                     deviceBalance = s.deviceBalance + (dev to d.optInt("balance", 0)),
                     deviceLoudFrom = s.deviceLoudFrom + (dev to d.optInt("loudFrom", 80)),
                     deviceTreble = s.deviceTreble + (dev to d.optDouble("treble", 0.0).toFloat()),
-                    deviceLoud = s.deviceLoud + (dev to d.optDouble("loud", 0.0).toFloat())) }
+                    deviceLoud = s.deviceLoud + (dev to d.optDouble("loud", 0.0).toFloat()),
+                    deviceSpatial = if (d.has("spatial")) s.deviceSpatial + (dev to d.optInt("spatial", -40).coerceIn(-100, 100).let { if (it == 0) -40 else it }) else s.deviceSpatial) }
                 onDev = " (the output's sound put on $dev" + (if (d.optString("name") != dev) ", saved from ${d.optString("name")}" else "") + ")"
             }
         }

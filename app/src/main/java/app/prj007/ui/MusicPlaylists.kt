@@ -255,7 +255,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
         Scaled {
             // Every header row fits the width (15:56): shrunk evenly when its items don't fit, never past the edge.
             if (landscape) FitRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
-                headSyms(); Row(verticalAlignment = Alignment.CenterVertically) { PlayerSwitchButtons(nav, if (item.isRadio) "radio" else "songs") }; OutputPill(openOutput)
+                headSyms(); Row(verticalAlignment = Alignment.CenterVertically) { PlayerSwitchButtons(nav, if (item.isRadio) "radio" else "songs") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { SpatialButton(nav); OutputPill(openOutput) }
             } else Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FitRow(Modifier.fillMaxWidth()) { headSyms() }
                 // The other two players as tiles across the width (each resumes what it last played), the output on the right
@@ -265,7 +266,9 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                     listOf("songs" to "Songs", "radio" to "Radio", "video" to "Video").filter { it.first != cur }.forEach { (k, l) ->
                         Tile(l, Modifier.weight(1f)) { PlayerSwitch.go(nav, k) }
                     }
-                    Box(Modifier.weight(1.6f), contentAlignment = Alignment.CenterEnd) { OutputPill(openOutput) }
+                    // The spatializer's button left of the output (349).
+                    Row(Modifier.weight(1.6f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                        SpatialButton(nav); OutputPill(openOutput) }
                 }
             }
         }

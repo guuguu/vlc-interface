@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -448,6 +449,31 @@ private fun OutputPillBody(onClick: () -> Unit) {
         Text(name, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false))
         Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = C.muted)
+    }
+}
+
+/**
+ * The spatializer's button in the players' header, left of the output (request 349, mock-up 2026-12-18 12:10): ↔ filled
+ * in the accent colour when on for the output in use, plain when off; tap = on / off for that output (kept for it, as its
+ * card's switch); long press = Settings → Audio opened at that output's card. Touch guard as the players' buttons.
+ */
+@Composable
+fun SpatialButton(nav: Navigator, tint: Color = C.text) = Scaled {
+    val devices by App.instance.output.devices.collectAsState()
+    val st by App.instance.store.state.collectAsState()
+    val name = devices.firstOrNull { it.active }?.name ?: ""
+    val on = name.isNotEmpty() && (st.deviceSpatial[name] ?: 0) > 0
+    val shape = CircleShape
+    Box(Modifier.size(36.dp).btnLook(if (on) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape)
+        .guardClick("spatial", onLong = {
+            if (name.isEmpty()) return@guardClick
+            SettingsAnchor.go("audio", "Output: $name", null); nav.go(Screen.SettingsGroup("audio"))
+        }) {
+            if (name.isEmpty()) { ShortNote.hint("No sound output known yet"); return@guardClick }
+            app.prj007.player.SpatialSettings.setOn(name, !on)
+            ShortNote.hint("Spatializer " + (if (!on) "on" else "off") + " · $name")
+        }.semantics { contentDescription = "Spatializer" }, contentAlignment = Alignment.Center) {
+        Text("↔", color = if (on) onAccent(accent()) else tint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 

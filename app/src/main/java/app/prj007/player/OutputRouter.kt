@@ -57,6 +57,9 @@ class OutputRouter(private val context: Context) {
     private var switcherAt = 0L
     private val prefs = context.getSharedPreferences("output", Context.MODE_PRIVATE)
 
+    /** Forget devices (request 349): the remembered pick dropped when it is that device. */
+    fun forget(name: String) { if (chosen?.substringAfter(':') == name) drop("forgotten in Settings") }
+
     private fun drop(why: String) {
         if (chosen == null) return
         try { app.prj007.data.ServerLog.log("player", "output", "", "", true, "Sound output ${chosen!!.substringAfter(':')} released: $why") } catch (_: Exception) {}

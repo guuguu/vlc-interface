@@ -1495,7 +1495,8 @@ private fun VideoHeader(nav: Navigator, locked: Boolean, openOutput: () -> Unit,
             if (!locked) FitRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                 // The other two players (each resumes what it last played), then the output on the right.
                 Row(verticalAlignment = Alignment.CenterVertically) { PlayerSwitchButtons(nav, "video", Color.White) }
-                OutputPill(openOutput)
+                // The spatializer's button left of the output, as on the songs / radio players (349; any new development in both).
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { SpatialButton(nav, Color.White); OutputPill(openOutput) }
             }
         }
     }
@@ -1760,7 +1761,8 @@ private fun BoxScope.VideoTopBar(p: PlayerState, nav: Navigator, locked: Boolean
                 // The video's file name, gliding on while the bar is shown (19:22, request 318).
                 MarqueeText(videoFileName(p), Color.White, Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { VideoDetailsUi.open = true }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, list = "player")
                 SymButton(onLock) { SymIcon(Icons.Filled.Lock, "Lock controls", tint = Color.White) }
-                // The output (it was the first button of the left column, request 318).
+                // The output (it was the first button of the left column, request 318), the spatializer's button before it (349).
+                SpatialButton(nav, Color.White)
                 OutputPill(openOutput)
                 SymButton({ nav.go(Screen.SettingsGroup("video")) }) { SymIcon(Icons.Filled.Settings, "Video settings", tint = Color.White) }
                 ShazamButton(Color.White)
