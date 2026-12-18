@@ -3018,6 +3018,14 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private var autoBusy = false
     /** The Auto sync tile was tapped: drop a held break and the breaks ahead, then a full check (361). */
     @Volatile private var autoFresh = false
+    /**
+     * Each full check's best offset with how far it stood out (2026-12-18, the 18:38 log): one check alone was trusted —
+     * a wrong first "sure" (−3.38 s on 47 s of speech, 10.8 s off) then sent the sync chasing breaks. An offset is
+     * taken only when it stands out very clearly (6 or more) or two checks agree on it within 0.5 s.
+     */
+    private val autoVotes = ArrayList<Pair<Long, Double>>()
+    /** An offset taken for this video by the votes (until then a first one replaces the whole map). */
+    private var autoConfirmed = false
     /** The video's first line still to write in the sync log (once its subtitle is known). */
     private var sLogOpen = false
     private var sLogAhead: Boolean? = null
@@ -3073,7 +3081,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (item.uri != autoUri) {
             autoUri = item.uri; autoPending = null; manualSyncMs = null; autoBusy = false; autoEmbedTried = false; autoManual.value = false
             autoNextWall = 0L; autoWatchWall = 0L
-            autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0
+            autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0; autoVotes.clear(); autoConfirmed = false
             autoBaseDelay = _state.value.spuDelayMs
             SpeechVad.reset(); autoSyncStatus.value = ""
             if (AheadSpeech.uri.isNotEmpty() && AheadSpeech.uri != item.uri) AheadSpeech.stop()
@@ -3127,10 +3135,9 @@ class PlayerController(internal val context: Context, internal val store: Store)
             autoFresh = false
             sLog("manual", "Auto sync tapped at ${hhmm(t)}: held break ${if (vHeld) "dropped" else "none"}, map before: ${mapText()}")
             vHeld = false; autoLost = 0
-            // Breaks from the picture on taken out (the parts before it keep what was found there).
-            if (autoMap.any { it.first >= t || it.second == HIDE }) {
-                val keep = autoMap.filter { it.first < t && it.second != HIDE }
-                autoMap = keep; saveMap(item.uri)
+            // Every "no subtitles" taken out; the offsets found stay (18:38 log: taking them out went back to a wrong one).
+            if (autoMap.any { it.second == HIDE }) {
+                autoMap = autoMap.filter { it.second != HIDE }; saveMap(item.uri)
                 if (autoHeld) { autoHeld = false; showSubs() }
             }
             autoNextWall = 0L; autoWatchWall = 0L
@@ -3205,12 +3212,15 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 // Every 10 s: do the 40 s up to the time looked at still fit at its offset? A break shows within ~20 s.
                 val fitNow = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 400, curV, src) }
                 run {
-                    val low = fitNow != null && autoBaseFit >= 0 && fitNow < maxOf(0.06, autoBaseFit * 0.45)
+                    val low = false
                     // Each low one, else one in six (once a minute) — the log stays readable.
                     if (low || sLogWatch++ % 6 == 0) sLog("watch", "fit at ${hhmm(tv)} (picture ${hhmm(t)}), 40 s at ${fmtDelay(curV)}: " +
                         (fitNow?.let { f2(it) } ?: "too little to judge") + " · usual ${if (autoBaseFit < 0) "not known yet" else f2(autoBaseFit)}" + (if (low) " · LOW (${autoLost + 1} of 2)" else ""))
                 }
-                if (fitNow != null) {
+                // Breaks are no longer taken from this 40 s fit (the 18:38 log: it swung from −0.24 to +0.30 at the right
+                // offset, and every false break sent the search astray); a break shows as a new offset that two full
+                // checks agree on — placed then where it begins (spot).
+                if (false && fitNow != null) {
                     val base = autoBaseFit
                     if (base < 0 || fitNow >= maxOf(0.06, base * 0.45)) {
                         autoLost = 0
@@ -3236,9 +3246,28 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
                 if (!r.enough) { autoNextWall = now + 10_000L; waitSpeech = true; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
                 autoNextWall = now + mins * 60_000L
-                if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard; best ${fmtDelay(r.delayMs)} on ${r.winBins / 600} min, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
-                val nd = r.delayMs
+                if (r.z >= 3.0) { autoVotes.add(r.delayMs to r.z); if (autoVotes.size > 12) autoVotes.removeAt(0) }
+                val agree = autoVotes.count { kotlin.math.abs(it.first - r.delayMs) <= 500L && it.second >= 3.5 }
+                val taken = r.z >= 3.5 && (r.z >= 6.0 || agree >= 2) && (r.sure || agree >= 2)
+                sLog("vote", "best ${fmtDelay(r.delayMs)} (stood out ${f2(r.z)}): ${agree} check(s) agree within 0.5 s → " + (if (taken) "taken" else "waiting for another check to agree") +
+                    " · votes ${autoVotes.joinToString { fmtDelay(it.first) + "/" + f2(it.second) }}")
+                if (!taken && r.sure) { autoNextWall = now + 20_000L; waitSpeech = true; autoSyncStatus.value = "Checked $where: ${fmtDelay(r.delayMs)} found — checking once more to be sure$heard"; return@launch }
+                if (!taken) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard; best ${fmtDelay(r.delayMs)} on ${r.winBins / 600} min, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
+                // The offset taken: the mean of the checks that agree.
+                val nd = autoVotes.filter { kotlin.math.abs(it.first - r.delayMs) <= 500L }.map { it.first }.average().let { if (it.isNaN()) r.delayMs else Math.round(it) }
                 val limit = if (manualSyncMs != null) 1000L else 300L
+                // The first offset taken for this video: it holds for the whole video (a wrong early one had been kept up
+                // to where a "break" was guessed).
+                if (!autoConfirmed) {
+                    autoConfirmed = true
+                    if (kotlin.math.abs(nd - curV) > limit || autoMap.isNotEmpty()) {
+                        autoMap = emptyList(); autoBaseDelay = nd; saveMap(uri)
+                        autoNextWall = now + 30_000L
+                        sLog("map", "first offset taken for the whole video: ${fmtDelay(nd)}")
+                        autoSyncStatus.value = "Checked $where: ${fmtDelay(nd)} for the whole video$heard"
+                        return@launch
+                    }
+                }
                 if (kotlin.math.abs(nd - curV) <= limit) {
                     if (autoBaseFit < 0) autoBaseFit = kotlinx.coroutines.withContext(dflt) { AutoSubSync.fit(tl, endBin, 1800, curV, src) } ?: -1.0
                     autoSyncStatus.value = "Checked $where: in sync (${fmtDelay(curV)})$heard"

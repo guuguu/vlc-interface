@@ -285,7 +285,8 @@ object AutoSubSync {
         val from = endBin - winBins
         val raw = src(from, winBins)
         val sp = Speech(raw)
-        if (sp.n < 450 || sp.talk < 60) return Result(0, 0.0, false, sp.n, sp.talk, enough = false)
+        // At least 2 minutes of sound known and 30 s of talk (2026-12-18 log: a first "sure" on 47 s was 10.8 s wrong).
+        if (sp.n < 1200 || sp.talk < 300) return Result(0, 0.0, false, sp.n, sp.talk, enough = false)
         val ons = Speech(raw, onsets = true)
         val tl = Timeline(cues)
         val slack = (tl.slackMs / bin).toInt()
@@ -308,7 +309,8 @@ object AutoSubSync {
         val mean = scores.average()
         val sd = kotlin.math.sqrt(scores.sumOf { (it - mean) * (it - mean) } / scores.size).coerceAtLeast(1e-9)
         var second = Double.NEGATIVE_INFINITY
-        for (j in scores.indices) if (kotlin.math.abs(j - bi) > 20 && scores[j] > second) second = scores[j]
+        // A rival is another peak, more than 5 s away: a sitcom's peak has shoulders ±2 s around it (log: −14.20 / −16.39).
+        for (j in scores.indices) if (kotlin.math.abs(j - bi) > 50 && scores[j] > second) second = scores[j]
         // Between steps: the top of the parabola through the best and its neighbours.
         var frac = 0.0
         if (bi in 1 until scores.size - 1) {
