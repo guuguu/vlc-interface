@@ -1069,7 +1069,7 @@ private fun TrackRow(name: String, selected: Boolean, onClick: () -> Unit) {
 private fun DownloadPanel(p: PlayerState, onDone: () -> Unit = {}, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val st by App.instance.store.state.collectAsState()
-    val item = p.item ?: return
+    val item = p.item ?: run { Text(noVideoText(p), color = C.muted, fontSize = 14.sp, modifier = Modifier.padding(12.dp)); return }
     val scope = rememberCoroutineScope()
     val (title0, year0) = remember(item.uri) { guessTitle(item.title) }
     var query by remember { mutableStateOf(title0) }
@@ -1571,15 +1571,23 @@ object VidReturn {
 fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val player = App.instance.player
-    val item = player.state.collectAsState().value.item ?: run { onDone(); return }
-    val start = remember(item.uri) { app.prj007.sources.media.SubtitleFiles.browseStart(item, player.phonePathOf(item)) }
+    // 2026-12-18 11:43 ("From folder without NAS connection simply returns to the player"): with no video loaded the
+    // window closed itself at once — now it says why, with ← back and ✕.
+    val item = player.state.collectAsState().value.item ?: run { NoVideoDialog("Subtitles from a folder", onBack, onDone); return }
+    var startS by remember(item.uri) { mutableStateOf(app.prj007.sources.media.SubtitleFiles.browseStart(item, player.phonePathOf(item))) }
+    val start = startS
     val scope = rememberCoroutineScope()
     var where by remember(item.uri) { mutableStateOf(start?.second ?: "") }
+    /** The video's network folder can't be read (NAS off): the phone's own folders instead. */
+    fun toPhone() {
+        val top = android.os.Environment.getExternalStorageDirectory().path
+        startS = Triple(null, top, top); where = top
+    }
     var zipFiles by remember { mutableStateOf<Pair<String, List<java.io.File>>?>(null) }
     var list by remember { mutableStateOf<List<app.prj007.sources.media.SubtitleFiles.BEntry>?>(null) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(where) {
+    LaunchedEffect(where, start) {
         if (start == null) return@LaunchedEffect
         list = null; err = ""
         app.prj007.sources.media.SubtitleFiles.browse(start.first, where).onSuccess { l ->
@@ -1603,7 +1611,13 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null
         } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (start == null) { Text("This video's folder can't be read from the app (no file path).", color = C.muted, fontSize = 13.sp); return@Column }
+                if (start == null) {
+                    Text("This video's folder can't be read from the app (no file path).", color = C.muted, fontSize = 13.sp)
+                    Pill("📱 The phone's folders", modifier = Modifier.fillMaxWidth()) { toPhone() }
+                    return@Column
+                }
+                // The video's folder is on a server that doesn't answer (NAS off, away without the VPN): the phone instead.
+                if (err.isNotEmpty() && start.first != null) Pill("📱 The phone's folders", modifier = Modifier.fillMaxWidth()) { toPhone() }
                 val shown = zipFiles?.first ?: android.net.Uri.decode(where.substringAfter("://").substringAfter('/', where)).trimEnd('/').ifEmpty { "/" }
                 Text(shown, color = C.muted, fontSize = 12.sp, maxLines = 2)
                 // Up one level from the movie's folder (and further), clearly shown (21:20); out of an archive: back to its folder.
@@ -1975,8 +1989,34 @@ private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: S
 private fun VideoFileBand(p: PlayerState) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.card2).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("🎬", fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
-        Text(videoFileName(p), color = C.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (p.item == null) noVideoText(p) else videoFileName(p), color = if (p.item == null) C.bad else C.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
+}
+
+/**
+ * Why no video is loaded (2026-12-18): the queue's video waits for its NAS (kept while it can't be reached), or the queue is
+ * empty.
+ */
+internal fun noVideoText(p: PlayerState): String {
+    val q = p.queue.getOrNull(p.index)
+    return if (q != null) "No video loaded — \"" + (q.title.ifBlank { Uri.decode(q.uri.substringAfterLast('/')) }) +
+        "\" waits for its NAS, which can't be reached now. Browse or Find opens a phone video."
+    else "No video loaded — Browse or Find opens a video."
+}
+
+/** A window opened with no video loaded: says why, ← back (when it came from another window) and ✕ / Close. */
+@Composable
+private fun NoVideoDialog(title: String, onBack: (() -> Unit)?, onDone: () -> Unit) {
+    val p by App.instance.player.state.collectAsState()
+    AlertDialog(onDismissRequest = onDone, containerColor = C.panel,
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) SymButton(onBack) { SymIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
+            Text(title, color = C.text, modifier = Modifier.weight(1f))
+            SymButton(onDone) { Text("✕", color = C.text, fontSize = 20.sp) }
+        } },
+        text = { Text(noVideoText(p), color = C.text, fontSize = 14.sp) },
+        confirmButton = { STextButton(onDone) { Text("Close", color = accent()) } })
 }
 
 /** Subtitles sheet (request 318): the file's name, the subtitles to choose, the sync, and every subtitle action. */
@@ -2005,14 +2045,17 @@ private fun SubsSheet(p: PlayerState, nav: Navigator, onPanel: (Panel) -> Unit) 
         Text("Auto sync: " + (if (autoMin == 0) "off (Settings → Video)" else autoNote.ifEmpty { "reading the sound ahead — first check in a few seconds" }),
             color = C.muted, fontSize = 12.sp, maxLines = 2, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         // 22:14 (request 336): two rows of tiles, all the same size, like the players' (were chips of every width).
+        // 2026-12-18: with no video loaded these stay here and say why (they closed the window or opened an empty one).
+        val none = p.item == null
+        fun needVideo(go: () -> Unit) { if (none) ShortNote.hint(noVideoText(p)) else go() }
         TileRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Tile("Heard the line", Modifier.weight(1f), selected = true, guard = "v-heard") { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } }
-            Tile("Download", Modifier.weight(1f)) { onPanel(Panel.DOWNLOAD) }
-            Tile("From folder", Modifier.weight(1f)) { onPanel(Panel.NONE); SubBrowseUi.backTo = { onPanel(Panel.SUBS) }; SubBrowseUi.open = true }
+            Tile("Heard the line", Modifier.weight(1f), selected = !none, guard = "v-heard") { needVideo { onPanel(Panel.NONE); LinePickUi.start { onPanel(Panel.SUBS) } } }
+            Tile("Download", Modifier.weight(1f)) { needVideo { onPanel(Panel.DOWNLOAD) } }
+            Tile("From folder", Modifier.weight(1f)) { needVideo { onPanel(Panel.NONE); SubBrowseUi.backTo = { onPanel(Panel.SUBS) }; SubBrowseUi.open = true } }
         }
         TileRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Tile("Style", Modifier.weight(1f)) { onPanel(Panel.NONE); VidReturn.subs = true; openSubtitleFormat(nav) }
-            Tile("More sync…", Modifier.weight(1f)) { onPanel(Panel.SYNC_SUB) }
+            Tile("More sync…", Modifier.weight(1f)) { needVideo { onPanel(Panel.SYNC_SUB) } }
         }
         Box(Modifier.height(10.dp))
     }

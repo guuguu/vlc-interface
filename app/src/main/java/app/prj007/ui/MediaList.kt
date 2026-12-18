@@ -579,6 +579,18 @@ fun DeleteDialog(uris: List<String>, name: String, totalBytes: Long, count: Int,
 /** [keepStack]: opened over the current page (the video player), so Back comes back to it. */
 fun openOrigin(nav: Navigator, keepStack: Boolean = false, video: Boolean = false) {
     val st = App.instance.player.state.value
+    // 2026-12-18 11:16 / 11:43: from the video player with no video loaded (a video queue kept while its NAS can't be
+    // reached) or a video whose NAS can't be reached now, Browse did nothing — the phone's videos open instead, with a note.
+    if (video) {
+        val shown = st.item ?: st.queue.getOrNull(st.index)
+        val off = shown != null && try { app.prj007.sources.library.NetIndex.blockedNow(shown) } catch (_: Exception) { false }
+        if (shown == null || off || st.item == null) {
+            ShortNote.hint(when { shown == null -> "No video loaded — the phone's videos"
+                off -> "NAS is inaccessible — the phone's videos"
+                else -> "This video isn't loaded — the phone's videos" })
+            openPhoneVideos(nav, keepStack); return
+        }
+    }
     val item = st.item ?: return
     val o = st.origin
     // From the video player (08:02 / 08:03): the video's own folder, with videos and subtitle files and every place reachable.
@@ -597,6 +609,15 @@ fun openOrigin(nav: Navigator, keepStack: Boolean = false, video: Boolean = fals
     }
 }
 
+
+/** The phone's top folder in Libraries, video side (the place button reaches the SD card and the locations that answer). */
+fun openPhoneVideos(nav: Navigator, keepStack: Boolean) {
+    val store = App.instance.store
+    if (store.current.settings.libraryKind != "video") store.update { it.copy(settings = it.settings.copy(libraryKind = "video")) }
+    val vol = android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY
+    if (!keepStack) nav.home()
+    nav.go(Screen.Folder(app.prj007.sources.library.LocalFolder("$vol:", "Phone", "", 0, vol), "", true))
+}
 
 /**
  * Opens the folder the item's file is in, in Libraries (Audio side for songs), with the item marked.
