@@ -759,3 +759,7 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.19.7)
 368. **2026-12-18 19:22 — Settings → Subtitles page** with everything about subtitles in cards: Subtitle format, Languages, Download (OpenSubtitles), Sync by hand, Auto sync (interval, words, speech language and its model, sync log). Video keeps a link; page export / import (with the subtitles' look), helpers, search, the player's Style button.
     — done (prj007 0.19.7)
+369. **2026-12-18 20:02 / 20:05 — season-pack subtitles: "when I load the first subtitle in the session, on the next item prj007 should find the one in the same path, load it and run auto sync"**: "Subtitles from a folder" remembers (this app run) the folder, archive and name picked by hand; each next episode's subtitle is taken from there (same archive, folder files, other season archives; named most like the first), put on, and auto sync started. "session" lines in the Subtitle sync log.
+    — done (prj007 0.19.8)
+370. **2026-12-18 20:10–20:13 — spatializer tone correction** (frequency balance first; transparent; off with the spatializer; slider from 0 = off): five bands (180 / 700 / 2500 / 7000 Hz splits) measured before and after the widening over ~2 s, each brought back by (before / after)^(½ × correction); per device "Tone correction" 0–100 % (Off by default); stored, exported, forgotten with the device; helper.
+    — done (prj007 0.19.8)
