@@ -763,3 +763,5 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.19.8)
 370. **2026-12-18 20:10–20:13 — spatializer tone correction** (frequency balance first; transparent; off with the spatializer; slider from 0 = off): five bands (180 / 700 / 2500 / 7000 Hz splits) measured before and after the widening over ~2 s, each brought back by (before / after)^(½ × correction); per device "Tone correction" 0–100 % (Off by default); stored, exported, forgotten with the device; helper.
     — done (prj007 0.19.8)
+371. **2026-12-18 20:52 — screenshots: "no subtitle for this episode where the last one was picked" for "Episode 21 / 22 - ….mkv" while the season-4 archive holds S04E21 / S04E22**: the videos have no season in their name (read as season 1). The season now comes from the name only when it says it, else the video's folders ("Season 4"), else the subtitle picked or its archive; the episode number and the title words both match; the one named like the first pick wins.
+    — done (prj007 0.19.9)
