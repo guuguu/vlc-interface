@@ -201,6 +201,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("logs", "Logs", "Logs", "ReplayGain", "Every scan, and each file that had a problem", true),
     E("logs", "Logs", "Logs", "Crashes", "App crashes, and why the app ended last time (from Android)", true),
     E("logs", "Logs", "Logs", "Sound engine", "The app's sound output: switches and problems", true),
+    E("logs", "Logs", "Logs", "Subtitle sync", "Auto sync step by step: each check's numbers, breaks, offsets applied (debugging)", true),
     E("logs", "Logs", "Logs", "Mobile data", "", true),
     E("logs", "Logs", "Logs", "Radio pictures", "Each song a station announced: picture found, or what was searched", true),
     E("logs", "Logs", "Logs", "Player", "Playback events: skips, output changes, volume resets, restarts", true),

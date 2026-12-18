@@ -44,6 +44,10 @@ object AheadSpeech {
     private var dirty = 0
     private var ctx: Context? = null
 
+    /** How the sound read ahead is looked at, for the subtitle sync log (362). */
+    @Volatile var fmt = "format not known yet"
+    fun formatNote(): String = fmt
+
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
@@ -178,6 +182,7 @@ object AheadSpeech {
         override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
             enc = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
             ch = inputFormat.channelCount.coerceAtLeast(1); sr = inputFormat.sampleRate.coerceAtLeast(8000)
+            fmt = "$ch ch, $sr Hz → " + when { ch >= 3 -> "centre channel only"; ch == 2 -> "voices taken out of the middle (stereo centre)"; else -> "mono" }
         }
 
         override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {

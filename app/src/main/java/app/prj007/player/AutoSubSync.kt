@@ -274,7 +274,7 @@ object AutoSubSync {
     }
 
     /** [known] / [speech]: 100 ms steps with sound read / with speech in them; [z]: how far the best stands out. */
-    class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true, val z: Double = 0.0, val winBins: Int = 1800)
+    class Result(val delayMs: Long, val score: Double, val sure: Boolean, val known: Int = 0, val speech: Int = 0, val enough: Boolean = true, val z: Double = 0.0, val winBins: Int = 1800, val zs: Double = 0.0)
 
     /**
      * The subtitle delay where the lines best fit the speech of the last [winBins] steps ending at [endBin], searched
@@ -319,7 +319,7 @@ object AutoSubSync {
         val z = (scores[bi] - mean) / sd
         val zs = (scores[bi] - second) / sd
         val sure = z > 4.0 && scores[bi] > 0.2 && zs > 0.8
-        return Result(Math.round(d), scores[bi], sure, sp.n, sp.talk, z = z, winBins = winBins)
+        return Result(Math.round(d), scores[bi], sure, sp.n, sp.talk, z = z, winBins = winBins, zs = zs)
     }
 
     /**
@@ -337,11 +337,11 @@ object AutoSubSync {
             if (!r.enough || r.known < w * 6 / 10) break           // not that much speech known yet
             if (r.sure) return r
             if (prev.z >= 3.0 && r.z >= 3.0 && kotlin.math.abs(r.delayMs - prev.delayMs) <= 300L)
-                return Result(r.delayMs, r.score, true, r.known, r.speech, z = r.z, winBins = r.winBins)
+                return Result(r.delayMs, r.score, true, r.known, r.speech, z = r.z, winBins = r.winBins, zs = r.zs)
             if (r.z > best.z) best = r
             prev = r
         }
         // Unsure: the speech figures of the 3 minutes, the best of all lengths.
-        return Result(best.delayMs, best.score, false, first.known, first.speech, z = best.z, winBins = best.winBins)
+        return Result(best.delayMs, best.score, false, first.known, first.speech, z = best.z, winBins = best.winBins, zs = best.zs)
     }
 }
