@@ -23,7 +23,7 @@ package app.prj007.player
 class VadCore(private val onBin: (Long, Int) -> Unit) {
     private var sr = 0
     private var aHp = 0f; private var kLp = 0f
-    private var xPrev = 0f; private var hp = 0f; private var band = 0f
+    private var xPrev = 0f; private var hp = 0f; private var band = 0f; private var band2 = 0f
     private var eBand = 0.0; private var n = 0
     private var floorDb = 200.0
     private var binSum = 0.0; private var frames = 0; private var curBin = Long.MIN_VALUE
@@ -46,11 +46,12 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
         }
         hp = aHp * (hp + x - xPrev); xPrev = x
         band += kLp * (hp - band)
+        band2 += kLp * (band - band2)                  // a second stage: less above 4 kHz folded into the pitch check (356+)
         eBand += (band * band).toDouble(); n++
         if (++decN >= dec) {
             decN = 0
             if (bufN == buf.size) { System.arraycopy(buf, buf.size - KEEP, buf, 0, KEEP); bufN = KEEP }
-            buf[bufN++] = band
+            buf[bufN++] = band2
         }
         if (n >= sr / 50) {                           // a 20 ms frame
             binSum += frameLevel(eBand / n); frames++
@@ -84,17 +85,20 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
     /** A frame's share of speech, 0…1: voiced (pitch) × standing over the quiet level. */
     private fun frameLevel(b: Double): Double {
         val db = 10 * kotlin.math.log10(b + 1e-10)
+        // Silence (digital zero between scenes, a pause) is left out of the quiet level: it used to drag it to −100 dB,
+        // from where it took minutes to rise, every frame meanwhile counted as "loud" (2026-12-18, refined parser).
+        if (db < -75) return 0.0
         // The quiet level: follows the quietest frames at once, rises 2 dB per 10 s.
         floorDb = if (db < floorDb) db else floorDb + 0.004
-        if (db < -75) return 0.0                       // silence
         val loud = ((db - floorDb) / 12.0).coerceIn(0.0, 1.0)
         if (loud <= 0.0) return 0.0
-        val v = ((pitch() - 0.6) / 0.3).coerceIn(0.0, 1.0)
+        // Voiced: 0.45 and up counts in part (a voice over music or a laugh track rarely repeats better than 0.6).
+        val v = ((pitch() - 0.45) / 0.3).coerceIn(0.0, 1.0)
         return loud * v
     }
 
     /** A jump (seek): the step being gathered is dropped, the quiet level learnt again. */
-    fun restart() { curBin = Long.MIN_VALUE; binSum = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; n = 0; bufN = 0; decN = 0 }
+    fun restart() { curBin = Long.MIN_VALUE; binSum = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; n = 0; bufN = 0; decN = 0; band2 = 0f }
 }
 
 /** Speech heard while the video plays, from the app's own sound output (the fallback when it can't be read ahead). */
@@ -130,12 +134,26 @@ object AutoSubSync {
     /** The spoken lines of a subtitle as on / off by time, with the slack for rounded times (request 340). */
     class Timeline(cues: List<Subs007.Cue>) {
         private val starts: LongArray; private val ends: LongArray
+        /** Each spoken line's own start (no slack), for [startNear]. */
+        private val first: LongArray
         val slackMs: Long
         init {
             val st = cues.take(200).map { it.start }
             slackMs = when { st.isNotEmpty() && st.all { it % 1000 == 0L } -> 500L; st.isNotEmpty() && st.all { it % 100 == 0L } -> 100L; else -> 0L }
-            val l = cues.filter { spoken(it.text).isNotEmpty() }.sortedBy { it.start }
-            starts = LongArray(l.size) { l[it].start - slackMs }; ends = LongArray(l.size) { l[it].end + slackMs }
+            val l = cues.mapNotNull { c -> spoken(c.text).takeIf { it.isNotEmpty() }?.let { c to it.length } }.sortedBy { it.first.start }
+            // A line stays on well after it's said (to be read): only the time it takes to say it counts as speech —
+            // ≈ 70 ms a letter, 0.6 s at least, never past its end (2026-12-18). The rest of it otherwise matched the
+            // laugh track or music right after the line, and pulled the match late.
+            starts = LongArray(l.size) { l[it].first.start - slackMs }
+            ends = LongArray(l.size) { val (c, n) = l[it]; minOf(c.end, c.start + maxOf(600L, n * 70L)) + slackMs }
+            first = LongArray(l.size) { l[it].first.start }
+        }
+        /** A spoken line starts within [tolMs] of [ms] (the slack added). */
+        fun startNear(ms: Long, tolMs: Long): Boolean {
+            val tol = tolMs + slackMs
+            var lo = 0; var hi = first.size - 1
+            while (lo <= hi) { val m = (lo + hi) ushr 1; if (first[m] < ms - tol) lo = m + 1 else hi = m - 1 }
+            return lo < first.size && first[lo] <= ms + tol
         }
         /** A spoken line is on at [ms] of the subtitle's own time. */
         fun on(ms: Long): Boolean {
@@ -149,15 +167,28 @@ object AutoSubSync {
     }
 
     /** Speech levels of a stretch, centred and scaled (unknown steps 0, [known] false): the matching's input. */
-    private class Speech(raw: ByteArray) {
+    private class Speech(raw: ByteArray, onsets: Boolean = false) {
         val x = FloatArray(raw.size); val known = BooleanArray(raw.size)
         var n = 0; var talk = 0
         init {
             var sum = 0.0; var sq = 0.0
-            for (k in raw.indices) { val v = raw[k].toInt(); if (v >= 0) { known[k] = true; n++; sum += v; sq += v.toDouble() * v; if (v >= 30) talk++ } }
+            // Onsets: how much speech rises over the half second before — someone starting to talk, what a line's start
+            // marks. Sharper than speech on / off, and a laugh after a line doesn't start where a line does.
+            val v0 = if (!onsets) raw else ByteArray(raw.size) { k -> rise(raw, k).toByte() }
+            for (k in v0.indices) { val v = v0[k].toInt(); if (v >= 0) { known[k] = true; n++; sum += v; sq += v.toDouble() * v; if (v >= 30) talk++ } }
             val mean = if (n > 0) sum / n else 0.0
             val sd = if (n > 1) kotlin.math.sqrt(maxOf(1e-6, sq / n - mean * mean)) else 1.0
-            for (k in raw.indices) if (known[k]) x[k] = ((raw[k] - mean) / sd).toFloat()
+            for (k in v0.indices) if (known[k]) x[k] = ((v0[k] - mean) / sd).toFloat()
+        }
+        companion object {
+            /** Step [k]'s rise over the 5 steps before it, 0…100; −1 unknown. */
+            fun rise(raw: ByteArray, k: Int): Int {
+                val v = raw[k].toInt()
+                if (v < 0 || k < 5) return -1
+                var s = 0; var m = 0
+                for (j in k - 5 until k) { val p = raw[j].toInt(); if (p >= 0) { s += p; m++ } }
+                return if (m < 3) -1 else (v - s / m).coerceIn(0, 100)
+            }
         }
         /** Correlation (−1…1) with lines on / off given by [on] for each step. */
         inline fun r(on: (Int) -> Boolean): Double {
@@ -236,8 +267,10 @@ object AutoSubSync {
     fun find(cues: List<Subs007.Cue>, endBin: Long, winBins: Int, loMs: Long, hiMs: Long, src: (Long, Int) -> ByteArray): Result? {
         val bin = SpeechVad.BIN_MS
         val from = endBin - winBins
-        val sp = Speech(src(from, winBins))
+        val raw = src(from, winBins)
+        val sp = Speech(raw)
         if (sp.n < 450 || sp.talk < 60) return Result(0, 0.0, false, sp.n, sp.talk, enough = false)
+        val ons = Speech(raw, onsets = true)
         val tl = Timeline(cues)
         val slack = (tl.slackMs / bin).toInt()
         val lo = Math.floorDiv(loMs, bin); val hi = maxOf(lo + 1, Math.floorDiv(hiMs + bin - 1, bin))
@@ -246,12 +279,14 @@ object AutoSubSync {
         val subFrom = from - hi - slack - 1
         val subLen = winBins + n + 2 * slack + 3
         val sub = BooleanArray(subLen) { k -> tl.on((subFrom + k) * bin) }
+        val subSt = BooleanArray(subLen) { k -> tl.startNear((subFrom + k) * bin, 250L) }
         if (tl.linesIn(from * bin - hi * bin, endBin * bin - lo * bin) < 8) return Result(0, 0.0, false, sp.n, sp.talk, enough = false)
         // Shown at video time t = line time + delay: speech step (from + k) against subtitle step (from + k − d).
         val scores = DoubleArray(n + 1)
         for (j in 0..n) {
             val base = (from - (lo + j) - subFrom).toInt()
-            scores[j] = sp.r { k -> sub[base + k] }
+            // Speech while lines are said, plus — counted double — speech starting where lines start (2026-12-18).
+            scores[j] = sp.r { k -> sub[base + k] } + 2.0 * ons.r { k -> subSt[base + k] }
         }
         var bi = 0; for (j in scores.indices) if (scores[j] > scores[bi]) bi = j
         val mean = scores.average()
@@ -267,7 +302,7 @@ object AutoSubSync {
         val d = ((lo + bi) + frac) * bin
         val z = (scores[bi] - mean) / sd
         val zs = (scores[bi] - second) / sd
-        val sure = z > 4.0 && scores[bi] > 0.12 && zs > 0.8
+        val sure = z > 4.0 && scores[bi] > 0.2 && zs > 0.8
         return Result(Math.round(d), scores[bi], sure, sp.n, sp.talk, z = z, winBins = winBins)
     }
 

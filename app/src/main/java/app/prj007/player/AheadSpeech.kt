@@ -47,7 +47,7 @@ object AheadSpeech {
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
-    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v3.bin")   // v3: voiced speech (request 344)
+    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v4.bin")   // v3: voiced speech (request 344); v4: refined parser, centre channel (357)
 
     /** Starts reading [url] (the video [u], [lengthMs] long), the sound track in [lang] ("" any). Main thread. */
     fun start(c: Context, u: String, url: String, lengthMs: Long, lang: String, factory: androidx.media3.datasource.DataSource.Factory) {
@@ -190,17 +190,21 @@ object AheadSpeech {
                 frames = bb.remaining() / frameBytes
                 var p = bb.position()
                 for (i in 0 until frames) {
-                    var m = 0f
+                    var m = 0f; var mc = 0f
                     for (c in 0 until ch) {
-                        m += when (enc) {
+                        val v = when (enc) {
                             C.ENCODING_PCM_16BIT -> bb.getShort(p) / 32768f
                             C.ENCODING_PCM_FLOAT -> bb.getFloat(p)
                             C.ENCODING_PCM_32BIT -> bb.getInt(p) / 2147483648f
                             else -> ((bb.get(p).toInt() and 0xff) or ((bb.get(p + 1).toInt() and 0xff) shl 8) or (bb.get(p + 2).toInt() shl 16)) / 8388608f
                         }
+                        if (c == 2) mc = v
+                        m += v
                         p += bps
                     }
-                    core.feed(m / ch, sr, base + i * 1_000_000L / sr)
+                    // 3 channels or more: the centre one (FL FR FC …), where films put the dialogue — music, effects
+                    // and the laugh track sit mostly in the others (2026-12-18, refined parser). Else all of them.
+                    core.feed(if (ch >= 3) mc else m / ch, sr, base + i * 1_000_000L / sr)
                 }
             }
             endUs = presentationTimeUs + frames * 1_000_000L / sr
