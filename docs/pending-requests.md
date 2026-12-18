@@ -739,3 +739,13 @@ Saved one by one as they come, to be done when asked ("comment" / go ahead).
     — done (prj007 0.19.3)
 358. **2026-12-18 16:46 — "have you tried to filter voices on analyse thread as to find words better?" → "do 1"** (voice filtering, no word recognition): stereo sound read ahead goes through CentreExtract first — per frequency (1024-sample frames, half overlapping) only what both sides share in step is kept (2·Re(L·R̄)/(|L|²+|R|²), cubed): voices in the middle stay, music / laugh track / effects that differ left and right drop (tested: a centred voice kept whole, uncorrelated sides down to 9 %). The speech finder also wants a syllable rhythm (level rising and falling at 2–8 Hz, 6–10 dB): frames without it count down to a third. Speech read ahead recomputed once (cache v5).
     — done (prj007 0.19.3)
+359. **2026-12-18 18:04 / 18:07 — spatializer not felt on the JBL Flip 4 → "yes" to a Compact speaker mode**: each device card → Spatializer → Wide (speakers apart) / Compact speaker; Compact raises the side above 180 Hz up to × 3 plus its own echo 0.2 ms later (low-passed 7 kHz), the crosstalk-cancellation idea on the side only — centre and mono sum untouched. Kept per device (setup file, Audio page export / import, Forget devices); Sound check and engine log name the mode; helper.
+    — done (prj007 0.19.4)
+360. **2026-12-18 18:07 — "when the crossover between the current song and the next got in action the general volume jumped few dB"**: the equaliser's song headroom is shared by both crossfade players; the new song's came in for the one fading out too. The song fading out now keeps its level; every crossfade's levels logged (Sound engine; crossfades-and-levels.txt in Collect error logs).
+    — done (prj007 0.19.4)
+361. **2026-12-18 18:09 / 18:16 — auto sync: lines ~5 s early, "Break found ahead at 9:32 … searching" for ever, three taps did nothing**: a tap now drops a held break and every "no subtitles" from the picture on, then runs a full check; a break without a new offset after 3 min of film is released ("no break after all").
+    — done (prj007 0.19.4)
+362. **2026-12-18 18:18 — "insert a logging chain for video sync"**: Settings → Logs → Subtitle sync (debugging), whole in Collect error logs (subtitle-sync.txt): video / subtitle opened, speech source and format, each full check's numbers, fit watch, breaks, map, offsets applied, taps, every status.
+    — done (prj007 0.19.4)
+363. **2026-12-18 18:21 — "my opensubtitles.com download is returning now 403 error"**: one sign-in for the app, renewed once on 401 / 403 and retried; base_url followed; the file fetched with the app's name and checked; the server's reason shown with a hint; every exchange in the "opensubtitles" log.
+    — done (prj007 0.19.4)
