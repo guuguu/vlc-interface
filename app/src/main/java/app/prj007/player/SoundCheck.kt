@@ -114,7 +114,9 @@ object SoundCheck {
             }
             // Spatializer (349): the output's own switch and strength.
             engRows += "Spatializer" to (App.instance.store.current.deviceSpatial[player.currentOutputName] ?: 0).let {
-                if (it > 0) "on, strength $it % — side above 180 Hz widened, centre and bass untouched" else "off (bypassed)" }
+                if (it > 0) "on, strength $it %, " + (if (player.currentOutputName in App.instance.store.current.deviceSpatialCompact)
+                    "Compact speaker — side above 180 Hz widened with its own echo 0.2 ms later (crosstalk), centre and bass untouched"
+                    else "Wide — side above 180 Hz widened, centre and bass untouched") else "off (bypassed)" }
             engRows += "Limiter" to if (dsp.capLim == 0L) "never acted" else "acted on ${"%.1f".format(java.util.Locale.US, dsp.capLim * 100.0 / n)} % of the time"
             engRows += "Rate conversion" to "none in the app ($rate Hz in and out; Android's mixer converts for the output if it needs to)"
             var exact = true; var xy = 0.0; var xx = 0.0

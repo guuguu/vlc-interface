@@ -639,6 +639,8 @@ data class AppState(
      * for when it's switched on again); no entry = off, 40 % when first switched on.
      */
     val deviceSpatial: Map<String, Int> = emptyMap(),
+    /** Output devices whose spatializer is in Compact speaker mode (one box, phone; request 359) — else Wide. */
+    val deviceSpatialCompact: Set<String> = emptySet(),
 )
 
 /**

@@ -244,6 +244,12 @@ fun DeviceSoundControls(name: String) {
         AppSwitch(spOn, { on -> app.prj007.player.SpatialSettings.setOn(name, on) })
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (spOn) 1f else OFF_ALPHA }.padding(bottom = (4 * sg()).dp)) {
+        // Mode (request 359): Wide for speakers set apart, Compact speaker for one box or a phone.
+        val compact = name in st.deviceSpatialCompact
+        Row(Modifier.fillMaxWidth().padding(bottom = (4 * sg()).dp).explain("Spatializer mode"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Wide (speakers apart)", selected = !compact, modifier = Modifier.weight(1f)) { app.prj007.player.SpatialSettings.setCompact(name, false) }
+            Pill("Compact speaker", selected = compact, modifier = Modifier.weight(1f)) { app.prj007.player.SpatialSettings.setCompact(name, true) }
+        }
         SliderArea("Strength", "$spPct %", labelMod = Modifier.explain("Spatializer strength")) {
             ThinSlider(spPct.toFloat(), { v -> app.prj007.player.SpatialSettings.setStrength(name, (Math.round(v / 5f) * 5)) },
                 valueRange = 5f..100f, onHoldStill = { spHelp = "Spatializer strength" })

@@ -39,6 +39,7 @@ val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     E("audio", "Audio", "Per output device", "Loudness per device", "", true),
     E("audio", "Audio", "Per output device", "Treble per device", "", true),
     E("audio", "Audio", "Per output device", "Spatializer", "", false),
+    E("audio", "Audio", "Per output device", "Spatializer mode", "", true),
     E("audio", "Audio", "Per output device", "Spatializer strength", "", true),
     E("audio", "Audio", "Forget devices", "Forget devices", "", true),
     E("audio", "Audio", "Equaliser", "Equaliser", "", true),
