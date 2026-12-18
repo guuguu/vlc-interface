@@ -26,6 +26,8 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
     private var xPrev = 0f; private var hp = 0f; private var band = 0f; private var band2 = 0f
     private var eBand = 0.0; private var n = 0
     private var floorDb = 200.0
+    // Syllable rhythm (358): the level's rise and fall at 2–8 Hz (≈ 4 syllables a second) over the last quarter second.
+    private var envSlow = -75.0; private var envFast = -75.0; private var modE = 0.0; private var envInit = false
     private var binSum = 0.0; private var frames = 0; private var curBin = Long.MIN_VALUE
     // The voice band brought down to ≈8 kHz for the pitch check: the frame (FR) and the longest pitch period before it.
     private var dec = 6; private var decN = 0; private var lagLo = 20; private var lagHi = 100
@@ -87,6 +89,7 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
         val db = 10 * kotlin.math.log10(b + 1e-10)
         // Silence (digital zero between scenes, a pause) is left out of the quiet level: it used to drag it to −100 dB,
         // from where it took minutes to rise, every frame meanwhile counted as "loud" (2026-12-18, refined parser).
+        rhythm(maxOf(db, -75.0))
         if (db < -75) return 0.0
         // The quiet level: follows the quietest frames at once, rises 2 dB per 10 s.
         floorDb = if (db < floorDb) db else floorDb + 0.004
@@ -94,11 +97,24 @@ class VadCore(private val onBin: (Long, Int) -> Unit) {
         if (loud <= 0.0) return 0.0
         // Voiced: 0.45 and up counts in part (a voice over music or a laugh track rarely repeats better than 0.6).
         val v = ((pitch() - 0.45) / 0.3).coerceIn(0.0, 1.0)
-        return loud * v
+        // Speech rises and falls with its syllables (6–10 dB at ≈ 4 a second); a steady music bed, a hum or a long
+        // laugh much less: a frame without that rhythm counts down to a third.
+        val depth = kotlin.math.sqrt(modE)
+        val rh = 0.35 + 0.65 * ((depth - 2.0) / 4.0).coerceIn(0.0, 1.0)
+        return loud * v * rh
+    }
+
+    /** Follows the frame level (50 a second) through a 2–8 Hz band: [modE] its power. */
+    private fun rhythm(db: Double) {
+        if (!envInit) { envSlow = db; envFast = db; envInit = true }
+        envFast += 0.634 * (db - envFast)               // up to 8 Hz
+        envSlow += 0.222 * (db - envSlow)               // from 2 Hz
+        val b = envFast - envSlow
+        modE = 0.92 * modE + 0.08 * b * b
     }
 
     /** A jump (seek): the step being gathered is dropped, the quiet level learnt again. */
-    fun restart() { curBin = Long.MIN_VALUE; binSum = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; n = 0; bufN = 0; decN = 0; band2 = 0f }
+    fun restart() { curBin = Long.MIN_VALUE; binSum = 0.0; frames = 0; floorDb = 200.0; eBand = 0.0; n = 0; bufN = 0; decN = 0; band2 = 0f; envInit = false; modE = 0.0 }
 }
 
 /** Speech heard while the video plays, from the app's own sound output (the fallback when it can't be read ahead). */

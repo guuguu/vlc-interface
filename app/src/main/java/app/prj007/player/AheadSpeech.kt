@@ -47,7 +47,7 @@ object AheadSpeech {
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
-    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v4.bin")   // v3: voiced speech (request 344); v4: refined parser, centre channel (357)
+    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v5.bin")   // v3: voiced speech (344); v4: refined parser, centre channel (357); v5: stereo centre, syllable rhythm (358)
 
     /** Starts reading [url] (the video [u], [lengthMs] long), the sound track in [lang] ("" any). Main thread. */
     fun start(c: Context, u: String, url: String, lengthMs: Long, lang: String, factory: androidx.media3.datasource.DataSource.Factory) {
@@ -172,6 +172,8 @@ object AheadSpeech {
         private var enc = C.ENCODING_PCM_16BIT; private var ch = 2; private var sr = 48000
         private var endUs = AudioSink.CURRENT_POSITION_NOT_SET
         private var ended = false
+        /** Stereo: the dialogue taken out of the middle before the speech finder (358). */
+        private val centre = CentreExtract { x, t -> core.feed(x, sr, t) }
 
         override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
             enc = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
@@ -190,7 +192,7 @@ object AheadSpeech {
                 frames = bb.remaining() / frameBytes
                 var p = bb.position()
                 for (i in 0 until frames) {
-                    var m = 0f; var mc = 0f
+                    var m = 0f; var mc = 0f; var ml = 0f; var mr = 0f
                     for (c in 0 until ch) {
                         val v = when (enc) {
                             C.ENCODING_PCM_16BIT -> bb.getShort(p) / 32768f
@@ -199,12 +201,15 @@ object AheadSpeech {
                             else -> ((bb.get(p).toInt() and 0xff) or ((bb.get(p + 1).toInt() and 0xff) shl 8) or (bb.get(p + 2).toInt() shl 16)) / 8388608f
                         }
                         if (c == 2) mc = v
+                        if (c == 0) ml = v else if (c == 1) mr = v
                         m += v
                         p += bps
                     }
                     // 3 channels or more: the centre one (FL FR FC …), where films put the dialogue — music, effects
                     // and the laugh track sit mostly in the others (2026-12-18, refined parser). Else all of them.
-                    core.feed(if (ch >= 3) mc else m / ch, sr, base + i * 1_000_000L / sr)
+                    // Stereo (358): what both sides share in step — the voices — taken out per frequency first.
+                    val tUs = base + i * 1_000_000L / sr
+                    if (ch == 2) centre.feed(ml, mr, tUs) else core.feed(if (ch >= 3) mc else m / ch, sr, tUs)
                 }
             }
             endUs = presentationTimeUs + frames * 1_000_000L / sr
@@ -219,7 +224,7 @@ object AheadSpeech {
         override fun play() {}
         override fun pause() {}
         override fun handleDiscontinuity() {}
-        override fun flush() { endUs = AudioSink.CURRENT_POSITION_NOT_SET; ended = false; core.restart() }
+        override fun flush() { endUs = AudioSink.CURRENT_POSITION_NOT_SET; ended = false; core.restart(); centre.reset() }
         override fun reset() { flush() }
         override fun release() {}
     }
