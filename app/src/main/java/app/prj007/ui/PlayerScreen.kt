@@ -266,8 +266,8 @@ private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
         onBack = SubBrowseUi.backTo?.let { b -> { SubBrowseUi.open = false; SubBrowseUi.backTo = null; b() } }) { SubBrowseUi.open = false; SubBrowseUi.backTo = null }
     // Find a video (08:13): the queue, the phone's videos and the indexed network videos.
     if (VideoFindUi.open) JumpDialog(nav = nav, videos = true) { VideoFindUi.open = false }
-    if (LinePickUi.heardAt >= 0) LinePickDialog(onBack = LinePickUi.backTo?.let { b -> { LinePickUi.heardAt = -1L; LinePickUi.backTo = null; b() } }) {
-        LinePickUi.heardAt = -1L; LinePickUi.backTo = null }
+    if (LinePickUi.heardAt >= 0) LinePickDialog(onBack = LinePickUi.backTo?.let { b -> { LinePickUi.heardAt = -1L; LinePickUi.backTo = null; LinePickUi.closed(); b() } }) {
+        LinePickUi.heardAt = -1L; LinePickUi.backTo = null; LinePickUi.closed() }
     // Back from Subtitle format (opened from the Subtitles window): the Subtitles window again.
     LaunchedEffect(Unit) { if (VidReturn.subs) { VidReturn.subs = false; panel = Panel.SUBS } }
     if (SubChoiceUi.open) SubtitleChoiceDialog(p, onPick = { id -> player.selectSpu(id); SubChoiceUi.open = false }) { SubChoiceUi.open = false }
@@ -2157,16 +2157,24 @@ object LinePickUi {
      * moment put every sync off by those seconds. The moment the window opened is the one used (when within a minute and
      * the video wasn't moved since).
      */
-    private var markMs = -1L
-    private var markWall = 0L
-    fun mark() { markMs = App.instance.player.videoTimeMs(); markWall = System.currentTimeMillis() }
+    // 2026-12-18 15:53 ("on heard the line sync the video is pushed back too much and sync is not ok"): taking the moment
+    // the Subtitles window opened (334) was wrong whenever the window was opened first and the line heard afterwards —
+    // the sync came out early by those seconds and the replay jumped far back. The press of "Heard the line" is the
+    // moment again (minus the reaction time), and the video pauses while the line is picked, so nothing runs away.
+    @Suppress("UNUSED_PARAMETER") fun mark() {}
+    /** The video was paused for picking (played on when the window closes without a pick). */
+    private var pausedForPick = false
     fun start(back: (() -> Unit)? = null) {
         backTo = back
-        val now = App.instance.player.videoTimeMs()
-        val wall = System.currentTimeMillis() - markWall
-        // Opened from the Subtitles window soon after it opened, and the video only ran on (or stood) since: that moment.
-        heardAt = if (markMs >= 0 && wall < 60_000 && now >= markMs && now - markMs <= wall + 1500) markMs else now
-        markMs = -1L
+        val player = App.instance.player
+        heardAt = player.videoTimeMs()
+        pausedForPick = player.state.value.isPlaying
+        if (pausedForPick) player.pause()
+    }
+    /** The window closed: play on where it was paused, unless a line was picked (that replays by itself). */
+    fun closed(picked: Boolean = false) {
+        if (pausedForPick && !picked) App.instance.player.resume()
+        pausedForPick = false
     }
 }
 
@@ -2244,10 +2252,10 @@ fun LinePickDialog(onBack: (() -> Unit)? = null, onClose: () -> Unit) {
                             .clickable {
                                 val d = heard - c.start
                                 player.setSpuDelay(d); player.saveSpuDelay("file")
-                                // 20:17 ("when i choose a line is not coming on the screen"): the moment heard has passed while
-                                // choosing — the video goes back to 2 s before it and plays, so the chosen line comes up on
-                                // screen with its sound, in sync, and every line after it.
-                                player.seekTo((heard - 2000).coerceAtLeast(0)); player.resume()
+                                // The chosen line replayed with its sound, in sync (333) — now only 1 s before the moment heard
+                                // (the video stood still while picking, 2026-12-18), so it doesn't jump far back.
+                                LinePickUi.closed(picked = true)
+                                player.seekTo((heard - 1000).coerceAtLeast(0)); player.resume()
                                 ShortNote.show("Subtitle sync ${msText(d)} · saved for this file · replaying the line" + if (!fromFile && d < 0) (if (readPct >= 0) " (earlier as soon as its lines are read)" else " (a subtitle inside the video can only come later)") else "")
                                 onClose()
                             }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.Top) {
