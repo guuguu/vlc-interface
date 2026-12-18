@@ -71,7 +71,7 @@ object PlayerSwitch {
                 player.play(it, startAt = r.position); nav.replace(screen); return
             }
         }
-        ShortNote.show(when (target) { "radio" -> "No radio station yet"; "songs" -> "No song played yet"; else -> "No video played yet" })
+        ShortNote.show(when (target) { "radio" -> "No radio station yet"; "songs" -> "No song / playlist loaded"; else -> "No video / playlist loaded" })
     }
 }
 

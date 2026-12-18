@@ -152,6 +152,7 @@ fun PlayerScreen(nav: Navigator, openOutput: () -> Unit) {
 private fun PlayerScreenBody(nav: Navigator, openOutput: () -> Unit) {
     val player = App.instance.player
     val p by player.state.collectAsState()
+    NothingLoadedNote(p, video = true)
     val st by App.instance.store.state.collectAsState()
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
@@ -2003,6 +2004,21 @@ internal fun noVideoText(p: PlayerState): String {
     return if (q != null) "No video loaded — \"" + (q.title.ifBlank { Uri.decode(q.uri.substringAfterLast('/')) }) +
         "\" waits for its NAS, which can't be reached now. Browse or Find opens a phone video."
     else "No video loaded — Browse or Find opens a video."
+}
+
+/**
+ * Both players (2026-12-18 11:55): a short note each time the player shows with nothing loaded — "No song / video
+ * loaded" (the queue's item waits for its NAS: said so) or "No song / video / playlist loaded" (no queue at all).
+ */
+@Composable
+internal fun NothingLoadedNote(p: PlayerState, video: Boolean) {
+    val none = p.item == null
+    LaunchedEffect(none) {
+        if (!none) return@LaunchedEffect
+        val what = if (video) "video" else "song"
+        val q = p.queue.getOrNull(p.index)
+        ShortNote.hint(if (q != null && !q.isRadio) "No $what loaded — its NAS can't be reached now" else "No $what / playlist loaded")
+    }
 }
 
 /** A window opened with no video loaded: says why, ← back (when it came from another window) and ✕ / Close. */

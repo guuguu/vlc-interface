@@ -137,9 +137,14 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
     val full = player.state.collectAsState()
     val p by remember { derivedStateOf { full.value.copy(time = full.value.time / 15_000 * 15_000) } }
     val st by App.instance.store.state.collectAsState()
-    val item = p.item
-    if (item == null) { LaunchedEffect(Unit) { nav.back() }; return }
-    LaunchedEffect(item.uri) { if (!item.isMusic && !item.isRadio) nav.replace(Screen.Player) }
+    // 2026-12-18 11:55 ("keep songs player on screen and display a short live pop-up on both players"): with nothing
+    // loaded the player stays (it used to go back by itself) — showing the queue's item that couldn't be loaded (its NAS
+    // off), else an empty "Nothing loaded" place; a short note says so each time it's shown that way.
+    val nothing = p.item == null
+    val item = p.item ?: p.queue.getOrNull(p.index)?.takeIf { it.isMusic || it.isRadio }
+        ?: remember { app.prj007.player.PlayItem("", "Nothing loaded", fileName = "nothing.mp3") }
+    NothingLoadedNote(p, video = false)
+    if (!nothing) LaunchedEffect(item.uri) { if (!item.isMusic && !item.isRadio) nav.replace(Screen.Player) }
     // Double tap on the Treble slider: Settings → Audio scrolled to the Treble band; Back returns here (21:50).
     LaunchedEffect(TrebleBandNav.want) { if (TrebleBandNav.want) { TrebleBandNav.want = false; SettingsAnchor.go("audio", null, "Treble band"); nav.go(Screen.SettingsGroup("audio")) } }
     var sleepMenu by remember { mutableStateOf(false) }
@@ -303,7 +308,7 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 if (item.isRadio) Cover(p.artworkUrl.ifEmpty { item.artwork }, sz, Modifier.padding(top = 8.dp).combinedClickable(onClick = {}, onDoubleClick = { nav.go(Screen.Visualisation) }, onLongClick = {}), noCover = { NoCoverVis(nav) }) else
                 // The picture goes as soon as the song ends (the next song brings its own).
                 Cover(if (p.songOver) "" else item.artwork, sz, Modifier.padding(top = 8.dp).combinedClickable(onClick = {}, onDoubleClick = { nav.go(Screen.Visualisation) }, onLongClick = { coverNote = ""; coverPick = true }), retry = coverRetry,
-                    item = if (p.songOver) null else coverItem, download = !p.songOver, refresh = coverRefresh,
+                    item = if (p.songOver || nothing) null else coverItem, download = !p.songOver && !nothing, refresh = coverRefresh,
                     onNote = { coverNote = it }, onFound = { player.useDownloadedArtwork(item, "mem:" + item.uri) },
                     noCover = if (p.songOver) null else ({ NoCoverVis(nav) }))
             }
@@ -350,7 +355,8 @@ fun MusicScreen(nav: Navigator, openOutput: () -> Unit) {
                 var songMenu by remember { mutableStateOf(false) }
                 Box {
                     // One line; a title too long glides continuously one way (Look → Player titles autoscroll).
-                    MarqueeText(item.title, C.text, Modifier.fillMaxWidth().combinedClickable(onClick = { openItemFolder(nav, item) }, onLongClick = { songMenu = true }),
+                    MarqueeText(item.title, C.text, Modifier.fillMaxWidth().combinedClickable(onClick = { if (nothing) openOrigin(nav) else openItemFolder(nav, item) },
+                        onLongClick = { if (!nothing) songMenu = true }),
                         fontSize = (22 * tk).sp, fontWeight = FontWeight.Bold, center = true, list = "player")
                     SongTitleMenu(item.copy(album = p.metaAlbum.ifEmpty { item.album }), p.metaArtist.ifEmpty { item.artist }, p.length, songMenu) { songMenu = false }
                 }
