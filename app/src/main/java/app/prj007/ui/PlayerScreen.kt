@@ -1669,10 +1669,10 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null
 }
 
 
-/** Opens Settings → Video at its "Subtitle format" section (the video player's buttons). */
+/** Opens Settings → Subtitles at its "Subtitle format" section (the video player's buttons; own page since 368). */
 fun openSubtitleFormat(nav: Navigator) {
-    SettingsAnchor.go("video", null, "Subtitle format")
-    nav.go(Screen.SettingsGroup("video"))
+    SettingsAnchor.go("subs", null, "Subtitle format")
+    nav.go(Screen.SettingsGroup("subs"))
 }
 
 

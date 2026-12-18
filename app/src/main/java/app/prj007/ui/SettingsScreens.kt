@@ -64,12 +64,13 @@ import java.util.Locale
 
 /** Settings groups: id → name (the main page's links; their order is chosen in Look). */
 val SETTINGS_GROUPS: List<Pair<String, String>> = listOf("audio" to "Audio", "playback" to "Playback & gestures", "video" to "Video",
-    "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN", "caps" to "Phone capabilities",
+    "subs" to "Subtitles", "radio" to "Radio", "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN", "caps" to "Phone capabilities",
     "alarm" to "Alarm clock", "vis" to "Visualisation", "backup" to "Export / import", "logs" to "Logs", "folders" to "Find media folders", "assoc" to "File associations",
     "helpers" to "Helpers", "perms" to "Android permissions")
 
 private val GROUP_HINTS = mapOf("audio" to "Start volume, preamp, equaliser per device, ReplayGain", "playback" to "Gestures, resume, background playback",
-    "video" to "Decoding, subtitles", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
+    "video" to "Buttons, audio sync, clock, decoding, picture",
+    "subs" to "Look, languages, download, sync by hand, auto sync and word recognition", "radio" to "Saving songs, radio buffer, free space", "look" to "Colours, sizes, menus, order of these links",
     "library" to "Scanning, album pictures, deleting files", "network" to "Your shares, VPN to the home NAS, SMB1, song links",
     "alarm" to "Alarms, ringing, wake check, clock aspect", "vis" to "Patterns, colours, frequencies", "backup" to "Your whole setup in one file",
     "logs" to "Errors, servers, indexing, crashes, caches", "folders" to "Search the phone, SD card and Downloads for music and videos",
@@ -392,44 +393,68 @@ fun ColumnScope.SettingsGroupBody(nav: Navigator, id: String) {
                     }
                 }
             }
-            // Subtitle format (2026-11-21 16:21): look of the subtitles, with a preview shaped like the video.
-            SectionTitle("Subtitle format")
-            CardBox { SubtitleFormatSettings() }
+            // Every subtitle setting has its own page since 2026-12-18 (request 368).
             SectionTitle("Subtitles")
             CardBox {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                    Text("Preferred languages", color = C.muted, fontSize = 13.sp, modifier = Modifier.explain("Preferred languages"))
-                    Field("Preferred languages (e.g. en, es)", s.subLangs.joinToString(", ")) { v ->
-                        set(s.copy(subLangs = v.split(',', ' ').map { it.trim().lowercase() }.filter { it.isNotEmpty() }))
-                    }
-                }
-                ToggleRow("Auto-download missing subtitles", "When a movie has none in your languages", s.autoDownloadSubs) { set(s.copy(autoDownloadSubs = it)) }
-                // "Which line did you hear?" (request 318): the time taken off the moment Heard the line was pressed.
-                ValueSlider("Reaction time for quick sync", "Taken off the moment you press Heard the line: the line had already started",
-                    "%.1f s".format(java.util.Locale.US, s.quickSyncReactMs / 1000f), s.quickSyncReactMs / 100, 0..30, 1) { v -> set(s.copy(quickSyncReactMs = v * 100)) }
-                // Automatic subtitle sync (request 338): how often the speech in the sound is matched to the lines.
-                ValueSlider("Auto sync check every", "Matches when people speak to the subtitle's lines and re-syncs when they drift",
-                    if (s.autoSubSyncMin == 0) "Off" else "${s.autoSubSyncMin} min", s.autoSubSyncMin, 0..30, 1) { v -> set(s.copy(autoSubSyncMin = v)) }
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
-                    // Helper: how to get the account, the API key and what username / password are for.
-                    var osHelp by remember { mutableStateOf(false) }
-                    if (osHelp) HelperDialog("OpenSubtitles account", SettingHelp.text("OpenSubtitles account", "")) { osHelp = false }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("OpenSubtitles.com account (free). Create an API key under your profile → API consumers.", color = C.muted, fontSize = 13.sp,
-                            modifier = Modifier.weight(1f).explain("OpenSubtitles account"))
-                        Text("How?", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { osHelp = true }.padding(horizontal = 10.dp, vertical = 6.dp))
-                    }
-                    Field("API key", s.osApiKey, password = true) { set(s.copy(osApiKey = it.trim())) }
-                    Field("Username", s.osUser) { set(s.copy(osUser = it.trim())) }
-                    Field("Password", s.osPassword, password = true) { set(s.copy(osPassword = it)) }
-                }
+                ValueRow("Subtitles", "Look, languages, download, sync by hand, auto sync and word recognition — their own page", "Open") { nav.go(Screen.SettingsGroup("subs")) }
             }
             SectionTitle("Rotation")
             // Auto-rotate is set once, in Look → Sizes and spacing (2026-11-29 settings review).
             CardBox {
                 ValueRow("Auto-rotate", if (s.autoRotate) "On: the app turns with the phone — set in Look" else "Off: stays upright (videos still turn with the rotate button) — set in Look",
                     "Open") { SettingsAnchor.go("look", null, "Scrolling names"); nav.go(Screen.SettingsGroup("look")) }
+            }
+                }
+                "subs" -> {
+            // Subtitles (2026-12-18 19:22, request 368: "a subtitles settings page providing over there everything regarding
+            // subtitles and grouped by cards"): what was on the Video page, grouped, plus word recognition (367).
+            var subHelp by remember { mutableStateOf("") }
+            if (subHelp.isNotEmpty()) HelperDialog(subHelp, SettingHelp.text(subHelp, "")) { subHelp = "" }
+            // Look (2026-11-21 16:21): with a preview shaped like the video.
+            SectionTitle("Subtitle format")
+            CardBox { SubtitleFormatSettings() }
+            SectionTitle("Languages")
+            CardBox {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                    Text("Preferred languages", color = C.muted, fontSize = 13.sp, modifier = Modifier.anchor("Preferred languages").explain("Preferred languages"))
+                    Field("Preferred languages (e.g. en, es)", s.subLangs.joinToString(", ")) { v ->
+                        set(s.copy(subLangs = v.split(',', ' ').map { it.trim().lowercase() }.filter { it.isNotEmpty() }))
+                    }
+                }
+            }
+            SectionTitle("Download (OpenSubtitles)")
+            CardBox {
+                ToggleRow("Auto-download missing subtitles", "When a movie has none in your languages", s.autoDownloadSubs) { set(s.copy(autoDownloadSubs = it)) }
+                Divider()
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy((8 * sg()).dp)) {
+                    // Helper: how to get the account, the API key and what username / password are for.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("OpenSubtitles.com account (free). Create an API key under your profile → API consumers.", color = C.muted, fontSize = 13.sp,
+                            modifier = Modifier.weight(1f).explain("OpenSubtitles account"))
+                        Text("How?", color = accent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { subHelp = "OpenSubtitles account" }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Field("API key", s.osApiKey, password = true) { set(s.copy(osApiKey = it.trim())) }
+                    Field("Username", s.osUser) { set(s.copy(osUser = it.trim())) }
+                    Field("Password", s.osPassword, password = true) { set(s.copy(osPassword = it)) }
+                    Text("Every exchange with OpenSubtitles (and its reasons when it refuses) is in Logs → Network → opensubtitles.", color = C.muted, fontSize = 12.sp)
+                }
+            }
+            SectionTitle("Sync by hand")
+            CardBox {
+                // "Which line did you hear?" (request 318): the time taken off the moment Heard the line was pressed.
+                ValueSlider("Reaction time for quick sync", "Taken off the moment you press Heard the line: the line had already started",
+                    "%.1f s".format(java.util.Locale.US, s.quickSyncReactMs / 1000f), s.quickSyncReactMs / 100, 0..30, 1) { v -> set(s.copy(quickSyncReactMs = v * 100)) }
+            }
+            SectionTitle("Auto sync")
+            CardBox {
+                // Automatic subtitle sync (request 338): how often the sound is matched to the lines.
+                ValueSlider("Auto sync check every", "Matches the speech (and the words, below) to the subtitle's lines and re-syncs when they drift",
+                    if (s.autoSubSyncMin == 0) "Off" else "${s.autoSubSyncMin} min", s.autoSubSyncMin, 0..30, 1) { v -> set(s.copy(autoSubSyncMin = v)) }
+                Divider()
+                WordsSyncCard(s, ::set) { subHelp = it }
+                Divider()
+                ValueRow("Subtitle sync log", "Each check step by step: what was heard, matched and applied", "Open") { nav.go(Screen.LogPage(app.prj007.player.PlayerController.SYNC_LOG)) }
             }
                 }
                 "radio" -> {

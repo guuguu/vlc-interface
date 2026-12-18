@@ -86,7 +86,7 @@ def walk(code, seen, follow_sound, recv=r'(?:s|st|settings|cur|set0|ss)'):
     return names
 
 pages = [('main', 'Settings', body_of('SettingsScreens.kt', 'fun SettingsScreen('), False)] + \
-    [(g, n, branch(g), g == 'audio') for g, n in [('audio', 'Audio'), ('playback', 'Playback & gestures'), ('video', 'Video'),
+    [(g, n, branch(g), g == 'audio') for g, n in [('audio', 'Audio'), ('playback', 'Playback & gestures'), ('video', 'Video'), ('subs', 'Subtitles'),
      ('radio', 'Radio'), ('look', 'Look'), ('library', 'Library & files'), ('network', 'Network, NAS and VPN'), ('logs', 'Logs'),
      ('helpers', 'Helpers')]] + [('alarm', 'Alarm clock', body_of('AlarmScreens.kt', 'fun ColumnScope.AlarmSettingsBody('), False)]
 lines = []; glines = []

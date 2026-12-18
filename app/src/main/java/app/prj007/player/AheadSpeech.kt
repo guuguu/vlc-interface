@@ -51,7 +51,16 @@ object AheadSpeech {
     /** Reading ahead works for this video (false: not started, failed — the sync listens while it plays instead). */
     fun usable(u: String) = u == uri && !failed
 
-    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v5.bin")   // v3: voiced speech (344); v4: refined parser, centre channel (357); v5: stereo centre, syllable rhythm (358)
+    /** Words recognised too (367): the speech and the words are kept apart from a reading without words (".v5w"). */
+    @Volatile var withWords = false
+        private set
+    private var words = ArrayList<HeardWord>()
+    @Volatile var wordCount = 0
+        private set
+    private fun file(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + (if (withWords) ".v5w.bin" else ".v5.bin"))
+    private fun wordsFile(c: Context, u: String) = java.io.File(c.filesDir, "speech-ahead/" + Integer.toHexString(u.hashCode()) + ".v5w.words")
+    /** The words heard so far in this video (time order). */
+    fun heard(): List<HeardWord> = synchronized(this) { ArrayList(words) }   // v3: voiced speech (344); v4: refined parser, centre channel (357); v5: stereo centre, syllable rhythm (358)
 
     /** Starts reading [url] (the video [u], [lengthMs] long), the sound track in [lang] ("" any). Main thread. */
     fun start(c: Context, u: String, url: String, lengthMs: Long, lang: String, factory: androidx.media3.datasource.DataSource.Factory) {
@@ -59,14 +68,24 @@ object AheadSpeech {
         stop()
         ctx = c.applicationContext
         uri = u; failed = false; this.lengthMs = lengthMs
+        // Words wanted and the language's model on the phone (367).
+        val st = app.prj007.App.instance.store.current.settings
+        val wm = if (st.autoWords && VoskModels.ready(ctx!!, st.autoWordsLang)) VoskModels.of(st.autoWordsLang)?.let { VoskModels.dir(ctx!!, it) } else null
+        withWords = wm != null
         synchronized(this) {
+            words = ArrayList(); wordCount = 0
             bins = ByteArray(((lengthMs / SpeechVad.BIN_MS) + 20).toInt().coerceIn(20, 360_000)) { -1 }
             // Kept from an earlier viewing: the whole film may be known already.
             try {
                 // Files of the earlier detectors (v1 yes / no, v2 levels) no longer match: removed.
-                java.io.File(ctx!!.filesDir, "speech-ahead").listFiles()?.forEach { if (!it.name.endsWith(".v3.bin")) it.delete() }
+                // (Kept: the current ones — the old check kept only v3 and so threw away every file since 0.19.3.)
+                java.io.File(ctx!!.filesDir, "speech-ahead").listFiles()?.forEach { if (!(it.name.endsWith(".v5.bin") || it.name.endsWith(".v5w.bin") || it.name.endsWith(".v5w.words"))) it.delete() }
                 val f = file(ctx!!, u)
                 if (f.exists()) { val b = f.readBytes(); System.arraycopy(b, 0, bins, 0, minOf(b.size, bins.size)) }
+                if (withWords) wordsFile(ctx!!, u).takeIf { it.exists() }?.readLines()?.forEach { l ->
+                    val p = l.split('\t'); if (p.size >= 3) p[0].toLongOrNull()?.let { t -> words.add(HeardWord(t, p[1], p[2].toFloatOrNull() ?: 1f)) }
+                }
+                wordCount = words.size
             } catch (_: Exception) {}
         }
         val t = HandlerThread("prj007-ahead", android.os.Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
@@ -76,9 +95,12 @@ object AheadSpeech {
             try {
                 app.prj007.player.ff.FfDemux.init(ctx!!)
                 val core = VadCore { bin, v -> put(bin, v) }
+                val wr = wm?.let { d -> WordReader(d) { w -> addWord(w) }.takeIf { it.ok } }
+                if (wm != null) VoskModels.log(wr != null, if (wr != null) "word recognition on (${st.autoWordsLang}), ${words.size} words kept from before" else "word recognition off: the model didn't load")
+                reader = wr
                 val rf = object : DefaultRenderersFactory(ctx!!) {
                     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                        LookSink(DefaultAudioSink.Builder(context).build(), core)
+                        LookSink(DefaultAudioSink.Builder(context).build(), core, wr)
                     override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
                                                      enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: Handler,
                                                      eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
@@ -143,6 +165,17 @@ object AheadSpeech {
         ByteArray(count) { k -> val b = fromBin + k; if (b in 0 until bins.size) bins[b.toInt()] else -1 }
     }
 
+    private var reader: WordReader? = null
+    private fun addWord(w: HeardWord) {
+        synchronized(this) {
+            // Kept in time order; a part read again (after a jump) replaces what was there.
+            var i = words.size
+            while (i > 0 && words[i - 1].t > w.t) i--
+            if (i > 0 && words[i - 1].t == w.t && words[i - 1].w == w.w) return
+            words.add(i, w); wordCount = words.size
+        }
+    }
+
     private fun put(bin: Long, v: Int) {
         synchronized(this) { if (bin in 0 until bins.size) bins[bin.toInt()] = v.toByte() }
         if (++dirty >= 3000) save()      // every 5 min of film read
@@ -153,6 +186,10 @@ object AheadSpeech {
         val c = ctx ?: return; val u = uri
         val copy = synchronized(this) { bins.copyOf() }
         try { file(c, u).also { it.parentFile?.mkdirs() }.writeBytes(copy) } catch (_: Exception) {}
+        if (withWords) try {
+            val ws = synchronized(this) { ArrayList(words) }
+            wordsFile(c, u).writeText(ws.joinToString("\n") { "${it.t}\t${it.w}\t${it.conf}" })
+        } catch (_: Exception) {}
     }
 
     private fun release() {
@@ -164,7 +201,7 @@ object AheadSpeech {
     fun stop() {
         val hh = h; val t = thread
         h = null; thread = null
-        if (hh != null) hh.post { save(); release(); t?.quitSafely() }
+        if (hh != null) hh.post { save(); release(); try { reader?.close() } catch (_: Throwable) {}; reader = null; t?.quitSafely() }
         uri = ""
     }
 
@@ -172,12 +209,12 @@ object AheadSpeech {
      * The reader's output: takes every decoded block at once (so the reader runs as fast as decoding goes), finds the
      * speech in it by the video's time, plays nothing.
      */
-    private class LookSink(sink: AudioSink, private val core: VadCore) : ForwardingAudioSink(sink) {
+    private class LookSink(sink: AudioSink, private val core: VadCore, private val wr: WordReader? = null) : ForwardingAudioSink(sink) {
         private var enc = C.ENCODING_PCM_16BIT; private var ch = 2; private var sr = 48000
         private var endUs = AudioSink.CURRENT_POSITION_NOT_SET
         private var ended = false
         /** Stereo: the dialogue taken out of the middle before the speech finder (358). */
-        private val centre = CentreExtract { x, t -> core.feed(x, sr, t) }
+        private val centre = CentreExtract { x, t -> core.feed(x, sr, t); wr?.feed(x, sr, t) }
 
         override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
             enc = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
@@ -214,7 +251,7 @@ object AheadSpeech {
                     // and the laugh track sit mostly in the others (2026-12-18, refined parser). Else all of them.
                     // Stereo (358): what both sides share in step — the voices — taken out per frequency first.
                     val tUs = base + i * 1_000_000L / sr
-                    if (ch == 2) centre.feed(ml, mr, tUs) else core.feed(if (ch >= 3) mc else m / ch, sr, tUs)
+                    if (ch == 2) centre.feed(ml, mr, tUs) else { val x = if (ch >= 3) mc else m / ch; core.feed(x, sr, tUs); wr?.feed(x, sr, tUs) }
                 }
             }
             endUs = presentationTimeUs + frames * 1_000_000L / sr
@@ -229,7 +266,7 @@ object AheadSpeech {
         override fun play() {}
         override fun pause() {}
         override fun handleDiscontinuity() {}
-        override fun flush() { endUs = AudioSink.CURRENT_POSITION_NOT_SET; ended = false; core.restart(); centre.reset() }
+        override fun flush() { endUs = AudioSink.CURRENT_POSITION_NOT_SET; ended = false; core.restart(); centre.reset(); wr?.reset() }
         override fun reset() { flush() }
         override fun release() {}
     }

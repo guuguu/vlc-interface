@@ -417,7 +417,7 @@ object ExportExtras {
     // (2026-12-14: "phone-caps.json" and "power-profile.json" had slipped into a comment — listed again.)
     val LOCAL_FILES = setOf("state.json", "backups", "covers", "logs", "netindex-partial.json", "pictures", "rg-pending", "rg-queue.json",
         "rgpatch", "subtitles-undo", "tags.json",
-        "subs-from-video", "speech-ahead",             // subtitles read out of videos, speech read ahead: made again on demand
+        "subs-from-video", "speech-ahead", "vosk",     // subtitles read out of videos, speech read ahead, speech models (downloaded again on demand)
         "queue.json",                                  // the old single queue, moved at start
         "phone-caps.json", "power-profile.json",       // phone measurements: this phone only
         "plex.json")   // Plex sign-in (sealed with this phone's keystore) and server (2026-12-10)

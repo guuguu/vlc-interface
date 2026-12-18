@@ -59,7 +59,7 @@ def walk(code, out, sec, seen):
 
 pages = [  # (id used to open, page name, code)
     ('main', 'Settings', body_of('SettingsScreens.kt', 'fun SettingsScreen(')),
-] + [(g, n, branch(g)) for g, n in [('audio','Audio'),('playback','Playback & gestures'),('video','Video'),('radio','Radio'),('look','Look'),
+] + [(g, n, branch(g)) for g, n in [('audio','Audio'),('playback','Playback & gestures'),('video','Video'),('subs','Subtitles'),('radio','Radio'),('look','Look'),
      ('library','Library & files'),('network','Network, NAS and VPN'),('vis','Visualisation'),('logs','Logs'),('assoc','File associations'),('helpers','Helpers')]] + [
     ('alarm', 'Alarm clock', body_of('AlarmScreens.kt', 'fun ColumnScope.AlarmSettingsBody(')),
     ('clock', 'Clock aspect', body_of('AlarmScreens.kt', 'fun ClockAspectScreen(')),

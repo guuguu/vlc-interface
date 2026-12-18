@@ -3167,6 +3167,10 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (now < autoWatchWall) return
         autoWatchWall = now + 10_000L
         if (ahead) AheadSpeech.follow(t)
+        // Words switched on, or their model just downloaded, after this video's reading began: read again with words (367).
+        if (ahead && !AheadSpeech.withWords && store.current.settings.let { it.autoWords && VoskModels.ready(context, it.autoWordsLang) }) {
+            sLog("words", "word recognition ready: the sound is read again with it"); AheadSpeech.stop(); aheadTried = ""; return
+        }
         // Where the speech is known: read ahead → up to 5 min past the picture; heard → up to now, by the output's
         // clock (it carries Media3's large offset, 0.18.6).
         val src: (Long, Int) -> ByteArray
@@ -3259,6 +3263,32 @@ class PlayerController(internal val context: Context, internal val store: Store)
                     }
                 }
                 if (!full) return@launch
+                // Words first (367): the words heard read ahead against the subtitle's words — offset and stretch at once.
+                if (ahead && store.current.settings.autoWords) {
+                    val heardW = AheadSpeech.heard()
+                    val fit = kotlinx.coroutines.withContext(dflt) { WordSync.match(f.base, heardW) }
+                    if (fit == null) sLog("words", "${heardW.size} words heard so far — too few to match (15 needed, and 20 words in the subtitle)")
+                    else {
+                        sLog("words", "${fit.heard} words heard, ${fit.anchors} word pairs found in the subtitle, ${fit.inliers} on one line → " +
+                            (if (kotlin.math.abs(fit.k - 1.0) > 1e-6) "stretch ${scaleName(fit.k)}, " else "") + "${fmtDelay(fit.d)} · " + (if (fit.sure) "sure" else "not sure yet"), ok = fit.sure)
+                        if (fit.sure) {
+                            val k = fit.k; val d = fit.d
+                            autoConfirmed = true; autoVotes.clear(); autoDrift.clear()
+                            autoNextWall = now + mins.coerceAtLeast(1) * 60_000L
+                            val sameK = kotlin.math.abs(k - f.scale) < 1e-6
+                            if (sameK && kotlin.math.abs(d - curV) <= 200L && autoMap.isEmpty()) {
+                                autoSyncStatus.value = "Checked $where: in sync by the words (${fit.inliers} matched, ${fmtDelay(curV)})"
+                                return@launch
+                            }
+                            if (!sameK) useScale(k)
+                            VideoAuto.setStr(uri, "subScale", if (kotlin.math.abs(k - 1.0) < 1e-6) "" else f.name + "|" + k)
+                            autoMap = emptyList(); autoBaseDelay = d; saveMap(uri)
+                            sLog("map", "by the words: " + (if (kotlin.math.abs(k - 1.0) > 1e-6) "subtitle stretched ${scaleName(k)}, then " else "") + "${fmtDelay(d)} for the whole video")
+                            autoSyncStatus.value = "Synced by the words (${fit.inliers} matched): " + (if (kotlin.math.abs(k - 1.0) > 1e-6) "subtitle timed for ${scaleName(k)}, stretched; " else "") + "${fmtDelay(d)} for the whole video"
+                            return@launch
+                        }
+                    }
+                }
                 val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.findWide(f.cues, endBin, curV - 300_000L, curV + 300_000L, src) }
                 if (r == null) { sLog("check", "full check at ${hhmm(tv)}: no result (no speech known there)", false); return@launch }
                 sLog("check", "full check at ${hhmm(tv)} (picture ${hhmm(t)}), range ${fmtDelay(curV - 300_000L)} … ${fmtDelay(curV + 300_000L)} around ${fmtDelay(curV)}, " +

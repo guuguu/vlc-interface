@@ -118,4 +118,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Writing ReplayGain tags (ID3v2, Vorbis comments, MP4) into music files.
     implementation("net.jthink:jaudiotagger:3.0.1")
+    // Word recognition for the subtitle auto sync (request 367): Vosk, offline (Apache 2.0); its speech models are
+    // downloaded by the app when a language is chosen. As AARs only (JNA's jar would clash with its AAR).
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

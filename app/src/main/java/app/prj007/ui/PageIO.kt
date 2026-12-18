@@ -33,7 +33,7 @@ object PageIO {
 
     /** Page ids with the buttons, and their names. */
     val NAMES = linkedMapOf(
-        "main" to "Settings", "audio" to "Audio", "playback" to "Playback & gestures", "video" to "Video", "radio" to "Radio",
+        "main" to "Settings", "audio" to "Audio", "playback" to "Playback & gestures", "video" to "Video", "subs" to "Subtitles", "radio" to "Radio",
         "look" to "Look", "library" to "Library & files", "network" to "Network, NAS and VPN", "vis" to "Visualisation",
         "logs" to "Logs", "helpers" to "Helpers", "alarm" to "Alarm clock", "clock" to "Clock aspect", "eq" to "Equaliser profiles",
     )
@@ -83,6 +83,7 @@ object PageIO {
             "clock" -> o.put("_aspect", Alarms.current.aspect.toJson())
             "vis" -> o.put("_vis", Alarms.exportVis())
             "eq" -> o.put("_eq", JSONObject(EqProfiles.exportJson()))
+            "subs" -> o.put("_subStyle", st.subStyle.toJson())          // the subtitles' look (368)
         }
         return o
     }
@@ -111,6 +112,7 @@ object PageIO {
                     cmp(v.optJSONObject("_alarmGlobal"), now.optJSONObject("_alarmGlobal"))
                     v.optJSONObject("_device")?.let { d -> val c = JSONObject(d.toString()); c.remove("name"); val n = now.optJSONObject("_device")?.let { JSONObject(it.toString()) }; n?.remove("name"); cmp(c, n) }
                     if (v.has("_aspect")) cmp(v.optJSONObject("_aspect"), now.optJSONObject("_aspect"))
+                    if (v.has("_subStyle")) cmp(v.optJSONObject("_subStyle"), now.optJSONObject("_subStyle"))
                     if (v.has("_vis")) { total++; if (v.optJSONObject("_vis")?.optJSONObject("vis")?.toString() != now.optJSONObject("_vis")?.optJSONObject("vis")?.toString()) changes++ }
                     if (v.has("_eq")) { val n = try { EqProfiles.readFile(v.getJSONObject("_eq").toString()).size } catch (_: Exception) { 0 }; total = n; changes = n }
                 }
@@ -153,6 +155,7 @@ object PageIO {
             }
         }
         v.optJSONObject("_aspect")?.let { Alarms.setAspect(ClockAspect.fromJson(it)) }
+        v.optJSONObject("_subStyle")?.let { j -> App.instance.store.update { s -> s.copy(subStyle = app.prj007.data.SubStyle.fromJson(j)) } }
         v.optJSONObject("_vis")?.let { Alarms.importVis(it) }
         v.optJSONObject("_eq")?.let { e ->
             val list = EqProfiles.readFile(e.toString())
