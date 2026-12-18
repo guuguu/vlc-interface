@@ -90,6 +90,8 @@ class OutputRouter(private val context: Context) {
     private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var again = false
     private var firstDone = false
+    /** Called once, with the output in use, when the first device list is in (not an output change). */
+    var onFirstList: ((OutputDevice?) -> Unit)? = null
     private class Snapshot(val outs: Array<AudioDeviceInfo>, val routed: Set<Int>, val bonded: List<String>)
 
 
@@ -210,9 +212,11 @@ class OutputRouter(private val context: Context) {
         list.sortBy { when (it.kind) { OutputKind.SPEAKER -> 0; OutputKind.WIRED, OutputKind.USB -> 1; OutputKind.BLUETOOTH -> if (it.connected) 2 else 3; else -> 4 } }
         if (list != _devices.value) _devices.value = list
         val after = active
-        // The first list (now read in the background, a moment after the start) isn't an output change.
-        if (before?.key != after?.key && firstDone) onActiveChanged?.invoke(before, after, userPick)
-        firstDone = true
+        // The first list (now read in the background, a moment after the start) isn't an output change — but the app must
+        // learn the output in use from it (0.19.0 forgot: the output's name stayed empty until a change, so the spatializer,
+        // the equaliser profile and every per-device setting weren't applied — 2026-12-18 13:31).
+        if (!firstDone) { firstDone = true; onFirstList?.invoke(after) }
+        else if (before?.key != after?.key) onActiveChanged?.invoke(before, after, userPick)
         userPick = false
     }
 

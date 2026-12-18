@@ -206,6 +206,16 @@ class App : Application() {
                 h.postDelayed(this, 60_000)
             } })
         }
+        // The output in use as soon as the first device list is in (read in the background since 0.19.0): its name and its
+        // sound (spatializer, equaliser profile, device Preamp / Loudness / Treble / Balance, audio sync) — no volume change.
+        output.onFirstList = { first ->
+            if (first != null && player.currentOutputName != first.name) {
+                player.currentOutputName = first.name
+                try { player.preForOutput(first.name) } catch (_: Exception) {}
+                try { player.applySoundChain() } catch (_: Exception) {}
+                try { player.applyAudioSync() } catch (_: Exception) {}
+            }
+        }
         output.onActiveChanged = { before, after, picked ->
             // 310: a station's own Preamp for the new output, if one is kept.
             if (after != null && before?.name != after.name) try { player.preForOutput(after.name) } catch (_: Exception) {}
