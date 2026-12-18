@@ -261,6 +261,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
             var db = if (gain == null) noRgDb(item) else gain + set.rgPreampDb
             var limited = false
             if (gain != null && set.rgClipProtect && peak != null && peak > 0f) { val cap = -20f * log10(peak); if (cap < db) { db = cap; limited = true } }
+            if (fadeOut != null && kotlin.math.abs(db - rgDb) > 0.5f) try { app.prj007.data.ServerLog.log("sound-engine", "level", "", "", true,
+                "Crossfade: \"${item.title}\" ReplayGain read from its tags ${"%+.1f".format(java.util.Locale.US, db)} dB (was ${"%+.1f".format(java.util.Locale.US, rgDb)} dB when the fade was prepared)") } catch (_: Exception) {}
             rgDb = db
             _state.value = _state.value.copy(noRgShownDb = if (gain == null) db else 0f)
             rgPeak = if (gain != null && peak != null && peak > 0f) peak else 0f
@@ -784,13 +786,31 @@ class PlayerController(internal val context: Context, internal val store: Store)
      */
     private fun songHeadroom(total: Float) {
         val item = _state.value.item
-        if (item == null || !item.isMusic || !appDsp()) { headFor = ""; UserEqTarget.songPeak(null); return }
+        if (item == null || !item.isMusic || !appDsp()) { headFor = ""; headPeak(null); return }
         val pk = rgPeak
         val fromScan = scannedRg?.first == item.uri
         if (headFor == item.uri && (headKnown || pk <= 0f || fromScan)) return
         headFor = item.uri
         headKnown = pk > 0f
-        UserEqTarget.songPeak(if (pk > 0f) 20f * log10(pk) + total else null)
+        headPeak(if (pk > 0f) 20f * log10(pk) + total else null)
+    }
+
+    /**
+     * The equaliser's song headroom (315) is one for every engine007 player: during a crossfade the new song's took over
+     * the song still fading out too — a hot song after a quiet master made the one leaving jump up by the difference
+     * (2026-12-18 18:07, request 360: "the general volume jumped few dB"). The song fading out now keeps its own level:
+     * its gain is moved back by the change.
+     */
+    private fun headPeak(db: Float?) {
+        val before = UserEqTarget.headroomDb
+        UserEqTarget.songPeak(db)
+        val diff = UserEqTarget.headroomDb - before
+        val a = fadeOut
+        if (a != null && kotlin.math.abs(diff) > 0.01f) {
+            a.dsp.copyTo(a.dsp, -diff)
+            try { app.prj007.data.ServerLog.log("sound-engine", "level", "", "", true,
+                "Crossfade: song headroom ${"%.1f".format(java.util.Locale.US, before)} → ${"%.1f".format(java.util.Locale.US, UserEqTarget.headroomDb)} dB with the new song — the song fading out kept at its level (${"%+.1f".format(java.util.Locale.US, -diff)} dB)") } catch (_: Exception) {}
+        }
     }
 
     private fun deviceLoudNow(): Float = if (devOn()) store.current.deviceLoud[currentOutputName] ?: 0f else 0f

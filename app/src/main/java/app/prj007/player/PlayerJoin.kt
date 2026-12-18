@@ -156,7 +156,10 @@ internal fun PlayerController.openSpare(p: JoinPlan) {
     b.duck = cur.duck; b.appVol = cur.appVol; b.fade = 0f
     b.setBits(store.current.settings.m3Bits)
     b.dsp.visOn = false
-    cur.dsp.copyTo(b.dsp, levelDelta(p.item))
+    val dl = levelDelta(p.item)
+    cur.dsp.copyTo(b.dsp, dl)
+    try { app.prj007.data.ServerLog.log("sound-engine", "level", "", "", true,
+        "Crossfade ready: \"${p.item.title}\" set ${"%+.1f".format(java.util.Locale.US, dl)} dB against \"${p.from.title}\" (ReplayGain ${if (app.prj007.sources.replaygain.ReplayGain.known(p.item.uri) != null) "known" else "not known yet — the no-ReplayGain level"}), song headroom now ${"%.1f".format(java.util.Locale.US, UserEqTarget.headroomDb)} dB") } catch (_: Exception) {}
     p.startPos = (p.lead - 60L).coerceAtLeast(0L)
     b.open(p.url, p.startPos, play = false)
     p.opened = true
