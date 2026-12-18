@@ -165,13 +165,8 @@ internal fun PlayerController.restoreQueueNow(q: List<PlayItem>, index: Int, tim
 fun PlayerController.pruneNas() = main.post {
     val s = _state.value
     if (s.queue.none { nasOff(it) }) return@post
-    // A video queue (2026-11-22 19:40) is never cleared: it stays as it is, and a short pop-up says the NAS can't be
-    // reached (once per drop; again after it was back).
-    if (isVideo(s.item) || (s.item == null && s.queue.any { isVideo(it) })) {
-        if (!nasDownNoted) { nasDownNoted = true
-            if (nasNoteOk()) try { app.prj007.ui.ShortNote.hint("NAS is inaccessible") } catch (_: Exception) {} }
-        return@post
-    }
+    // 2026-12-18 11:50 ("NAS presence or absence should impact both players the same, inspired from the songs player"):
+    // video queues follow the songs' rules — no longer kept frozen with nothing loaded (the 2026-11-22 19:40 exception).
     val cur = s.queue.getOrNull(s.index)
     // A NAS song that is really playing (its clock moving) is never cut (2026-11-28 01:24): it plays on, only the rest
     // of the list follows the NAS state.
@@ -183,7 +178,7 @@ fun PlayerController.pruneNas() = main.post {
         orderedQueue = orderedQueue?.filter { !nasOff(it) }
         if (q.isEmpty() || next == null) {
             stopping = true; eStop(); main.postDelayed({ stopping = false }, 300)
-            _state.value = s.copy(queue = listOf(cur), index = 0, isPlaying = false, error = "NAS offline: no local songs in this list")
+            _state.value = s.copy(queue = listOf(cur), index = 0, isPlaying = false, error = "NAS offline: no local " + (if (isVideo(cur)) "videos" else "songs") + " in this list")
             return@post
         }
         _state.value = s.copy(queue = q, index = q.indexOfFirst { it === next }.coerceAtLeast(0))

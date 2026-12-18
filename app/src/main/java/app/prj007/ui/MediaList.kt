@@ -579,20 +579,25 @@ fun DeleteDialog(uris: List<String>, name: String, totalBytes: Long, count: Int,
 /** [keepStack]: opened over the current page (the video player), so Back comes back to it. */
 fun openOrigin(nav: Navigator, keepStack: Boolean = false, video: Boolean = false) {
     val st = App.instance.player.state.value
-    // 2026-12-18 11:16 / 11:43: from the video player with no video loaded (a video queue kept while its NAS can't be
-    // reached) or a video whose NAS can't be reached now, Browse did nothing — the phone's videos open instead, with a note.
-    if (video) {
+    val o = st.origin
+    // 2026-12-18 11:16 / 11:43 / 11:50: with nothing loaded, or an item whose NAS can't be reached now, Browse did nothing —
+    // the phone's own files open instead (videos from the video player, songs from the songs player), with a note.
+    // Radio, Plex and playlists keep their own places.
+    run {
         val shown = st.item ?: st.queue.getOrNull(st.index)
+        if (shown?.isRadio == true || o.kind == "radio" || o.kind == "plex") return@run
+        // Songs from a playlist: its page (it shows every item, the NAS ones too).
+        if (!video && o.kind == "playlist" && o.playlistId.isNotEmpty()) { if (!keepStack) nav.home(); nav.go(Screen.PlaylistDetail(o.playlistId, st.item?.uri ?: "")); return }
         val off = shown != null && try { app.prj007.sources.library.NetIndex.blockedNow(shown) } catch (_: Exception) { false }
         if (shown == null || off || st.item == null) {
-            ShortNote.hint(when { shown == null -> "No video loaded — the phone's videos"
-                off -> "NAS is inaccessible — the phone's videos"
-                else -> "This video isn't loaded — the phone's videos" })
-            openPhoneVideos(nav, keepStack); return
+            val what = if (video || shown?.isMusic == false) "videos" else "songs"
+            ShortNote.hint(when { shown == null -> "Nothing loaded — the phone's $what"
+                off -> "NAS offline — the phone's $what"
+                else -> "Not loaded — the phone's $what" })
+            openPhoneFiles(nav, keepStack, video = what == "videos"); return
         }
     }
     val item = st.item ?: return
-    val o = st.origin
     // From the video player (08:02 / 08:03): the video's own folder, with videos and subtitle files and every place reachable.
     if (video) { openItemFolder(nav, item, keepStack, video = true); return }
     when {
@@ -610,13 +615,14 @@ fun openOrigin(nav: Navigator, keepStack: Boolean = false, video: Boolean = fals
 }
 
 
-/** The phone's top folder in Libraries, video side (the place button reaches the SD card and the locations that answer). */
-fun openPhoneVideos(nav: Navigator, keepStack: Boolean) {
+/** The phone's top folder in Libraries, video or audio side (the place button reaches the SD card and the locations that answer). */
+fun openPhoneFiles(nav: Navigator, keepStack: Boolean, video: Boolean) {
     val store = App.instance.store
-    if (store.current.settings.libraryKind != "video") store.update { it.copy(settings = it.settings.copy(libraryKind = "video")) }
+    val kind = if (video) "video" else "audio"
+    if (store.current.settings.libraryKind != kind) store.update { it.copy(settings = it.settings.copy(libraryKind = kind)) }
     val vol = android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY
     if (!keepStack) nav.home()
-    nav.go(Screen.Folder(app.prj007.sources.library.LocalFolder("$vol:", "Phone", "", 0, vol), "", true))
+    nav.go(Screen.Folder(app.prj007.sources.library.LocalFolder("$vol:", "Phone", "", 0, vol), "", video))
 }
 
 /**

@@ -235,8 +235,8 @@ internal fun PlayerController.handleEnd(s: PlayerState) {
     val n0 = nextIndex(_state.value, manual = false) ?: if (wrap && _state.value.queue.isNotEmpty()) 0 else null
     // Repeat one plays the same item on purpose; otherwise never the same file again with 2+ items (19:15).
     var n = if (n0 == null || store.current.settings.repeat == "one" || _state.value.item?.isRadio == true) n0 else otherThanCurrent(_state.value, n0, 1)
-    // The next video's NAS can't be reached (19:42): the pop-up, and on to the next video that can be played.
-    n?.let { k -> _state.value.queue.getOrNull(k)?.let { t -> if (isVideo(t) && nasOff(t)) { nasBlockedNote(t); n = usableFrom(_state.value, k + 1, 1) } } }
+    // The next item's NAS can't be reached: the pop-up, and on to the next item that can be played (songs and videos alike).
+    n?.let { k -> _state.value.queue.getOrNull(k)?.let { t -> if (!t.isRadio && nasOff(t)) { nasBlockedNote(t); n = usableFrom(_state.value, k + 1, 1) } } }
     val nn = n
     if (nn != null) main.post { startItem(nn, -1) }
     else {

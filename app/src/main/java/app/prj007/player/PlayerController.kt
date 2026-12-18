@@ -2130,15 +2130,13 @@ class PlayerController(internal val context: Context, internal val store: Store)
 
     private fun encryptedNote() = main.post { try { app.prj007.ui.ShortNote.hint("Encrypted or unreadable file — can't be played") } catch (_: Exception) {} }
 
-    /** The pop-up when an item can't be reached (2026-11-22 19:41): videos the "NAS is inaccessible" hint, songs as before. */
-    internal fun nasBlockedNote(item: PlayItem) {
-        if (isVideo(item)) main.post { if (nasNoteOk()) try { app.prj007.ui.ShortNote.hint("NAS is inaccessible") } catch (_: Exception) {} }
-        else nasOfflineToast()
-    }
+    /** The pop-up when an item can't be reached: the same "NAS offline" note for songs and videos (2026-12-18 11:50). */
+    @Suppress("UNUSED_PARAMETER")
+    internal fun nasBlockedNote(item: PlayItem) = nasOfflineToast()
 
     /**
-     * In a video queue (19:42): from [i] on in direction [dir], the first item that can be played now (not on an unreachable
-     * NAS), without going round; null when there's none.
+     * From [i] on in direction [dir], the first item that can be played now (not on an unreachable NAS), without going
+     * round; null when there's none. Songs and videos alike (2026-12-18).
      */
     internal fun usableFrom(s: PlayerState, i: Int, dir: Int): Int? {
         var j = i
@@ -2150,8 +2148,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val q0 = _state.value.queue
         if (i in q0.indices && nasOff(q0[i])) {
             nasBlockedNote(q0[i])
-            // A video: on to the next item that can be played (a phone video), if there is one.
-            if (isVideo(q0[i])) usableFrom(_state.value, i + 1, 1)?.let { sessionManualChoice(); startItem(it, -1) }
+            // On to the next item that can be played (a phone file), if there is one — songs and videos alike.
+            usableFrom(_state.value, i + 1, 1)?.let { sessionManualChoice(); startItem(it, -1) }
             return
         }
         if (i in _state.value.queue.indices) { sessionManualChoice(); startItem(i, -1) } }
@@ -2357,7 +2355,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val n = (nextIndex(s, manual = true) ?: return false).let { if (s.item?.isRadio == true) it else otherThanCurrent(_state.value, it, 1) }
         // A video kept in the queue whose NAS can't be reached now (19:41 / 19:42): the pop-up, and on to the next item that
         // can be played (a phone video); none: the video playing stays.
-        _state.value.queue.getOrNull(n)?.let { t -> if (isVideo(t) && nasOff(t)) {
+        _state.value.queue.getOrNull(n)?.let { t -> if (!t.isRadio && nasOff(t)) {
             nasBlockedNote(t)
             val u = usableFrom(_state.value, n + 1, 1) ?: return false
             startItem(u, -1); return true
@@ -2750,7 +2748,16 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (eIsPlaying) { _state.value = _state.value.copy(userPaused = true); ePause() }
         else { if (BatteryGuard.blocked()) return; playAskedAt = System.currentTimeMillis(); if (parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; callPaused = false; callOverride = inCallMode(); am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); ePlay() }
     }
-    fun resume() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!eIsPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); ePlay() } }
+    fun resume() {
+        // 2026-12-18: nothing loaded but a queue kept (its item was on a NAS that couldn't be used): the item is opened
+        // now when it can be, else "NAS offline" — songs and videos alike (Play did nothing).
+        _state.value.let { s -> if (s.item == null && s.index in s.queue.indices && !s.queue[s.index].isRadio) {
+            if (nasOff(s.queue[s.index])) { nasOfflineToast(); pruneNas() } else startItem(s.index, -1)
+            return
+        } }
+        resumeLoaded()
+    }
+    private fun resumeLoaded() { playAskedAt = System.currentTimeMillis(); callPaused = false; callOverride = inCallMode(); if (!BatteryGuard.blocked(silent = true) && parkedAt >= 0) { _state.value = _state.value.copy(userPaused = false); unpark(); return }; if (!BatteryGuard.blocked(silent = true) && radioFresh()) { _state.value = _state.value.copy(userPaused = false); return }; if (!eIsPlaying && _state.value.item != null && !BatteryGuard.blocked()) { am.requestAudioFocus(focusRequest); volumeAfterIdle(); _state.value = _state.value.copy(userPaused = false); freshOutputBeforePlay(); ePlay() } }
     fun pause() { callPaused = false; if (eIsPlaying) { _state.value = _state.value.copy(userPaused = true); ePause() } }
     /**
      * Set when the sleep timer closed the player. Kept across the app being closed, so the pop-up shows when the app
