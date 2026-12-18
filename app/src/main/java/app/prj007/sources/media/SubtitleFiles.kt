@@ -345,12 +345,34 @@ object SubtitleFiles {
     suspend fun fromSessionPick(ctx: Context, item: PlayItem): File? {
         val p = sessionPick ?: return null
         val vName = Uri.decode(item.uri.substringAfterLast('/'))
-        val ep = app.prj007.player.Episodes.parse(vName) ?: return null
-        fun best(names: List<String>): String? = names.filter { belongs(item, it) }.maxByOrNull { alike(p.name, it) }
+        val vep = app.prj007.player.Episodes.parse(vName)
+        // The season (2026-12-18 20:52: "Episode 22 - Near Dick Experience.mkv" in "Season 4" — no season in the name):
+        // from the name when it says it (S04E22 / 4x22), else the video's folders, else the subtitle picked / its archive.
+        val named = Regex("""(?i)s\d{1,2}[\s._-]*e\d|\d{1,2}x\d""").containsMatchIn(vName)
+        val season = if (named) vep?.season else
+            Uri.decode(item.uri).split('/').dropLast(1).takeLast(3).reversed().firstNotNullOfOrNull { seasonOf(it) }
+                ?: app.prj007.player.Episodes.parse(p.name)?.takeIf { Regex("""(?i)s\d{1,2}[\s._-]*e\d""").containsMatchIn(p.name) }?.season
+                ?: p.zip?.let { seasonOf(it.name) } ?: seasonOf(p.folder.trimEnd('/').substringAfterLast('/'))
+        val epNo = vep?.episode
+        // The episode's own title words ("near dick experience"), to match "S04E22 Near Dick Experience.srt" too.
+        val stop = setOf("episode", "ep", "the", "and", "season", "part", "pt")
+        fun words(n: String) = norm(Uri.decode(n).substringBeforeLast('.')).split(' ').filter { it.length >= 3 && it !in stop && it.any { c -> c.isLetter() } }.toSet()
+        val tw = words(vName)
+        fun score(n: String): Int {
+            if (belongs(item, n)) return 1000 + alike(p.name, n)
+            var sc = 0
+            val e = app.prj007.player.Episodes.parse(n)
+            if (e != null && epNo != null && e.episode == epNo && (season == null || e.season == season)) sc += 100
+            val shared = words(n).count { it in tw }
+            if (shared >= 2 || (shared >= 1 && tw.size == 1)) sc += 50 + 10 * shared
+            return if (sc == 0) 0 else sc + alike(p.name, n)
+        }
+        if (vep == null && tw.size < 2) return null
+        fun best(names: List<String>): String? = names.map { it to score(it) }.filter { it.second >= 100 || (epNo == null && it.second >= 70) }.maxByOrNull { it.second }?.first
         p.zip?.let { z -> val fs = unzip(ctx, item, p.src, z); best(fs.map { it.name })?.let { n -> return fs.first { it.name == n } } }
         val list = browse(p.src, p.folder).getOrNull() ?: return null
         best(list.filter { it.kind == 's' }.map { it.name })?.let { n -> return fetch(ctx, item, p.src, list.first { it.name == n }) }
-        for (z in list.filter { it.kind == 'z' && it.uri != p.zip?.uri && (seasonOf(it.name) == ep.season || belongs(item, it.name)) }) {
+        for (z in list.filter { it.kind == 'z' && it.uri != p.zip?.uri && (season == null || seasonOf(it.name) == season || belongs(item, it.name)) }) {
             val fs = unzip(ctx, item, p.src, z)
             best(fs.map { it.name })?.let { n -> return fs.first { it.name == n } }
         }
