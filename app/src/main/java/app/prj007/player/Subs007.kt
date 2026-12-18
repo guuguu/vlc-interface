@@ -11,7 +11,14 @@ import android.net.Uri
 object Subs007 {
     class Cue(val start: Long, val end: Long, val text: String)
 
-    class Track(val name: String, val uri: String, val cues: List<Cue>) {
+    /**
+     * [scale]: the cues' times stretched by it (request 366 — a subtitle timed for another frame rate, e.g. made for
+     * 23.976 fps on a 25 fps video, drifts ~2.6 s a minute); [base] the file's own cues.
+     */
+    class Track(val name: String, val uri: String, val cues: List<Cue>, val scale: Double = 1.0, val base: List<Cue> = cues) {
+        /** The same file with its times stretched by [k] (1 = as in the file). */
+        fun scaled(k: Double): Track = if (k == scale) this else
+            Track(name, uri, if (k == 1.0) base else base.map { Cue(Math.round(it.start * k), Math.round(it.end * k), it.text) }, k, base)
         private var last = 0
         /** The text to show at [ms] ("" = none); cues that overlap are shown together. */
         fun at(ms: Long): String {

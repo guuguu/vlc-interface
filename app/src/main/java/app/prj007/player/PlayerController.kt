@@ -3024,6 +3024,24 @@ class PlayerController(internal val context: Context, internal val store: Store)
      * taken only when it stands out very clearly (6 or more) or two checks agree on it within 0.5 s.
      */
     private val autoVotes = ArrayList<Pair<Long, Double>>()
+    /** Strong results (z ≥ 3.2): where in the video (window's middle, ms) which offset — to see a drift (366). */
+    private val autoDrift = ArrayList<Pair<Long, Long>>()
+    private var scaleChecked: Subs007.Track? = null
+    /** Frame-rate stretches a subtitle may have been timed with (video time = subtitle time × k), named. */
+    private val SCALES = listOf(23.976 / 25.0 to "23.976 → 25 fps", 24.0 / 25.0 to "24 → 25 fps", 25.0 / 23.976 to "25 → 23.976 fps", 25.0 / 24.0 to "25 → 24 fps")
+    private fun scaleName(k: Double) = SCALES.firstOrNull { kotlin.math.abs(it.first - k) < 1e-6 }?.second ?: "×%.5f".format(java.util.Locale.US, k)
+    /** The stretch kept for this video and subtitle ("name|k"), 1 when none. */
+    private fun keptScale(uri: String, name: String): Double = VideoAuto.str(uri, "subScale").let { v ->
+        if (v.substringBeforeLast('|') == name) v.substringAfterLast('|').toDoubleOrNull() ?: 1.0 else 1.0 }
+    /** Puts the subtitle in use on with its times stretched by [k] (the track list keeps the same place). */
+    private fun useScale(k: Double) {
+        val f = subTrack ?: return
+        val g = f.scaled(k)
+        if (g === f) return
+        val i = subFiles.indexOf(f); if (i >= 0) subFiles[i] = g
+        subTrack = g
+        showSubs()
+    }
     /** Breaks taken from the 40 s fit watch: off since the 18:38 log (364). */
     private val autoBreaksFromFit = false
     /** An offset taken for this video by the votes (until then a first one replaces the whole map). */
@@ -3083,7 +3101,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         if (item.uri != autoUri) {
             autoUri = item.uri; autoPending = null; manualSyncMs = null; autoBusy = false; autoEmbedTried = false; autoManual.value = false
             autoNextWall = 0L; autoWatchWall = 0L
-            autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0; autoVotes.clear(); autoConfirmed = false
+            autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0; autoVotes.clear(); autoConfirmed = false; autoDrift.clear()
             autoBaseDelay = _state.value.spuDelayMs
             SpeechVad.reset(); autoSyncStatus.value = ""
             if (AheadSpeech.uri.isNotEmpty() && AheadSpeech.uri != item.uri) AheadSpeech.stop()
@@ -3110,6 +3128,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
             aheadTried = item.uri
             try { AheadSpeech.start(context, item.uri, m3UrlFor(item), len, m3.audioFormat()?.language ?: "", m3.readFactory) } catch (_: Exception) {}
         }
+        // A stretch found earlier for this video and subtitle (366): put on again.
+        if (scaleChecked !== f) { scaleChecked = f; keptScale(item.uri, f.name).let { k -> if (kotlin.math.abs(k - f.scale) > 1e-9) { useScale(k); return } } }
         val ahead = AheadSpeech.usable(item.uri)
         SpeechVad.on = !ahead
         if (sLogOpen) {
@@ -3253,6 +3273,40 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val taken = r.z >= 3.5 && (r.z >= 6.0 || agree >= 2) && (r.sure || agree >= 2)
                 sLog("vote", "best ${fmtDelay(r.delayMs)} (stood out ${f2(r.z)}): ${agree} check(s) agree within 0.5 s → " + (if (taken) "taken" else "waiting for another check to agree") +
                     " · votes ${autoVotes.joinToString { fmtDelay(it.first) + "/" + f2(it.second) }}")
+                // A drift (366): strong results at different places of the video whose offsets move together at a frame-rate
+                // stretch's pace (S04E14: −14.2 s at 5 min, −39.8 s at 15 min, −48.6 s at 18 min — 23.976 fps lines on
+                // a 25 fps video). Then the stretched subtitle is checked, and kept when its offset stands out.
+                if (r.z >= 3.2 && kotlin.math.abs(f.scale - 1.0) < 1e-9) {
+                    val mid = (endBin - r.winBins / 2) * SpeechVad.BIN_MS
+                    autoDrift.removeAll { kotlin.math.abs(it.first - mid) < 30_000L }
+                    autoDrift.add(mid to r.delayMs)
+                    val a = autoDrift.minByOrNull { it.first }; val b = autoDrift.maxByOrNull { it.first }
+                    if (a != null && b != null && b.first - a.first >= 120_000L && kotlin.math.abs(b.second - a.second) >= 3000L) {
+                        val slope = (b.second - a.second).toDouble() / (b.first - a.first)
+                        val cand = SCALES.filter { kotlin.math.abs((1 - 1 / it.first) - slope) < 0.015 }
+                        sLog("drift", "offsets ${fmtDelay(a.second)} at ${hhmm(a.first)} and ${fmtDelay(b.second)} at ${hhmm(b.first)}: ${"%.2f".format(java.util.Locale.US, slope * 60)} s a minute" +
+                            if (cand.isEmpty()) " — no frame-rate stretch fits" else " — trying " + cand.joinToString { it.second })
+                        var best: Pair<Double, AutoSubSync.Result>? = null
+                        for ((k, _) in cand) {
+                            val cues = f.scaled(k).cues
+                            // The offset that stretch leaves: the one at a point, less its drift there.
+                            val dPred = Math.round(k * (a.second - a.first * (1 - 1 / k)))
+                            val rk = kotlinx.coroutines.withContext(dflt) { AutoSubSync.findWide(cues, endBin, dPred - 60_000L, dPred + 60_000L, src) } ?: continue
+                            sLog("drift", "stretched ${scaleName(k)}: best ${fmtDelay(rk.delayMs)}, stood out ${f2(rk.z)} (next ${f2(rk.zs)}) on ${rk.winBins / 10} s")
+                            if (rk.enough && rk.z >= 4.0 && (best == null || rk.z > best.second.z)) best = k to rk
+                        }
+                        best?.let { (k, rk) ->
+                            useScale(k)
+                            VideoAuto.setStr(uri, "subScale", f.name + "|" + k)
+                            autoDrift.clear(); autoVotes.clear(); autoConfirmed = true
+                            autoMap = emptyList(); autoBaseDelay = rk.delayMs; saveMap(uri)
+                            autoNextWall = now + 30_000L
+                            sLog("map", "subtitle stretched ${scaleName(k)}, then ${fmtDelay(rk.delayMs)} for the whole video")
+                            autoSyncStatus.value = "Subtitle timed for another frame rate (${scaleName(k)}): stretched, then ${fmtDelay(rk.delayMs)}"
+                            return@launch
+                        }
+                    }
+                }
                 if (!taken && r.sure) { autoNextWall = now + 20_000L; waitSpeech = true; autoSyncStatus.value = "Checked $where: ${fmtDelay(r.delayMs)} found — checking once more to be sure$heard"; return@launch }
                 if (!taken) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard; best ${fmtDelay(r.delayMs)} on ${r.winBins / 600} min, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
                 // The offset taken: the mean of the checks that agree.
