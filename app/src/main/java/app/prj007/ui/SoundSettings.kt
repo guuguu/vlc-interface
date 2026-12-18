@@ -254,6 +254,12 @@ fun DeviceSoundControls(name: String) {
             ThinSlider(spPct.toFloat(), { v -> app.prj007.player.SpatialSettings.setStrength(name, (Math.round(v / 5f) * 5)) },
                 valueRange = 5f..200f, onHoldStill = { spHelp = "Spatializer strength" })
         }
+        // Tone correction (370): 0 = off (default) up to the widened sound's tone fully brought back; off with the spatializer.
+        val cPct = app.prj007.player.SpatialSettings.corr(name)
+        SliderArea("Tone correction", if (cPct == 0) "Off" else "$cPct %", labelMod = Modifier.explain("Spatializer tone correction")) {
+            ThinSlider(cPct.toFloat(), { v -> app.prj007.player.SpatialSettings.setCorr(name, Math.round(v / 5f) * 5) },
+                valueRange = 0f..100f, onHoldStill = { spHelp = "Spatializer tone correction" })
+        }
     }
 }
 

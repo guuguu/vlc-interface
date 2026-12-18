@@ -646,6 +646,8 @@ data class AppState(
     val deviceSpatial: Map<String, Int> = emptyMap(),
     /** Output devices whose spatializer is in Compact speaker mode (one box, phone; request 359) — else Wide. */
     val deviceSpatialCompact: Set<String> = emptySet(),
+    /** Spatializer tone correction per output device, 0…100 % (request 370; 0 = off, the default). */
+    val deviceSpatialCorr: Map<String, Int> = emptyMap(),
 )
 
 /**

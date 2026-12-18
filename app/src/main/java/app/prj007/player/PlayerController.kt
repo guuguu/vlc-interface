@@ -631,6 +631,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         // Spatializer (349): its own switch and strength per output device, whatever the other device corrections do.
         SpatialTarget.target = (st.deviceSpatial[dev] ?: 0).let { if (it > 0) it / 100f else 0f }
         SpatialTarget.compact = dev in st.deviceSpatialCompact
+        SpatialTarget.corr = (st.deviceSpatialCorr[dev] ?: 0).coerceIn(0, 100) / 100f
         val bal = (if (devOn(dev)) st.deviceBalance[dev] ?: 0 else 0).coerceIn(-100, 100)
         fun att(f: Float): Float = if (f <= 0.001f) -60f else (20f * log10(f)).coerceAtLeast(-60f)
         val left = total + if (bal > 0) att(1f - bal / 100f) else 0f
@@ -2748,6 +2749,18 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 }
             }
         }
+        // The next episode's subtitle from where the last one was picked by hand in this app run (369), put on, then
+        // auto synced by itself — a whole season played without a tap.
+        if (app.prj007.sources.media.SubtitleFiles.sessionPick != null) bg.launch {
+            val f = try { app.prj007.sources.media.SubtitleFiles.fromSessionPick(context, item) } catch (_: Exception) { null }
+            if (_state.value.item?.uri != item.uri) return@launch
+            val p = app.prj007.sources.media.SubtitleFiles.sessionPick
+            if (f == null) { sLog("session", "no subtitle for this episode where the last one was picked (${p?.zip?.name ?: Uri.decode(p?.folder ?: "").trimEnd('/').substringAfterLast('/')})"); return@launch }
+            addSubtitleFile(Uri.fromFile(f), keep = true)
+            autoAfterLoad = item.uri + "|" + f.name
+            sLog("session", "\"${f.name}\" put on by itself, from where the last one was picked" + (p?.zip?.let { " (${it.name})" } ?: ""))
+            try { app.prj007.ui.ShortNote.show("Subtitles on: ${f.name} — from where you picked the last one") } catch (_: Exception) {}
+        }
         // Subtitles one subfolder level down (2026-11-21 21:11, e.g. "Movie/Subs/2_English.srt"): choices, not switched on.
         bg.launch {
             val pp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (netVideo) null else phonePath(item) }
@@ -3018,6 +3031,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
     private var autoBusy = false
     /** The Auto sync tile was tapped: drop a held break and the breaks ahead, then a full check (361). */
     @Volatile private var autoFresh = false
+    /** A subtitle put on by itself from the session's pick (369): auto sync starts once it's on, for this video. */
+    @Volatile private var autoAfterLoad = ""
     /**
      * Each full check's best offset with how far it stood out (2026-12-18, the 18:38 log): one check alone was trusted —
      * a wrong first "sure" (−3.38 s on 47 s of speech, 10.8 s off) then sent the sync chasing breaks. An offset is
@@ -3116,6 +3131,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         }
         // A subtitle inside the video: read whole first (in the background, request 332), then matched like a file.
         if ((mins > 0 || autoManual.value) && f == null && !item.isMusic && !item.isRadio && !autoEmbedTried && canReadEmbedded()) { autoEmbedTried = true; readEmbeddedSubs() }
+        if (f != null && autoAfterLoad == item.uri + "|" + f.name) { autoAfterLoad = ""; autoSyncNow() }
         if (!on || f == null) {
             SpeechVad.on = false
             if (AheadSpeech.uri.isNotEmpty()) AheadSpeech.stop()

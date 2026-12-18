@@ -78,7 +78,7 @@ object PageIO {
                 o.put("_device", JSONObject().put("name", d)
                     .put("preamp", (st.devicePreamp[d] ?: 0f).toDouble()).put("balance", st.deviceBalance[d] ?: 0)
                     .put("loudFrom", st.deviceLoudFrom[d] ?: 80).put("treble", (st.deviceTreble[d] ?: 0f).toDouble()).put("loud", (st.deviceLoud[d] ?: 0f).toDouble())
-                    .put("spatial", st.deviceSpatial[d] ?: -40).put("spatialMode", if (d in st.deviceSpatialCompact) "compact" else "wide"))
+                    .put("spatial", st.deviceSpatial[d] ?: -40).put("spatialMode", if (d in st.deviceSpatialCompact) "compact" else "wide").put("spatialCorr", st.deviceSpatialCorr[d] ?: 0))
             }
             "clock" -> o.put("_aspect", Alarms.current.aspect.toJson())
             "vis" -> o.put("_vis", Alarms.exportVis())
@@ -150,7 +150,8 @@ object PageIO {
                     deviceTreble = s.deviceTreble + (dev to d.optDouble("treble", 0.0).toFloat()),
                     deviceLoud = s.deviceLoud + (dev to d.optDouble("loud", 0.0).toFloat()),
                     deviceSpatial = if (d.has("spatial")) s.deviceSpatial + (dev to d.optInt("spatial", -40).coerceIn(-200, 200).let { if (it == 0) -40 else it }) else s.deviceSpatial,
-                    deviceSpatialCompact = when (d.optString("spatialMode")) { "compact" -> s.deviceSpatialCompact + dev; "wide" -> s.deviceSpatialCompact - dev; else -> s.deviceSpatialCompact }) }
+                    deviceSpatialCompact = when (d.optString("spatialMode")) { "compact" -> s.deviceSpatialCompact + dev; "wide" -> s.deviceSpatialCompact - dev; else -> s.deviceSpatialCompact },
+                    deviceSpatialCorr = if (d.has("spatialCorr")) d.optInt("spatialCorr", 0).coerceIn(0, 100).let { v -> if (v > 0) s.deviceSpatialCorr + (dev to v) else s.deviceSpatialCorr - dev } else s.deviceSpatialCorr) }
                 onDev = " (the output's sound put on $dev" + (if (d.optString("name") != dev) ", saved from ${d.optString("name")}" else "") + ")"
             }
         }

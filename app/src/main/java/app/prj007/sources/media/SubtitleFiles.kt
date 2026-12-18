@@ -322,6 +322,40 @@ object SubtitleFiles {
     }
 
     fun isSub(name: String) = name.ext() in SUB_EXT
+
+    /**
+     * Where a subtitle was picked by hand in this app run (request 369, 2026-12-18 20:05: "when I load the first subtitle in
+     * the current viewing session I want prj007 on the next item to identify the subtitle associated in the same path,
+     * load it and run auto sync"): its folder, the archive it came out of (a season pack) and the file's own name.
+     */
+    class Pick(val src: Source?, val folder: String, val zip: BEntry?, val name: String)
+    @Volatile var sessionPick: Pick? = null
+
+    /** How alike two subtitle names are beyond the episode (language, release): shared words. */
+    private fun alike(a: String, b: String): Int {
+        val wa = norm(Uri.decode(a).substringBeforeLast('.')).split(' ').toSet()
+        return norm(Uri.decode(b).substringBeforeLast('.')).split(' ').count { it.isNotEmpty() && it in wa }
+    }
+
+    /**
+     * This episode's subtitle from where the last one was picked by hand (369): the same archive first, then that
+     * folder's files, then its other season archives — the one named most like the file picked (same language,
+     * same release). Only for episodes (a name with S01E02 / 1x02); null when nothing there belongs to it.
+     */
+    suspend fun fromSessionPick(ctx: Context, item: PlayItem): File? {
+        val p = sessionPick ?: return null
+        val vName = Uri.decode(item.uri.substringAfterLast('/'))
+        val ep = app.prj007.player.Episodes.parse(vName) ?: return null
+        fun best(names: List<String>): String? = names.filter { belongs(item, it) }.maxByOrNull { alike(p.name, it) }
+        p.zip?.let { z -> val fs = unzip(ctx, item, p.src, z); best(fs.map { it.name })?.let { n -> return fs.first { it.name == n } } }
+        val list = browse(p.src, p.folder).getOrNull() ?: return null
+        best(list.filter { it.kind == 's' }.map { it.name })?.let { n -> return fetch(ctx, item, p.src, list.first { it.name == n }) }
+        for (z in list.filter { it.kind == 'z' && it.uri != p.zip?.uri && (seasonOf(it.name) == ep.season || belongs(item, it.name)) }) {
+            val fs = unzip(ctx, item, p.src, z)
+            best(fs.map { it.name })?.let { n -> return fs.first { it.name == n } }
+        }
+        return null
+    }
     fun isZip(name: String) = name.ext() == "zip"
     /** A zip named for a season (Show.S02.Subs.zip, Season 2.zip …): a season's subtitles. */
     fun isSeasonArchive(name: String) = isZip(name) && seasonOf(name) != null

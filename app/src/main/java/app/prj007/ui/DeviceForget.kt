@@ -27,7 +27,7 @@ object DeviceForget {
         App.instance.store.update { s -> s.copy(
             devicePreamp = s.devicePreamp - name, deviceBalance = s.deviceBalance - name, deviceLoudFrom = s.deviceLoudFrom - name,
             deviceTreble = s.deviceTreble - name, deviceLoud = s.deviceLoud - name, deviceEq = s.deviceEq - name,
-            eqSets = s.eqSets - name, deviceSpatial = s.deviceSpatial - name, deviceSpatialCompact = s.deviceSpatialCompact - name,
+            eqSets = s.eqSets - name, deviceSpatial = s.deviceSpatial - name, deviceSpatialCompact = s.deviceSpatialCompact - name, deviceSpatialCorr = s.deviceSpatialCorr - name,
             audioOffsets = s.audioOffsets.filterKeys { k -> k != "vbt:$name" && k != "device:$name" && !k.startsWith("dev:$name|file:") },
             lastOutput = if (s.lastOutput == name) "" else s.lastOutput,
             settings = s.settings.copy(devCorrOff = s.settings.devCorrOff - name)) }

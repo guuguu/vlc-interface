@@ -117,7 +117,7 @@ class Store(private val context: Context) {
             st.put("settings", o)
         }
         if (ExportCat.SETTINGS in c) st.put("lastOutput", full.get("lastOutput"))
-        if (ExportCat.DEVICES in c) listOf("devicePreamp", "deviceBalance", "deviceLoudFrom", "deviceTreble", "deviceLoud", "eqSets", "eqUser", "deviceSpatial", "deviceSpatialCompact").forEach { if (full.has(it)) st.put(it, full.get(it)) }
+        if (ExportCat.DEVICES in c) listOf("devicePreamp", "deviceBalance", "deviceLoudFrom", "deviceTreble", "deviceLoud", "eqSets", "eqUser", "deviceSpatial", "deviceSpatialCompact", "deviceSpatialCorr").forEach { if (full.has(it)) st.put(it, full.get(it)) }
         val zones = buildSet { if (ExportCat.NAS in c) add(Zone.LAN); if (ExportCat.INTERNET in c) add(Zone.INTERNET) }
         if (zones.isNotEmpty()) st.put("sources", JSONArray(current.sources.filter { it.zone in zones }.map { it.toJson(transform) }))
         if (ExportCat.RADIO in c) st.put("stations", full.get("stations"))
@@ -218,6 +218,7 @@ class Store(private val context: Context) {
                 eqUser = mine.eqUser.ifBlank { incoming.eqUser },
                 deviceSpatial = if (replace) incoming.deviceSpatial else incoming.deviceSpatial + mine.deviceSpatial,
                 deviceSpatialCompact = if (replace) incoming.deviceSpatialCompact else (incoming.deviceSpatialCompact - mine.deviceSpatial.keys) + mine.deviceSpatialCompact,
+                deviceSpatialCorr = if (replace) incoming.deviceSpatialCorr else incoming.deviceSpatialCorr + mine.deviceSpatialCorr,
             )
             val zones = buildSet { if (ExportCat.NAS in c) add(Zone.LAN); if (ExportCat.INTERNET in c) add(Zone.INTERNET) }
             if (zones.isNotEmpty() && stJ.has("sources")) {
@@ -293,6 +294,7 @@ class Store(private val context: Context) {
             .put("eqUser", s.eqUser)
             .put("deviceSpatial", JSONObject().also { o -> s.deviceSpatial.forEach { (k, v) -> o.put(k, v) } })
             .put("deviceSpatialCompact", org.json.JSONArray(s.deviceSpatialCompact.toList()))
+            .put("deviceSpatialCorr", JSONObject().also { o -> s.deviceSpatialCorr.forEach { (k, v) -> o.put(k, v) } })
 
         fun fromJson(o: JSONObject, pw: (String) -> String): AppState {
             fun arr(name: String) = o.optJSONArray(name) ?: JSONArray()
@@ -319,6 +321,7 @@ class Store(private val context: Context) {
                 eqSets = o.optJSONObject("eqSets").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { DeviceEqSet.fromJson(d.optJSONObject(it)) } },
                 eqUser = o.optString("eqUser"),
                 deviceSpatial = o.optJSONObject("deviceSpatial").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { d.optInt(it, -40).coerceIn(-200, 200) }.filterValues { it != 0 } },
+                deviceSpatialCorr = o.optJSONObject("deviceSpatialCorr").let { d -> if (d == null) emptyMap() else d.keys().asSequence().associateWith { d.optInt(it, 0).coerceIn(0, 100) }.filterValues { it > 0 } },
                 deviceSpatialCompact = o.optJSONArray("deviceSpatialCompact").let { a -> if (a == null) emptySet() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() },
             )
         }

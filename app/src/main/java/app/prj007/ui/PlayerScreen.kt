@@ -1586,6 +1586,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null
         startS = Triple(null, top, top); where = top
     }
     var zipFiles by remember { mutableStateOf<Pair<String, List<java.io.File>>?>(null) }
+    var zipEntry by remember { mutableStateOf<app.prj007.sources.media.SubtitleFiles.BEntry?>(null) }
     var list by remember { mutableStateOf<List<app.prj007.sources.media.SubtitleFiles.BEntry>?>(null) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1601,6 +1602,8 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null
         busy = false
         if (f == null) { err = "Could not read that file"; return }
         player.addSubtitleFile(android.net.Uri.fromFile(f), keep = true)
+        // Remembered for the next episodes of this app run (369): their subtitles are taken from here by themselves.
+        start?.let { s0 -> app.prj007.sources.media.SubtitleFiles.sessionPick = app.prj007.sources.media.SubtitleFiles.Pick(s0.first, where, if (zipFiles != null) zipEntry else null, f.name) }
         ShortNote.show("Subtitles on: " + f.name)
         onPicked(); onDone()
     }
@@ -1655,7 +1658,7 @@ fun SubtitleBrowseDialog(onPicked: () -> Unit = {}, onBack: (() -> Unit)? = null
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     when (e.kind) {
                                         'd' -> where = e.uri.trimEnd('/') + if (start.first != null) "/" else ""
-                                        'z' -> { busy = true; scope.launch { val fs = app.prj007.sources.media.SubtitleFiles.unzip(ctx, item, start.first, e); busy = false; zipFiles = e.name to fs } }
+                                        'z' -> { busy = true; zipEntry = e; scope.launch { val fs = app.prj007.sources.media.SubtitleFiles.unzip(ctx, item, start.first, e); busy = false; zipFiles = e.name to fs } }
                                         else -> { busy = true; scope.launch { use(app.prj007.sources.media.SubtitleFiles.fetch(ctx, item, start.first, e)) } }
                                     }
                                 }.padding(vertical = 10.dp))
