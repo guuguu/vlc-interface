@@ -2946,6 +2946,34 @@ class PlayerController(internal val context: Context, internal val store: Store)
     // ---------- automatic subtitle sync (requests 338–342) ----------
     /** What the automatic sync last did, for the Subtitles window ("" = nothing yet). */
     val autoSyncStatus = kotlinx.coroutines.flow.MutableStateFlow("")
+    /**
+     * A check started by hand (request 353, the full-screen "Auto sync" tile): true from the tap until it gives a result —
+     * also when "Auto sync check every" is Off (then that one check, and nothing after it).
+     */
+    val autoManual = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** The "Auto sync" tile: a full check now (on the sound read ahead, else the last minutes heard; as soon as it plays). */
+    fun autoSyncNow(): Boolean {
+        if (subTrack == null && !canReadEmbedded()) return false
+        autoManual.value = true
+        autoNextWall = 0L; autoWatchWall = 0L
+        if (!autoBusy) vHeld = false
+        return true
+    }
+
+    /** Short words for the tile: checking… / in sync / +1.20 s / no clear match / check now. */
+    fun autoSyncShort(): String {
+        if (autoManual.value) return "checking…"
+        val st = autoSyncStatus.value
+        return when {
+            st.isEmpty() -> "check now"
+            "in sync" in st -> "in sync"
+            "no clear match" in st -> "no match"
+            "not enough speech" in st -> "listening…"
+            "Break" in st || "break" in st -> "break"
+            else -> Regex("[+−-]\\d+[.,]\\d+ s").find(st)?.value ?: "check now"
+        }
+    }
     private var autoUri = ""
     private var autoNextWall = 0L
     private var autoWatchWall = 0L
@@ -2996,9 +3024,9 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val item = _state.value.item ?: return
         val mins = store.current.settings.autoSubSyncMin
         val f = subTrack
-        val on = mins > 0 && f != null && !item.isMusic && !item.isRadio
+        val on = (mins > 0 || autoManual.value) && f != null && !item.isMusic && !item.isRadio
         if (item.uri != autoUri) {
-            autoUri = item.uri; autoPending = null; manualSyncMs = null; autoBusy = false; autoEmbedTried = false
+            autoUri = item.uri; autoPending = null; manualSyncMs = null; autoBusy = false; autoEmbedTried = false; autoManual.value = false
             autoNextWall = 0L; autoWatchWall = 0L
             autoBaseFit = -1.0; autoHeld = false; vHeld = false; autoLost = 0
             autoBaseDelay = _state.value.spuDelayMs
@@ -3013,7 +3041,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
             if (autoMap.isNotEmpty()) VideoAuto.str(item.uri, "syncBase").toLongOrNull()?.let { autoBaseDelay = it }
         }
         // A subtitle inside the video: read whole first (in the background, request 332), then matched like a file.
-        if (mins > 0 && f == null && !item.isMusic && !item.isRadio && !autoEmbedTried && canReadEmbedded()) { autoEmbedTried = true; readEmbeddedSubs() }
+        if ((mins > 0 || autoManual.value) && f == null && !item.isMusic && !item.isRadio && !autoEmbedTried && canReadEmbedded()) { autoEmbedTried = true; readEmbeddedSubs() }
         if (!on || f == null) {
             SpeechVad.on = false
             if (AheadSpeech.uri.isNotEmpty()) AheadSpeech.stop()
@@ -3066,6 +3094,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
         val curV = offsetAt(tv)
         val full = !vHeld && curV != HIDE && now >= autoNextWall
         autoBusy = true
+        var waitSpeech = false          // a check by hand keeps going until there's enough speech for a result
         bg.launch {
             val dflt = kotlinx.coroutines.Dispatchers.Default
             try {
@@ -3119,7 +3148,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 val r = kotlinx.coroutines.withContext(dflt) { AutoSubSync.findWide(f.cues, endBin, curV - 300_000L, curV + 300_000L, src) }
                 if (r == null) return@launch
                 val heard = " (speech in ${r.speech * 100 / maxOf(1, r.known)} % of ${r.known / 10} s)"
-                if (!r.enough) { autoNextWall = now + 10_000L; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
+                if (!r.enough) { autoNextWall = now + 10_000L; waitSpeech = true; autoSyncStatus.value = "Checked $where: not enough speech yet$heard"; return@launch }
                 autoNextWall = now + mins * 60_000L
                 if (!r.sure) { autoSyncStatus.value = "Checked $where: no clear match — left as it is$heard; best ${fmtDelay(r.delayMs)} on ${r.winBins / 600} min, match ${"%.1f".format(java.util.Locale.US, r.z)} of 4"; return@launch }
                 val nd = r.delayMs
@@ -3135,7 +3164,11 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 autoNextWall = now + 30_000L
                 autoSyncStatus.value = "Checked $where: ${fmtDelay(nd)} from ${hhmm(if (s1 > s0 + 2000) s1 else s0)}" +
                     (if (s1 > s0 + 2000) " (break ${hhmm(s0)}–${hhmm(s1)} without subtitles)" else "")
-            } finally { autoBusy = false }
+            } finally {
+                autoBusy = false
+                // A check by hand ends with its result (Off: nothing after it); "not enough speech" keeps it going.
+                if (full && !waitSpeech) autoManual.value = false
+            }
         }
     }
 

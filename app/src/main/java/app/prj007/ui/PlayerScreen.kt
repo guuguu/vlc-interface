@@ -1947,28 +1947,44 @@ private fun SideTile(name: String, value: String, lit: Boolean, h: androidx.comp
     // own height whatever the phone's font size, without the font's extra top / bottom padding, and the tile grows rather
     // than cut it.
     val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(0.5f)
-    val nameSp = (h.value * 0.27f / fs).coerceIn(9f, 16f)
-    val valSp = (h.value * 0.23f / fs).coerceIn(8f, 14f)
+    // 2026-12-18 15:54: tiles 30 % lower — the text keeps its size (a larger share of the tile), the padding shrinks.
+    val nameSp = (h.value * 0.38f / fs).coerceIn(9f, 16f)
+    val valSp = (h.value * 0.32f / fs).coerceIn(8f, 14f)
     val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
     Column(Modifier.width(w).heightIn(min = h).btnLook(if (lit) BtnState.ACTIVE else BtnState.NORMAL, shape).clip(shape).guardClick("v-side-$name") { onClick() }
-        .padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        .padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val fg = if (lit) onAccent(accent()) else C.text
         Text(name, color = fg, fontSize = nameSp.sp, lineHeight = (nameSp * 1.15f).sp, style = tight, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (value.isNotEmpty()) Text(value, color = fg.copy(alpha = 0.8f), fontSize = valSp.sp, lineHeight = (valSp * 1.15f).sp, style = tight, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Sideways (request 318): Subtitles, Sound, Picture on the left; Speed, Browse (with Find), Sleep on the right. */
+/**
+ * Sideways (request 318): Subtitles, Auto sync (353), Sound, Picture on the left; Speed, Browse (with Find), Sleep on the
+ * right. 2026-12-18 15:54: 30 % lower than before (their width kept, so the middle play row keeps its room).
+ */
 @Composable
 private fun BoxScope.VideoSideTiles(p: PlayerState, nav: Navigator, scaleName: String, goPanel: (Panel) -> Unit, onTouch: () -> Unit) {
     val pct = App.instance.store.state.collectAsState().value.settings.videoBtnPct / 100f
+    val player = App.instance.player
+    val autoRunning by player.autoManual.collectAsState()
+    val autoStatus by player.autoSyncStatus.collectAsState()
     BoxWithConstraints(Modifier.matchParentSize().padding(top = 40.dp, bottom = 62.dp, start = 4.dp, end = 4.dp)) {
         val gap = 8f
-        val h = minOf(48f * pct, (maxHeight.value - gap * 2) / 3).dp
-        val k = h.value / 48f
-        val w = (100f * maxOf(k, 0.65f)).dp
+        val h = minOf(48f * pct * 0.7f, (maxHeight.value - gap * 3) / 4).dp
+        val k = h.value / (48f * 0.7f)
+        val kW = minOf(pct, (maxHeight.value - gap * 2) / 3 / 48f)
+        val w = (100f * maxOf(kW, 0.65f)).dp
         Column(Modifier.align(Alignment.CenterStart), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
             SideTile("Subtitles", subsValue(p), p.spuTrack >= 0, h, w, k) { onTouch(); LinePickUi.mark(); goPanel(Panel.SUBS) }
+            // Request 353: an automatic sync check by hand — at once (as soon as the video plays), also with the timed
+            // checks Off; lit while it runs, then its result.
+            val autoVal = remember(autoStatus, autoRunning) { player.autoSyncShort() }
+            SideTile("Auto sync", autoVal, autoRunning, h, w, k) {
+                onTouch()
+                if (!player.autoSyncNow()) ShortNote.hint("No subtitle on — pick one in Subtitles first")
+                else ShortNote.hint("Auto sync: checking" + if (!p.isPlaying) " as soon as the video plays" else "")
+            }
             SideTile("Sound", soundValue(p), p.audioDelayMs != 0L, h, w, k) { onTouch(); goPanel(Panel.SOUND) }
             SideTile("Picture", pictureValue(scaleName), scaleName != "Fit" || App.instance.player.videoRot != 0, h, w, k) { onTouch(); goPanel(Panel.PICT) }
         }
