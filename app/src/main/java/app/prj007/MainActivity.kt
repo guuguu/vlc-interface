@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         app.prj007.phone.PowerProfile.shown = true; app.prj007.phone.PowerProfile.poke()
         app.prj007.player.MainStall.wake()                     // the freeze watch runs only while the app is on screen
+        // 2026-12-18: the phone's networks read again when the app comes on screen (home Wi-Fi taken for "away").
+        try { app.prj007.sources.net.VpnLink.refreshNow() } catch (_: Exception) {}
         app.prj007.phone.PhoneCaps.runIfDue(this)              // after install / update: the phone evaluated (20 s later)
         // Opening the app while an alarm rings: its screen comes straight up (to stop or snooze it).
         val ph = app.prj007.alarm.AlarmEngine.ui.value.phase

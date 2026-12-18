@@ -106,9 +106,19 @@ object VpnLink {
     private fun ipStr(i: Int) = "${i ushr 24 and 0xFF}.${i ushr 16 and 0xFF}.${i ushr 8 and 0xFF}.${i and 0xFF}"
     private fun isIpLiteral(h: String) = literal(h) != null
 
+    @Volatile private var cmRef: ConnectivityManager? = null
+
+    /**
+     * 2026-12-18 11:22 (screenshot: "Transcend not reachable — start the VPN?" while on the home Wi-Fi 192.168.5.x): the
+     * phone's networks read again now — on "Retry" and when the app comes back on screen — so a Wi-Fi change Android
+     * didn't report (phone asleep, app in the background) can't leave the app thinking it's away from home.
+     */
+    fun refreshNow() { cmRef?.let { refresh(it) } }
+
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
+        cmRef = cm
         // Every network, VPNs included.
         val req = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
         try {
@@ -495,12 +505,15 @@ object VpnLink {
         // Away from the home subnet with the VPN on: ask once whether the NAS should be used (the player's
         // "Use NAS" button does it any time later).
         val notHome = servers.filter { !atHome(it) && !reachedDirectly(it) }
-        if (notHome.isEmpty()) { askedUseFor = ""; if (useNas.value.isNotEmpty()) useNas.value = emptySet() }
+        // 2026-12-18 11:22: back home, the away questions still on screen are taken back (they stayed up and, being
+        // pop-ups, swallowed the next tap — the video player's Browse / Subtitles "did nothing").
+        if (notHome.isEmpty()) { askedUseFor = ""; if (useNas.value.isNotEmpty()) useNas.value = emptySet()
+            askUse.value = false; askLink.value = false; askSubnet.value = emptyList() }
         else if (vpnUp.value && useNas.value.isEmpty() && !ignoreSession) {
             val k = (homeNets + vpnNets).joinToString { "${it.addr}/${it.prefix}" }
             if (k != askedUseFor) { askedUseFor = k; askUse.value = true }
         }
-        if (away.isEmpty()) { askedStartFor = ""; ignoreSession = false; return }        // back near a server: all as usual
+        if (away.isEmpty()) { askedStartFor = ""; ignoreSession = false; askStart.value = null; return }   // back near a server: all as usual, question withdrawn
         if (!on() || !st.settings.vpnAskStart || ignoreSession) return
         if (app.prj007.player.NetGuard.blocked()) return          // no Wi-Fi: nothing until "Use NAS"
         if (System.currentTimeMillis() < retryAt) return
@@ -509,8 +522,26 @@ object VpnLink {
         if (key == askedStartFor) return
         // Really not reachable (a route may still lead to it).
         if (reachable(hostNow(s), 445, 800)) return
+        // 2026-12-18 11:22: the NAS answering at its home (LAN) address means the phone IS home — the networks read
+        // were out of date. No question; read them again.
+        if (homeAnswers(s)) {
+            ServerLog.log("vpn", "home", "smb", "", true, "${s.name.ifBlank { s.host }} answers at its home address ${s.host} — phone at home, no VPN question; networks read again")
+            askStart.value = null
+            val now = System.currentTimeMillis()
+            if (now - homeReread > 60_000) { homeReread = now; scope.launch { delay(300); refreshNow() } }   // at most once a minute: no loop
+            return
+        }
         askedStartFor = key
         askStart.value = s
+    }
+
+    @Volatile private var homeReread = 0L
+
+    /** The NAS answers at its LAN address (Samba, or its SFTP port when set up) — checked quickly, off the screen's thread. */
+    private fun homeAnswers(s: Source): Boolean {
+        val h = Urls.hostOnly(s.host).substringBefore(':')
+        if (!isIpLiteral(h)) return false
+        return reachable(h, 445, 800) || (SftpAccess.ready(s) && reachable(h, s.sftpPort.takeIf { it > 0 } ?: 22, 800))
     }
 
     /** "Retry in N s": the question comes back after that if the server is still out of reach. */
@@ -519,7 +550,7 @@ object VpnLink {
         val sec = App.instance.store.current.settings.vpnRetrySec
         retryAt = System.currentTimeMillis() + sec * 1000L
         askedStartFor = ""
-        scope.launch { delay(sec * 1000L + 200); NetIndex.recheckReachable(); checkNeedVpn() }
+        scope.launch { delay(sec * 1000L + 200); NetIndex.recheckReachable(); if (cmRef != null) refreshNow() else checkNeedVpn() }
     }
 
     /** "Use NAS": network songs back on. */

@@ -243,6 +243,7 @@ object NetGuard {
         if (pausedWork) { pausedWork = false; BackgroundWork.resume() }
         stoppedPlayback = false
         if (ask.value) ask.value = false
+        if (idleAsk.value) idleAsk.value = false         // 2026-12-18: "use mobile data again?" isn't needed on Wi-Fi
     }
 
     /** "Continue on mobile data": everything goes on over mobile data until Wi-Fi is back. */
