@@ -77,6 +77,19 @@ class OutputRouter(private val context: Context) {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    /**
+     * 2026-12-18 (error log: the screen stopped 448–727 ms in getAudioDevicesForAttributes, every 0.7 s poll): Android's
+     * audio and Bluetooth services are asked on a background thread; the answer is put in place on the screen's thread.
+     * Requests while one is under way are joined into one more round after it.
+     */
+    private val askThread = android.os.HandlerThread("output-router").apply { start() }
+    private val ask = Handler(askThread.looper)
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var again = false
+    private var firstDone = false
+    private class Snapshot(val outs: Array<AudioDeviceInfo>, val routed: Set<Int>, val bonded: List<String>)
+
+
     /** Routing can change without any device being added or removed (e.g. Android's output switcher), so re-check often. */
     private val poller: Runnable = object : Runnable {
         override fun run() {
@@ -98,7 +111,18 @@ class OutputRouter(private val context: Context) {
     val active: OutputDevice? get() = _devices.value.firstOrNull { it.active }
 
     fun refresh() {
-        val before = active
+        if (!asking.compareAndSet(false, true)) { again = true; return }
+        ask.post {
+            val snap = try { query() } catch (_: Throwable) { null }
+            handler.post {
+                try { if (snap != null) apply(snap) } catch (_: Exception) {}
+                asking.set(false)
+                if (again) { again = false; refresh() }
+            }
+        }
+    }
+
+    private fun query(): Snapshot {
         val outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         val mediaAttrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
@@ -111,7 +135,19 @@ class OutputRouter(private val context: Context) {
                 AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
             order.firstNotNullOfOrNull { t -> outs.firstOrNull { it.type == t } }?.let { setOf(it.id) } ?: emptySet()
         }
+        // Paired Bluetooth devices (names), asked here too (Bluetooth service).
+        val bonded = ArrayList<String>()
+        if (android.os.Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+            try { context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices?.forEach { b -> b.name?.let { bonded += it } } }
+            catch (_: SecurityException) {}
+        }
+        return Snapshot(outs, routed, bonded)
+    }
 
+    private fun apply(snap: Snapshot) {
+        val before = active
+        val outs = snap.outs
+        val routed = snap.routed
         val list = ArrayList<OutputDevice>()
         val seen = HashSet<String>()
         for (d in outs) {
@@ -164,21 +200,16 @@ class OutputRouter(private val context: Context) {
             if (guess != null) list[list.indexOf(guess)] = guess.copy(active = true)
         }
         // Paired but not connected Bluetooth devices.
-        if (android.os.Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                val bonded = context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices ?: emptySet()
-                for (b in bonded) {
-                    val n = b.name ?: continue
-                    if (list.any { it.kind == OutputKind.BLUETOOTH && it.name == n }) continue
-                    list += OutputDevice("BLUETOOTH:$n", 0, n, OutputKind.BLUETOOTH, false, false, "Bluetooth · paired, not connected")
-                }
-            } catch (_: SecurityException) {
-            }
+        for (n in snap.bonded) {
+            if (list.any { it.kind == OutputKind.BLUETOOTH && it.name == n }) continue
+            list += OutputDevice("BLUETOOTH:$n", 0, n, OutputKind.BLUETOOTH, false, false, "Bluetooth · paired, not connected")
         }
         list.sortBy { when (it.kind) { OutputKind.SPEAKER -> 0; OutputKind.WIRED, OutputKind.USB -> 1; OutputKind.BLUETOOTH -> if (it.connected) 2 else 3; else -> 4 } }
         if (list != _devices.value) _devices.value = list
         val after = active
-        if (before?.key != after?.key) onActiveChanged?.invoke(before, after, userPick)
+        // The first list (now read in the background, a moment after the start) isn't an output change.
+        if (before?.key != after?.key && firstDone) onActiveChanged?.invoke(before, after, userPick)
+        firstDone = true
         userPick = false
     }
 

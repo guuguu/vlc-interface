@@ -93,8 +93,15 @@ class PlaybackService : Service() {
     private var wake: android.os.PowerManager.WakeLock? = null
     private var wifi: android.net.wifi.WifiManager.WifiLock? = null
 
+    /**
+     * 2026-12-18 (error log: the screen stopped 339 ms in WifiLock.acquire): the wake / Wi-Fi locks are taken and let go
+     * on one background thread, in the order asked (Android's Wi-Fi service can be slow to answer).
+     */
+    private val lockThread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "playback-locks") }
+    private fun hold(on: Boolean, net: Boolean = false) { try { lockThread.execute { holdNow(on, net) } } catch (_: Exception) { holdNow(on, net) } }
+
     @Suppress("DEPRECATION")   // WIFI_MODE_FULL_HIGH_PERF, see below
-    private fun hold(on: Boolean, net: Boolean = false) {
+    private fun holdNow(on: Boolean, net: Boolean = false) {
         try {
             if (on) {
                 if (wake == null) wake = (getSystemService(POWER_SERVICE) as android.os.PowerManager)
@@ -131,6 +138,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         hold(false)
+        try { lockThread.shutdown() } catch (_: Exception) {}      // the release above still runs
         job?.cancel()
         super.onDestroy()
     }
