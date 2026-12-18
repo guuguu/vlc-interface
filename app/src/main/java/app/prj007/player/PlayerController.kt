@@ -3024,6 +3024,8 @@ class PlayerController(internal val context: Context, internal val store: Store)
      * taken only when it stands out very clearly (6 or more) or two checks agree on it within 0.5 s.
      */
     private val autoVotes = ArrayList<Pair<Long, Double>>()
+    /** Breaks taken from the 40 s fit watch: off since the 18:38 log (364). */
+    private val autoBreaksFromFit = false
     /** An offset taken for this video by the votes (until then a first one replaces the whole map). */
     private var autoConfirmed = false
     /** The video's first line still to write in the sync log (once its subtitle is known). */
@@ -3220,7 +3222,7 @@ class PlayerController(internal val context: Context, internal val store: Store)
                 // Breaks are no longer taken from this 40 s fit (the 18:38 log: it swung from −0.24 to +0.30 at the right
                 // offset, and every false break sent the search astray); a break shows as a new offset that two full
                 // checks agree on — placed then where it begins (spot).
-                if (false && fitNow != null) {
+                if (fitNow != null && autoBreaksFromFit) {
                     val base = autoBaseFit
                     if (base < 0 || fitNow >= maxOf(0.06, base * 0.45)) {
                         autoLost = 0
